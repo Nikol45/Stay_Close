@@ -1,0 +1,72 @@
+// definuje spoločné herné typy a pomocné údaje
+
+namespace StayClose.Game.Core
+{
+    public enum GameState
+    {
+    }
+
+    public enum GameAction
+    {
+    }
+
+    public enum GameEvent
+    {
+    }
+
+    public enum CubStage
+    {
+    }
+
+    public enum CubMode
+    {
+    }
+
+    public enum HunterState
+    {
+    }
+
+    public enum PreyState
+    {
+    }
+
+    public enum AlarmLevel
+    {
+    }
+
+    public enum ItemType
+    {
+    }
+
+    public enum PlayerUpgradeType
+    {
+    }
+
+    public enum DenUpgradeType
+    {
+    }
+
+    public enum StoryEvent
+    {
+    }
+
+    public enum ScentType
+    {
+    }
+
+    public enum NoiseType
+    {
+    }
+
+    public enum InteractionAction
+    {
+    }
+
+    public struct GameEventData
+    {
+    }
+
+    public struct NoiseInfo
+    {
+    }
+}
