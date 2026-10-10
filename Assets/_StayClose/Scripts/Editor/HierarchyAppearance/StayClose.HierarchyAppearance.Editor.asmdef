@@ -1,0 +1,6 @@
+{
+  "name": "StayClose.HierarchyAppearance.Editor",
+  "rootNamespace": "StayClose.EditorTools.HierarchyAppearance",
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}
