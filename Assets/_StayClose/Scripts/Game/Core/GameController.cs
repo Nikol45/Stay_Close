@@ -13,12 +13,18 @@ namespace StayClose.Game.Core
         [SerializeField] private string mainMenuScene = "MainMenu";
         [SerializeField] private string worldScene = "World";
 
+        [Header("Inventar")]
+        [SerializeField] private InventoryPanel inventoryPanel;
+
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
         private float previousTimeScale;
         private bool previousCursorVisible;
         private CursorLockMode previousCursorLock;
+        private bool inventoryCursorActive;
+        private bool inventoryCursorVisible;
+        private CursorLockMode inventoryCursorLock;
 
         public bool IsPaused => paused;
 
@@ -26,6 +32,11 @@ namespace StayClose.Game.Core
         {
             gameInput = GetComponent<GameInput>();
             menuController = GetComponent<MenuController>();
+        }
+
+        private void OnEnable()
+        {
+            RefreshInputState();
         }
 
         private void Start()
@@ -48,8 +59,21 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
-            if (menuController.isActiveAndEnabled && gameInput.WasPausePressed())
-                menuController.Back();
+            if (!menuController.isActiveAndEnabled)
+                return;
+
+            if (gameInput.WasPausePressed())
+            {
+                if (!paused && inventoryPanel != null && inventoryPanel.IsOpen())
+                    inventoryPanel.Close();
+                else
+                    menuController.Back();
+
+                return;
+            }
+
+            if (gameInput.WasInventoryPressed())
+                ToggleInventory();
         }
 
         public void StartNewGame()
@@ -62,6 +86,9 @@ namespace StayClose.Game.Core
             if (paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
                 return;
 
+            if (inventoryPanel != null)
+                inventoryPanel.Close();
+
             previousTimeScale = Time.timeScale;
             previousCursorVisible = Cursor.visible;
             previousCursorLock = Cursor.lockState;
@@ -70,6 +97,7 @@ namespace StayClose.Game.Core
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             menuController.ShowPauseMenu();
+            RefreshInputState();
         }
 
         public void ResumeGame()
@@ -82,6 +110,47 @@ namespace StayClose.Game.Core
             Cursor.lockState = previousCursorLock;
             Cursor.visible = previousCursorVisible;
             menuController.HideMenu();
+            RefreshInputState();
+        }
+
+        private void ToggleInventory()
+        {
+            if (paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null)
+                return;
+
+            if (inventoryPanel.IsOpen())
+                inventoryPanel.Close();
+            else
+                inventoryPanel.Open();
+        }
+
+        public void RefreshInputState()
+        {
+            if (gameInput == null || menuController == null)
+                return;
+
+            bool inventoryOpen = isActiveAndEnabled && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
+            if (inventoryOpen && !inventoryCursorActive)
+            {
+                inventoryCursorVisible = Cursor.visible;
+                inventoryCursorLock = Cursor.lockState;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else if (!inventoryOpen && inventoryCursorActive)
+            {
+                Cursor.lockState = inventoryCursorLock;
+                Cursor.visible = inventoryCursorVisible;
+            }
+
+            inventoryCursorActive = inventoryOpen;
+            if (inventoryPanel != null)
+                inventoryPanel.SetInteractionEnabled(inventoryOpen);
+
+            bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
+                && !paused && !inventoryOpen;
+            gameInput.SetGameplayEnabled(gameplayEnabled);
+            gameInput.SetCameraEnabled(gameplayEnabled);
         }
 
         public void ReturnToMenu()
@@ -97,6 +166,9 @@ namespace StayClose.Game.Core
                 return;
             }
 
+            if (inventoryPanel != null)
+                inventoryPanel.Close();
+
             paused = false;
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;
@@ -107,7 +179,11 @@ namespace StayClose.Game.Core
         private void OnDisable()
         {
             // vypnutie ovladaca nesmie ponechat zastaveny cas
+            if (inventoryPanel != null)
+                inventoryPanel.Close();
+
             ResumeGame();
+            RefreshInputState();
         }
     }
 }

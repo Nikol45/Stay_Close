@@ -1,8 +1,66 @@
-// predstavuje konkrétny kus predmetu
+// predstavuje konkretny kus predmetu s vlastnou cerstvostou
+
+using System;
+using StayClose.Game.Data;
+using UnityEngine;
 
 namespace StayClose.Game.Inventory
 {
     public class ItemInstance
     {
+        private readonly ItemData definition;
+        private float remainingFreshness;
+
+        public event Action Changed;
+
+        public ItemInstance(ItemData definition)
+        {
+            if (definition == null)
+                throw new ArgumentNullException(nameof(definition));
+
+            this.definition = definition;
+            remainingFreshness = definition.FreshnessDuration;
+        }
+
+        public ItemData GetDefinition()
+        {
+            return definition;
+        }
+
+        public bool IsFood()
+        {
+            return definition.IsEdible;
+        }
+
+        public bool IsSpoiled()
+        {
+            return IsFood() && remainingFreshness <= 0f;
+        }
+
+        public float GetRemainingFreshness()
+        {
+            return remainingFreshness;
+        }
+
+        public float GetFreshness01()
+        {
+            if (!IsFood())
+                return 0f;
+
+            return Mathf.Clamp01(remainingFreshness / definition.FreshnessDuration);
+        }
+
+        public void AdvanceFreshness(float elapsedTime, float decayRate)
+        {
+            if (!IsFood() || elapsedTime <= 0f || decayRate <= 0f)
+                return;
+
+            float freshness = Mathf.Max(0f, remainingFreshness - elapsedTime * decayRate);
+            if (freshness == remainingFreshness)
+                return;
+
+            remainingFreshness = freshness;
+            Changed?.Invoke();
+        }
     }
 }

@@ -36,6 +36,8 @@ namespace StayClose.Game.Core
 
     public enum ItemType
     {
+        Food = 1,
+        Material = 2
     }
 
     public enum PlayerUpgradeType

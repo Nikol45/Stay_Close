@@ -17,3 +17,7 @@ MonoBehaviour:
     hasColor: 0
     color: {r: 0, g: 0, b: 0, a: 0}
     icon: Camera Icon
+  - objectId: GlobalObjectId_V1-2-99c9720ab356a0642a771bea13969a05-2100000500-0
+    hasColor: 0
+    color: {r: 0, g: 0, b: 0, a: 0}
+    icon: Camera Icon
