@@ -41,6 +41,9 @@
 /[Aa]ssets/Plugins/Editor/JetBrains*
 # Jetbrains Rider personal-layer settings
 *.DotSettings.user
+# Local JetBrains IDE settings at any directory depth
+.idea/
+.idea.meta
 
 # Visual Studio cache directory
 .vs/
