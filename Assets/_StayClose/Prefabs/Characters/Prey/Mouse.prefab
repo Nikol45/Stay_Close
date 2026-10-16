@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 4419433863277913910}
   - component: {fileID: 8354049178158603059}
   - component: {fileID: 6798906700603598837}
+  - component: {fileID: 6188622783228033168}
+  - component: {fileID: 6531226115100409290}
   m_Layer: 0
   m_Name: Mouse
   m_TagString: Untagged
@@ -27,7 +29,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3178694129933654138}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071068}
+  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
   m_LocalPosition: {x: -18.01, y: -0.39, z: 19.880001}
   m_LocalScale: {x: 0.17231199, y: 0.17231198, z: 0.17231198}
   m_ConstrainProportionsScale: 0
@@ -114,3 +116,29 @@ CapsuleCollider:
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &6188622783228033168
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3178694129933654138}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 592dc7fb7ae6ffd4593fdd542a429947, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
+--- !u!114 &6531226115100409290
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3178694129933654138}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbb498f6527defd46befccee2d31ef89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
+  targetRenderer: {fileID: 0}
+  highlightColor: {r: 0, g: 1, b: 0, a: 1}
