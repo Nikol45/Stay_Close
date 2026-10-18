@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 9106428045199874351}
   - component: {fileID: 7131470592781252421}
   - component: {fileID: 3027595022577458095}
+  - component: {fileID: -1677923982828354757}
   m_Layer: 8
   m_Name: Player
   m_TagString: Player
@@ -129,9 +130,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 537181773991fbc409aa2e7262343dea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerController
-  walkSpeed: 5
-  sprintSpeed: 8
-  crouchSpeed: 2.5
+  walkSpeed: 6.8
+  sprintSpeed: 12
+  crouchSpeed: 3
   jumpForce: 5
   groundRayDistance: 1.1
   groundMask:
@@ -214,3 +215,19 @@ MonoBehaviour:
     m_ColorSpace: -1
     m_NumColorKeys: 3
     m_NumAlphaKeys: 2
+--- !u!208 &-1677923982828354757
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 0
+  m_Extents: {x: 1.2, y: 1, z: 1.2}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 0
+  m_Center: {x: 0, y: 0, z: 0}
+  m_TimeToStationary: 0.5

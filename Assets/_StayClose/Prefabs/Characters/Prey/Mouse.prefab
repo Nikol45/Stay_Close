@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 6798906700603598837}
   - component: {fileID: 6188622783228033168}
   - component: {fileID: 6531226115100409290}
+  - component: {fileID: 5421477248366395061}
   m_Layer: 0
   m_Name: Mouse
   m_TagString: Untagged
@@ -128,6 +129,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 592dc7fb7ae6ffd4593fdd542a429947, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
+  data: {fileID: 11400000, guid: 33a15a37de1fdf8449f4feefc5e3775a, type: 2}
+  player: {fileID: 0}
+  cub: {fileID: 0}
+  burrows:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  burrowDangerRadius: 5
+  fallbackFleeDistance: 4
 --- !u!114 &6531226115100409290
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -142,3 +152,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
   targetRenderer: {fileID: 0}
   highlightColor: {r: 0, g: 1, b: 0, a: 1}
+--- !u!195 &5421477248366395061
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3178694129933654138}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.5
+  m_Speed: 3.5
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 120
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 2
+  m_BaseOffset: 1
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4

@@ -171,12 +171,18 @@ namespace StayClose.Game.Player
             }
         }
 
-        private IEnumerator ResolvePounce(PreyController target) {
+        private IEnumerator ResolvePounce(PreyController target)
+        {
             yield return new WaitForSeconds(0.3f);
-            if (target != null) {
+
+            if (target != null)
+            {
                 Debug.Log($"Pounce successfully hit target: {target.name}");
+
+                target.gameObject.SetActive(false);
             }
-            else {
+            else
+            {
                 Debug.Log("Pounce missed target or executed into empty space.");
             }
         }
