@@ -16,6 +16,8 @@ GameObject:
   - component: {fileID: 7131470592781252421}
   - component: {fileID: 3027595022577458095}
   - component: {fileID: -1677923982828354757}
+  - component: {fileID: 4734709165431811957}
+  - component: {fileID: 5470505512265547565}
   m_Layer: 8
   m_Name: Player
   m_TagString: Player
@@ -231,3 +233,36 @@ NavMeshObstacle:
   m_CarveOnlyStationary: 0
   m_Center: {x: 0, y: 0, z: 0}
   m_TimeToStationary: 0.5
+--- !u!114 &4734709165431811957
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe172398407e56342bfbcff74c9e7848, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerStats
+  clock: {fileID: 0}
+  maximumDailyEnergy: 100
+  energyUsePerGameHour: 8
+  dailyEnergy: 0
+--- !u!114 &5470505512265547565
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a858b498973dd3e45b75d7bd44cdd577, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Interaction.PlayerInteraction
+  interactionDistance: 2
+  interactionLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  currentTarget: {fileID: 0}
