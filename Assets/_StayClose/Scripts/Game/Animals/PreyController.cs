@@ -23,6 +23,10 @@ namespace StayClose.Game.Animals
         [SerializeField]
         private float modelYawOffset = 180f;
 
+        [Header("Burrow Emergence")]
+        [SerializeField, Min(0.05f)]
+        private float burrowEmergeDuration = 0.6f;
+
         private Transform player;
         private Transform cub;
         private Transform[] burrows = new Transform[0];
@@ -52,6 +56,32 @@ namespace StayClose.Game.Animals
         private bool caught;
         private bool navMeshWarning;
 
+        private bool isEmerging;
+        private float emergenceElapsed;
+        private float hiddenBodyHeight;
+        private Vector3 emergenceStart;
+        private Vector3 emergenceSurface;
+        private Vector3 emergenceExit;
+        private Vector3 emergenceNavigationPosition;
+        private bool emergenceUpdatedPosition;
+
+        public bool IsEmerging
+        {
+            get { return isEmerging; }
+        }
+
+        private bool isHiding;
+        private float hideTimer;
+        private Renderer[] hiddenRenderers;
+        private bool[] rendererEnabledStates;
+        private Collider[] hiddenColliders;
+        private bool[] colliderEnabledStates;
+
+        public bool IsHiding
+        {
+            get { return isHiding; }
+        }
+
         private bool isPounceLocked;
         private bool agentWasStopped;
         private bool agentUpdatedPosition;
@@ -77,6 +107,10 @@ namespace StayClose.Game.Animals
         private void OnEnable()
         {
             ReleasePounceLock();
+            RestoreEmergencePosition();
+            RestoreHiddenComponents();
+            isHiding = false;
+            hideTimer = 0f;
             initialized = false;
             caught = false;
             isWandering = false;
@@ -91,7 +125,7 @@ namespace StayClose.Game.Animals
 
         private void LateUpdate()
         {
-            if (!initialized || !IsAgentReady() || isPounceLocked)
+            if (!initialized || !IsAgentReady() || isPounceLocked || isHiding)
                 return;
 
             Vector3 direction = agent.velocity;
@@ -110,7 +144,7 @@ namespace StayClose.Game.Animals
 
         public bool TryLockForPounce(PlayerController hunter)
         {
-            if (!isActiveAndEnabled || caught || isPounceLocked || !IsAgentReady() ||
+            if (!isActiveAndEnabled || caught || isHiding || isPounceLocked || !IsAgentReady() ||
                 hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
                 return false;
 
@@ -146,7 +180,7 @@ namespace StayClose.Game.Animals
 
         public void Catch()
         {
-            if (caught || !isActiveAndEnabled)
+            if (caught || isHiding || !isActiveAndEnabled)
                 return;
 
             caught = true;
@@ -184,6 +218,15 @@ namespace StayClose.Game.Animals
             {
                 referenceTimer = 1f;
                 RefreshSceneReferences();
+            }
+
+            if (isHiding)
+            {
+                if (isEmerging)
+                    UpdateEmergence();
+                else
+                    UpdateHiding();
+                return;
             }
 
             if (!IsAgentReady())
@@ -360,7 +403,7 @@ namespace StayClose.Game.Animals
 
         public void Flee()
         {
-            if (!isActiveAndEnabled || caught || isPounceLocked || isFleeing || data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || isHiding || isPounceLocked || isFleeing || data == null || !IsAgentReady())
             {
                 return;
             }
@@ -405,7 +448,7 @@ namespace StayClose.Game.Animals
             // Mouse hides in burrow if it has arrived and the burrow is not blocked.
             if (data.escapeMode == PreyEscapeMode.Burrow && !IsBurrowBlocked(burrow) && HasArrived())
             {
-                gameObject.SetActive(false);
+                HideInBurrow();
                 return;
             }
 
@@ -416,6 +459,206 @@ namespace StayClose.Game.Animals
                 fleeRepathTimer = 0.25f;
                 RefreshFleePath();
             }
+        }
+
+        private void HideInBurrow()
+        {
+            hiddenBodyHeight = body != null && body.enabled
+                ? Mathf.Max(0.1f, body.bounds.extents.y * 2f)
+                : 0.25f;
+            StopAgent();
+            isHiding = true;
+            isFleeing = false;
+            isWandering = false;
+            detectionLevel = 0f;
+            calmTimer = 0f;
+            hideTimer = Mathf.Max(0.1f, data.burrowHideDuration);
+
+            // Keep this object active so its hiding timer can continue running.
+            hiddenRenderers = GetComponentsInChildren<Renderer>(true);
+            rendererEnabledStates = new bool[hiddenRenderers.Length];
+            for (int i = 0; i < hiddenRenderers.Length; i++)
+            {
+                rendererEnabledStates[i] = hiddenRenderers[i].enabled;
+                hiddenRenderers[i].enabled = false;
+            }
+
+            hiddenColliders = GetComponentsInChildren<Collider>(true);
+            colliderEnabledStates = new bool[hiddenColliders.Length];
+            for (int i = 0; i < hiddenColliders.Length; i++)
+            {
+                colliderEnabledStates[i] = hiddenColliders[i].enabled;
+                hiddenColliders[i].enabled = false;
+            }
+        }
+
+        private void UpdateHiding()
+        {
+            if (Time.deltaTime <= 0f)
+                return;
+
+            hideTimer = Mathf.Max(0f, hideTimer - Time.deltaTime);
+            if (hideTimer > 0f || !IsActive(player) || !IsAgentReady())
+                return;
+
+            Vector3 entrance = IsActive(burrow) ? burrow.position : transform.position;
+            float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
+
+            // Wait inside while the player or cub is close to the entrance.
+            if ((IsActive(player) && FlatDistanceSquared(player.position, entrance) <= dangerDistanceSquared) ||
+                (IsActive(cub) && FlatDistanceSquared(cub.position, entrance) <= dangerDistanceSquared))
+                return;
+
+            BeginEmergence(entrance);
+        }
+
+        private void BeginEmergence(Vector3 entrance)
+        {
+            StopAgent();
+            emergenceExit = transform.position;
+            emergenceNavigationPosition = agent.nextPosition;
+            emergenceUpdatedPosition = agent.updatePosition;
+            emergenceElapsed = 0f;
+            emergenceSurface = new Vector3(entrance.x, emergenceExit.y, entrance.z);
+
+            float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
+            if (IsThreatNearEmergence(player, dangerDistanceSquared) ||
+                IsThreatNearEmergence(cub, dangerDistanceSquared))
+                return;
+
+            isEmerging = true;
+
+            // Keep navigation at its valid position while the visible body emerges from the hole.
+            agent.updatePosition = false;
+            emergenceStart = emergenceSurface - Vector3.up * hiddenBodyHeight;
+            transform.position = emergenceStart;
+
+            Vector3 outward = emergenceExit - emergenceSurface;
+            outward.y = 0f;
+            if (outward.sqrMagnitude > 0.0001f)
+            {
+                transform.rotation = Quaternion.LookRotation(outward) *
+                    Quaternion.Euler(0f, modelYawOffset, 0f);
+            }
+
+            // Colliders remain disabled until the body reaches the navigable exit.
+            if (hiddenRenderers != null)
+            {
+                for (int i = 0; i < hiddenRenderers.Length; i++)
+                {
+                    if (hiddenRenderers[i] != null)
+                        hiddenRenderers[i].enabled = rendererEnabledStates[i];
+                }
+            }
+        }
+
+        private void UpdateEmergence()
+        {
+            if (Time.deltaTime <= 0f)
+                return;
+
+            float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
+            if (!IsActive(player) || !IsAgentReady() ||
+                IsThreatNearEmergence(player, dangerDistanceSquared) ||
+                IsThreatNearEmergence(cub, dangerDistanceSquared))
+            {
+                AbortEmergence();
+                return;
+            }
+
+            emergenceElapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(emergenceElapsed / Mathf.Max(0.05f, burrowEmergeDuration));
+
+            // Rise at the center first, then move smoothly toward the navigable exit.
+            if (progress < 0.5f)
+            {
+                float t = progress * 2f;
+                t = t * t * (3f - 2f * t);
+                transform.position = Vector3.Lerp(emergenceStart, emergenceSurface, t);
+            }
+            else
+            {
+                float t = (progress - 0.5f) * 2f;
+                t = t * t * (3f - 2f * t);
+                transform.position = Vector3.Lerp(emergenceSurface, emergenceExit, t);
+            }
+
+            if (progress < 1f)
+                return;
+
+            RestoreEmergencePosition();
+            RestoreHiddenComponents();
+            isHiding = false;
+            burrow = null;
+            homePosition = transform.position;
+            detectionLevel = 0f;
+            calmTimer = 0f;
+            BeginPause();
+        }
+
+        private bool IsThreatNearEmergence(Transform threat, float dangerDistanceSquared)
+        {
+            return IsActive(threat) &&
+                (FlatDistanceSquared(threat.position, emergenceSurface) <= dangerDistanceSquared ||
+                 FlatDistanceSquared(threat.position, emergenceExit) <= dangerDistanceSquared);
+        }
+
+        private void AbortEmergence()
+        {
+            if (hiddenRenderers != null)
+            {
+                for (int i = 0; i < hiddenRenderers.Length; i++)
+                {
+                    if (hiddenRenderers[i] != null)
+                        hiddenRenderers[i].enabled = false;
+                }
+            }
+
+            RestoreEmergencePosition();
+            hideTimer = 0f;
+        }
+
+        private void RestoreEmergencePosition()
+        {
+            if (!isEmerging)
+                return;
+
+            transform.position = emergenceExit;
+            if (agent != null)
+            {
+                if (IsAgentReady())
+                    agent.nextPosition = emergenceNavigationPosition;
+                agent.updatePosition = emergenceUpdatedPosition;
+            }
+
+            isEmerging = false;
+            emergenceElapsed = 0f;
+        }
+
+        private void RestoreHiddenComponents()
+        {
+            if (hiddenRenderers != null)
+            {
+                for (int i = 0; i < hiddenRenderers.Length; i++)
+                {
+                    if (hiddenRenderers[i] != null)
+                        hiddenRenderers[i].enabled = rendererEnabledStates[i];
+                }
+            }
+
+            if (hiddenColliders != null)
+            {
+                for (int i = 0; i < hiddenColliders.Length; i++)
+                {
+                    if (hiddenColliders[i] != null)
+                        hiddenColliders[i].enabled = colliderEnabledStates[i];
+                }
+            }
+
+            hiddenRenderers = null;
+            rendererEnabledStates = null;
+            hiddenColliders = null;
+            colliderEnabledStates = null;
         }
 
         private void RefreshFleePath()
@@ -699,6 +942,7 @@ namespace StayClose.Game.Animals
         public bool CanBeCaught()
         {
             return initialized &&
+                !isHiding &&
                 !caught &&
                 isActiveAndEnabled;
         }
@@ -768,6 +1012,10 @@ namespace StayClose.Game.Animals
         private void OnDisable()
         {
             ReleasePounceLock();
+            RestoreEmergencePosition();
+            RestoreHiddenComponents();
+            isHiding = false;
+            hideTimer = 0f;
             StopAgent();
             initialized = false;
         }

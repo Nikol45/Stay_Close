@@ -342,7 +342,7 @@ namespace StayClose.Game.Player
             }
 
             PreyController target = pounceTarget;
-            if (target == null || !target.isActiveAndEnabled || !CanHitPounceTarget(target))
+            if (target == null || !target.CanBeCaught() || !CanHitPounceTarget(target))
                 target = FindContactPrey(radius);
             ReleasePounceTarget();
             if (target != null)
