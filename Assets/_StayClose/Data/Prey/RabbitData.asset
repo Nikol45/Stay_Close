@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: RabbitData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   walkSpeed: 1.5
-  fleeSpeed: 17
+  fleeSpeed: 8
   wanderRadius: 30
   minPauseDuration: 1.5
   maxPauseDuration: 3
@@ -22,3 +22,4 @@ MonoBehaviour:
   escapeMode: 1
   safeDistance: 18
   calmDownDuration: 3
+  burrowHideDuration: 0.1

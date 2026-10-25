@@ -18,7 +18,7 @@ GameObject:
   m_Layer: 0
   m_Name: Mouse
   m_TagString: Prey
-  m_Icon: {fileID: 0}
+  m_Icon: {fileID: 2800000, guid: bae5e99e314804dbca160de173605ba3, type: 3}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
@@ -129,15 +129,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
   data: {fileID: 11400000, guid: 33a15a37de1fdf8449f4feefc5e3775a, type: 2}
-  player: {fileID: 0}
-  cub: {fileID: 0}
-  burrows:
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
   burrowDangerRadius: 5
   fallbackFleeDistance: 4
+  threatAvoidanceRadius: 1.5
   modelYawOffset: 180
+  burrowEmergeDuration: 0.6
 --- !u!114 &6531226115100409290
 MonoBehaviour:
   m_ObjectHideFlags: 0

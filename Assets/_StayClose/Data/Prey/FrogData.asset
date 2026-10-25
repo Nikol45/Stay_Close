@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f3da342ba65396489d938d97a05fdf9, type: 3}
+  m_Name: FrogData
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
+  walkSpeed: 1.5
+  fleeSpeed: 4
+  wanderRadius: 10
+  minPauseDuration: 1
+  maxPauseDuration: 4
+  detectionDistance: 4
+  detectionTime: 0.2
+  escapeMode: 2
+  safeDistance: 12
+  calmDownDuration: 2
+  burrowHideDuration: 10
+  frogCalmHopDistance: 0.45
+  frogCalmHopDuration: 0.35
+  frogCalmHopHeight: 0.12
+  frogFleeHopDistance: 1.4
+  frogFleeHopDuration: 0.28
+  frogFleeHopHeight: 0.35
+  frogFleeHopPause: 0.08
+  waterShoreOffset: 0.6
+  waterJumpDistance: 6
+  waterJumpDuration: 0.6
+  waterJumpHeight: 0.6
+  waterHideDuration: 8
+  waterReturnSafetyRadius: 5

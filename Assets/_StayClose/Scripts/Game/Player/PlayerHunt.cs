@@ -71,6 +71,7 @@ namespace StayClose.Game.Player
         {
             FindReferences();
             uiLookupTimer = 0f;
+            
             if (currentPounceRange <= 0f)
                 currentPounceRange = defaultPounceRange;
         }
@@ -79,13 +80,17 @@ namespace StayClose.Game.Player
         {
             if (playerController == null)
                 playerController = GetComponent<PlayerController>();
+            
             if (playerCollider == null)
                 playerCollider = GetComponent<CapsuleCollider>();
+            
             if (gameInput == null)
                 gameInput = FindGameInput();
+            
             if (indicator == null)
             {
                 indicator = GetComponent<PounceIndicator>();
+                
                 if (indicator == null && Application.isPlaying)
                     indicator = gameObject.AddComponent<PounceIndicator>();
             }
@@ -96,9 +101,11 @@ namespace StayClose.Game.Player
             try
             {
                 GameObject[] systems = GameObject.FindGameObjectsWithTag("GameSystems");
+                
                 if (systems.Length == 1)
                 {
                     GameInput input = systems[0].GetComponentInChildren<GameInput>(false);
+                    
                     if (input != null)
                         return input;
                 }
@@ -114,6 +121,7 @@ namespace StayClose.Game.Player
         private void Update()
         {
             uiLookupTimer -= Time.unscaledDeltaTime;
+            
             if (uiLookupTimer <= 0f)
             {
                 uiLookupTimer = 1f;
@@ -126,12 +134,15 @@ namespace StayClose.Game.Player
                 SetAiming(false);
                 return;
             }
+            
             if (playerController.IsMovementLocked || Time.timeScale <= 0f
                 || (gameInput != null && !gameInput.GameplayEnabled))
             {
                 SetAiming(false);
+                
                 if (indicator != null)
                     indicator.Hide();
+                
                 return;
             }
 
@@ -150,6 +161,7 @@ namespace StayClose.Game.Player
 
             UpdateChargeTimer();
             AdjustAimDistance(GameInput.ReadPounceDistanceScroll());
+            
             if (Time.time >= nextPreviewTime)
                 RefreshPreview();
 
@@ -164,18 +176,23 @@ namespace StayClose.Game.Player
                 !playerController.isActiveAndEnabled || playerController.IsMovementLocked ||
                 playerController.IsPouncing()))
                 return;
+            
             if (isAiming == aiming)
                 return;
 
             isAiming = aiming;
             lastAimFrame = Time.frameCount;
             aimDistance = 0f;
+            
             chargeTimer = 0f;
             nextPreviewTime = 0f;
             currentTarget = null;
+            
             ClearTargetHighlight();
             detectionLevel = 0f;
+            
             UpdateChargeBar();
+            
             if (indicator != null)
                 indicator.Hide();
         }
@@ -211,8 +228,10 @@ namespace StayClose.Game.Player
                 return;
 
             float maxDistance = currentPounceRange * GetPounceStrength();
+            
             // Charging increases range. Only scrolling changes the landing circle position.
             aimDistance = Mathf.Clamp(GetAimDistance() + scroll * aimScrollSpeed, 0f, maxDistance);
+            
             nextPreviewTime = 0f;
         }
 
@@ -220,12 +239,16 @@ namespace StayClose.Game.Player
         private void RefreshPreview()
         {
             nextPreviewTime = Time.time + 1f / Mathf.Max(1f, previewRefreshRate);
+            
             float strength = GetPounceStrength();
             float radius = GetAssistRadius();
+           
             Vector3 aim = playerController.GetPounceAimPoint(GetAimDistance(), 1f);
             playerController.TryPlanPounce(aim, currentPounceRange, strength, out basePlan);
+            
             landingPlan = basePlan;
             PreyController previousTarget = currentTarget;
+            
             currentTarget = null;
 
             if (basePlan.HasGround)
@@ -240,50 +263,66 @@ namespace StayClose.Game.Player
         private void SelectLandingTarget(float strength, PreyController previousTarget, float radius)
         {
             Vector3 center = basePlan.GroundPoint;
+            
             int count = GetPreyInCircle(center, radius);
             float bestScore = Mathf.Infinity;
+            
             int seenCount = 0;
             float maxRange = currentPounceRange * strength;
+            
             for (int i = 0; i < count; i++)
             {
                 if (!TryGetCirclePrey(preyHits[i], center, radius,
                     out PreyController prey, out Vector3 near))
                     continue;
+                
                 bool duplicate = false;
+                
                 for (int j = 0; j < seenCount; j++)
                     if (seenPrey[j] == prey)
                     {
                         duplicate = true;
                         break;
                     }
+                
                 if (duplicate)
                     continue;
+                
                 seenPrey[seenCount++] = prey;
 
                 Vector2 offset = new Vector2(near.x - center.x, near.z - center.z);
 
                 Vector3 target = new Vector3(near.x, basePlan.Start.y, near.z);
                 Vector3 toTarget = target - basePlan.Start;
+                
                 toTarget.y = 0f;
+                
                 if (toTarget.sqrMagnitude > maxRange * maxRange + 0.0001f)
                     continue;
                 float score = offset.magnitude - (prey == previousTarget ? targetSwitchBias : 0f);
+                
                 if (score > bestScore || (Mathf.Approximately(score, bestScore) && currentTarget != null
                     && prey.GetInstanceID() > currentTarget.GetInstanceID()))
                     continue;
+                
                 if (!playerController.TryPlanPounce(target, currentPounceRange, strength,
                     out PlayerController.PouncePlan candidate))
                     continue;
+                
                 Collider body = prey.GetComponent<Collider>();
+                
                 if (body == null)
                     body = preyHits[i];
+                
                 if (Mathf.Abs(candidate.GroundPoint.y - body.bounds.min.y) > 0.6f)
                     continue;
 
                 bestScore = score;
+                
                 currentTarget = prey;
                 landingPlan = candidate;
             }
+            
             System.Array.Clear(seenPrey, 0, seenCount);
         }
 
@@ -293,16 +332,21 @@ namespace StayClose.Game.Player
                 !playerController.isActiveAndEnabled || playerController.IsMovementLocked ||
                 playerController.IsPouncing() || Time.timeScale <= 0f ||
                 (gameInput != null && !gameInput.GameplayEnabled))
+                
                 return false;
 
             // Recalculate on release so the pounce uses the current landing plan.
             RefreshPreview();
+            
             PreyController target = currentTarget;
             PlayerController.PouncePlan lockedBase = basePlan;
             PlayerController.PouncePlan lockedLanding = landingPlan;
+            
             float radius = GetAssistRadius();
+            
             // Ask the movement controller exactly once, then resolve only an accepted jump.
             bool result = playerController.TryPounce(lockedLanding);
+            
             // Lock the selected prey during the short flight.
             if (result && target != null && target.TryLockForPounce(playerController))
                 pounceTarget = target;
@@ -310,12 +354,15 @@ namespace StayClose.Game.Player
 
             if (!result)
                 lockedLanding.IsClear = false;
+            
             if (indicator != null)
                 indicator.Show(playerController, lockedBase, lockedLanding, radius, target, 0.2f);
+            
             if (!result)
                 return false;
 
             StartCoroutine(ResolvePounce(radius));
+            
             return true;
         }
 
@@ -335,6 +382,7 @@ namespace StayClose.Game.Player
         private IEnumerator ResolvePounce(float radius)
         {
             yield return new WaitUntil(() => !playerController.IsPouncing());
+            
             if (!playerController.isActiveAndEnabled || playerController.IsMovementLocked)
             {
                 ReleasePounceTarget();
@@ -342,9 +390,12 @@ namespace StayClose.Game.Player
             }
 
             PreyController target = pounceTarget;
+            
             if (target == null || !target.CanBeCaught() || !CanHitPounceTarget(target))
                 target = FindContactPrey(radius);
+            
             ReleasePounceTarget();
+            
             if (target != null)
             {
                 Debug.Log($"Pounce successfully hit target: {target.name}");
@@ -367,6 +418,7 @@ namespace StayClose.Game.Player
             int count = Physics.OverlapCapsuleNonAlloc(center + Vector3.up * 0.05f,
                 center + Vector3.up * 0.75f, radius, preyHits, preyLayer,
                 QueryTriggerInteraction.Collide);
+            
             return count == preyHits.Length ? 0 : count;
         }
 
@@ -375,15 +427,19 @@ namespace StayClose.Game.Player
         {
             prey = hit != null ? hit.GetComponentInParent<PreyController>() : null;
             near = default;
+            
             if (prey == null || !prey.CompareTag("Prey") || !prey.CanBeCaught()
                 || (prey.IsPounceLocked && prey != pounceTarget))
                 return false;
 
             Collider body = prey.GetComponent<Collider>();
+            
             if (body == null)
                 body = hit;
             near = body.ClosestPoint(new Vector3(center.x, body.bounds.center.y, center.z));
+            
             Vector2 offset = new Vector2(near.x - center.x, near.z - center.z);
+            
             return offset.sqrMagnitude <= radius * radius
                 && Mathf.Abs(body.bounds.min.y - center.y) <= 0.6f;
         }
@@ -395,14 +451,18 @@ namespace StayClose.Game.Player
 
             Vector3 center = ground.point;
             int count = GetPreyInCircle(center, radius);
+            
             PreyController nearest = null;
             float nearestDistance = Mathf.Infinity;
+            
             for (int i = 0; i < count; i++)
             {
                 if (!TryGetCirclePrey(preyHits[i], center, radius,
                     out PreyController prey, out Vector3 near) || !HasClearContactPath(prey))
                     continue;
+                
                 float distance = new Vector2(near.x - center.x, near.z - center.z).sqrMagnitude;
+                
                 if (distance < nearestDistance)
                 {
                     nearest = prey;
@@ -416,10 +476,14 @@ namespace StayClose.Game.Player
         {
             if (playerCollider == null || !playerCollider.enabled || target == null)
                 return false;
+            
             Collider targetCollider = target.GetComponent<Collider>();
+            
             Vector3 targetPoint = targetCollider != null
                 ? targetCollider.ClosestPoint(playerCollider.bounds.center) : target.transform.position;
+            
             Vector3 foxPoint = playerCollider.ClosestPoint(targetPoint);
+            
             if ((foxPoint - targetPoint).sqrMagnitude > 0.3f * 0.3f)
                 return false;
 
@@ -430,22 +494,29 @@ namespace StayClose.Game.Player
         {
             if (playerCollider == null || !playerCollider.enabled || target == null)
                 return false;
+            
             Collider targetCollider = target.GetComponent<Collider>();
             Vector3 targetCenter = targetCollider != null ? targetCollider.bounds.center : target.transform.position;
             Vector3 direction = targetCenter - playerCollider.bounds.center;
+            
             float distance = direction.magnitude;
+            
             if (distance < 0.001f)
                 return true;
+            
             int count = Physics.RaycastNonAlloc(playerCollider.bounds.center, direction / distance,
                 contactHits, distance, ~0, QueryTriggerInteraction.Ignore);
+            
             if (count == contactHits.Length)
                 return false;
+            
             for (int i = 0; i < count; i++)
             {
                 Transform hit = contactHits[i].collider.transform;
                 if (!hit.IsChildOf(transform) && !hit.IsChildOf(target.transform))
                     return false;
             }
+            
             return true;
         }
 
@@ -461,6 +532,7 @@ namespace StayClose.Game.Player
                 if (matches.Length == 1)
                 {
                     found = matches[0].GetComponent<Slider>();
+                    
                     if (found == null)
                         issue = "The object tagged 'HuntChargeBar' needs a Slider component on the same object.";
                 }
@@ -497,6 +569,7 @@ namespace StayClose.Game.Player
             boundChargeBarSlider = found;
             boundChargeBarFill = null;
             chargeBarGroup = null;
+            
             if (found == null)
                 return;
 
@@ -504,10 +577,12 @@ namespace StayClose.Game.Player
                 ? chargeBarFill
                 : found.fillRect != null ? found.fillRect.GetComponent<Image>() : null;
             chargeBarGroup = found.GetComponent<CanvasGroup>();
+            
             if (chargeBarGroup == null)
                 chargeBarGroup = found.gameObject.AddComponent<CanvasGroup>();
             chargeBarGroup.interactable = false;
             chargeBarGroup.blocksRaycasts = false;
+            
             UpdateChargeBar();
         }
 
@@ -516,8 +591,10 @@ namespace StayClose.Game.Player
             // Keep the tagged object active so it remains discoverable in other scenes.
             if (chargeBarGroup != null)
                 chargeBarGroup.alpha = isAiming ? 1f : 0f;
+            
             if (boundChargeBarSlider != null)
                 boundChargeBarSlider.normalizedValue = isAiming ? GetChargeProgress() : 0f;
+            
             if (boundChargeBarFill != null && chargeGradient != null)
                 boundChargeBarFill.color = chargeGradient.Evaluate(GetChargeProgress());
         }
@@ -528,11 +605,14 @@ namespace StayClose.Game.Player
             {
                 ClearTargetHighlight();
                 highlightedTarget = currentTarget;
+                
                 if (currentTarget != null)
                 {
                     currentScentTarget = currentTarget.GetComponent<ScentTarget>();
+                    
                     if (currentScentTarget == null)
                         currentScentTarget = currentTarget.GetComponentInChildren<ScentTarget>(true);
+                    
                     if (currentScentTarget != null)
                         currentScentTarget.ShowHighlight();
                 }
@@ -552,12 +632,16 @@ namespace StayClose.Game.Player
         private void OnDisable()
         {
             StopAllCoroutines();
+            
             ReleasePounceTarget();
             SetAiming(false);
+            
             ClearTargetHighlight();
             currentTarget = null;
             detectionLevel = 0f;
+            
             UpdateChargeBar();
+            
             if (indicator != null)
                 indicator.Hide();
         }
@@ -566,6 +650,7 @@ namespace StayClose.Game.Player
         {
             if (!isAiming)
                 return;
+            
             Gizmos.color = currentTarget != null ? Color.green : Color.white;
             Gizmos.DrawWireSphere(basePlan.GroundPoint, GetAssistRadius());
         }

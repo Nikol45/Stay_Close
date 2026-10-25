@@ -35,6 +35,12 @@ namespace StayClose.Game.Animals
         private NavMeshAgent agent;
         private Collider body;
         private NavMeshPath path;
+        private FrogController frogController;
+
+        private bool IsWaterEscaping
+        {
+            get { return frogController != null && frogController.IsEscaping; }
+        }
 
         private static readonly float[] EscapeAngles =
         {
@@ -79,7 +85,7 @@ namespace StayClose.Game.Animals
 
         public bool IsHiding
         {
-            get { return isHiding; }
+            get { return isHiding || (frogController != null && frogController.IsSubmerged); }
         }
 
         private bool isPounceLocked;
@@ -102,11 +108,14 @@ namespace StayClose.Game.Animals
             agent.updateRotation = false;
             body = GetComponent<Collider>();
             path = new NavMeshPath();
+            frogController = GetComponent<FrogController>();
         }
 
         private void OnEnable()
         {
             ReleasePounceLock();
+            if (frogController != null)
+                frogController.CancelEscape();
             RestoreEmergencePosition();
             RestoreHiddenComponents();
             isHiding = false;
@@ -125,7 +134,7 @@ namespace StayClose.Game.Animals
 
         private void LateUpdate()
         {
-            if (!initialized || !IsAgentReady() || isPounceLocked || isHiding)
+            if (!initialized || !IsAgentReady() || isPounceLocked || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
 
             Vector3 direction = agent.velocity;
@@ -144,7 +153,7 @@ namespace StayClose.Game.Animals
 
         public bool TryLockForPounce(PlayerController hunter)
         {
-            if (!isActiveAndEnabled || caught || isHiding || isPounceLocked || !IsAgentReady() ||
+            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || !IsAgentReady() ||
                 hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
                 return false;
 
@@ -180,7 +189,7 @@ namespace StayClose.Game.Animals
 
         public void Catch()
         {
-            if (caught || isHiding || !isActiveAndEnabled)
+            if (caught || isHiding || IsWaterEscaping || !isActiveAndEnabled)
                 return;
 
             caught = true;
@@ -219,6 +228,25 @@ namespace StayClose.Game.Animals
                 referenceTimer = 1f;
                 RefreshSceneReferences();
             }
+
+            if (IsWaterEscaping)
+            {
+                frogController.TickEscape(data, player, cub);
+                if (!frogController.IsEscaping)
+                {
+                    isFleeing = false;
+                    isWandering = false;
+                    detectionLevel = 0f;
+                    homePosition = transform.position;
+                    if (IsAgentReady())
+                        BeginPause();
+                }
+                return;
+            }
+
+            if (frogController != null && frogController.IsShoreHopping &&
+                (data.escapeMode != PreyEscapeMode.Water || !IsAgentReady()))
+                frogController.CancelEscape();
 
             if (isHiding)
             {
@@ -296,6 +324,13 @@ namespace StayClose.Game.Animals
                 return;
             }
 
+            if (data.escapeMode == PreyEscapeMode.Water)
+            {
+                EnsureFrogController();
+                frogController.TickShore(data, homePosition, modelYawOffset);
+                return;
+            }
+
             if (isWandering)
             {
                 if (HasArrived() || (!agent.pathPending && (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete)))
@@ -318,7 +353,7 @@ namespace StayClose.Game.Animals
 
             cub = FindUniqueTagged("Cub", false, ref cubIssue);
 
-            // Rabbits do not depend on MouseBurrow tags or objects.
+            // Only burrow prey depend on MouseBurrow tags or objects.
             if (data.escapeMode != PreyEscapeMode.Burrow)
                 return;
 
@@ -403,7 +438,7 @@ namespace StayClose.Game.Animals
 
         public void Flee()
         {
-            if (!isActiveAndEnabled || caught || isHiding || isPounceLocked || isFleeing || data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || isFleeing || data == null || !IsAgentReady())
             {
                 return;
             }
@@ -414,10 +449,37 @@ namespace StayClose.Game.Animals
             detectionLevel = 1f;
             calmTimer = 0f;
             fleeRepathTimer = 0f;
+
+            if (data.escapeMode == PreyEscapeMode.Water)
+            {
+                EnsureFrogController();
+                frogController.TryBeginEscape(data, player, cub, modelYawOffset);
+            }
+        }
+
+        private void EnsureFrogController()
+        {
+            if (frogController == null)
+                frogController = GetComponent<FrogController>();
+            if (frogController == null)
+                frogController = gameObject.AddComponent<FrogController>();
         }
 
         private void UpdateFlee()
         {
+            if (data.escapeMode == PreyEscapeMode.Water)
+            {
+                fleeRepathTimer -= Time.deltaTime;
+                if (fleeRepathTimer <= 0f)
+                {
+                    fleeRepathTimer = 0.5f;
+                    EnsureFrogController();
+                    if (!frogController.TryBeginEscape(data, player, cub, modelYawOffset))
+                        StopAgent();
+                }
+                return;
+            }
+
             if (data.escapeMode == PreyEscapeMode.RunAway)
             {
                 float safeDistance = Mathf.Max(data.safeDistance, data.detectionDistance + 1f);
@@ -477,6 +539,7 @@ namespace StayClose.Game.Animals
             // Keep this object active so its hiding timer can continue running.
             hiddenRenderers = GetComponentsInChildren<Renderer>(true);
             rendererEnabledStates = new bool[hiddenRenderers.Length];
+            
             for (int i = 0; i < hiddenRenderers.Length; i++)
             {
                 rendererEnabledStates[i] = hiddenRenderers[i].enabled;
@@ -485,6 +548,7 @@ namespace StayClose.Game.Animals
 
             hiddenColliders = GetComponentsInChildren<Collider>(true);
             colliderEnabledStates = new bool[hiddenColliders.Length];
+            
             for (int i = 0; i < hiddenColliders.Length; i++)
             {
                 colliderEnabledStates[i] = hiddenColliders[i].enabled;
@@ -498,10 +562,12 @@ namespace StayClose.Game.Animals
                 return;
 
             hideTimer = Mathf.Max(0f, hideTimer - Time.deltaTime);
+            
             if (hideTimer > 0f || !IsActive(player) || !IsAgentReady())
                 return;
 
             Vector3 entrance = IsActive(burrow) ? burrow.position : transform.position;
+            
             float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
 
             // Wait inside while the player or cub is close to the entrance.
@@ -515,13 +581,16 @@ namespace StayClose.Game.Animals
         private void BeginEmergence(Vector3 entrance)
         {
             StopAgent();
+            
             emergenceExit = transform.position;
             emergenceNavigationPosition = agent.nextPosition;
             emergenceUpdatedPosition = agent.updatePosition;
+            
             emergenceElapsed = 0f;
             emergenceSurface = new Vector3(entrance.x, emergenceExit.y, entrance.z);
 
             float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
+            
             if (IsThreatNearEmergence(player, dangerDistanceSquared) ||
                 IsThreatNearEmergence(cub, dangerDistanceSquared))
                 return;
@@ -530,11 +599,14 @@ namespace StayClose.Game.Animals
 
             // Keep navigation at its valid position while the visible body emerges from the hole.
             agent.updatePosition = false;
+            
             emergenceStart = emergenceSurface - Vector3.up * hiddenBodyHeight;
+            
             transform.position = emergenceStart;
 
             Vector3 outward = emergenceExit - emergenceSurface;
             outward.y = 0f;
+            
             if (outward.sqrMagnitude > 0.0001f)
             {
                 transform.rotation = Quaternion.LookRotation(outward) *
@@ -563,6 +635,7 @@ namespace StayClose.Game.Animals
                 IsThreatNearEmergence(cub, dangerDistanceSquared))
             {
                 AbortEmergence();
+               
                 return;
             }
 
@@ -588,11 +661,13 @@ namespace StayClose.Game.Animals
 
             RestoreEmergencePosition();
             RestoreHiddenComponents();
+            
             isHiding = false;
             burrow = null;
             homePosition = transform.position;
             detectionLevel = 0f;
             calmTimer = 0f;
+            
             BeginPause();
         }
 
@@ -657,6 +732,7 @@ namespace StayClose.Game.Animals
 
             hiddenRenderers = null;
             rendererEnabledStates = null;
+            
             hiddenColliders = null;
             colliderEnabledStates = null;
         }
@@ -876,6 +952,7 @@ namespace StayClose.Game.Animals
                 return false;
 
             Collider targetBody = target.GetComponent<Collider>();
+            
             bool hasBody = body != null && body.enabled;
             bool hasTargetBody = targetBody != null && targetBody.enabled;
 
@@ -942,6 +1019,7 @@ namespace StayClose.Game.Animals
         public bool CanBeCaught()
         {
             return initialized &&
+                !IsWaterEscaping &&
                 !isHiding &&
                 !caught &&
                 isActiveAndEnabled;
@@ -953,9 +1031,12 @@ namespace StayClose.Game.Animals
                 return false;
 
             caught = true;
+            
             ReleasePounceLock();
             StopAgent();
+            
             gameObject.SetActive(false);
+            
             return true;
         }
 
@@ -1012,11 +1093,18 @@ namespace StayClose.Game.Animals
         private void OnDisable()
         {
             ReleasePounceLock();
+            
+            if (frogController != null)
+                frogController.CancelEscape();
+            
             RestoreEmergencePosition();
             RestoreHiddenComponents();
+            
             isHiding = false;
             hideTimer = 0f;
+            
             StopAgent();
+            
             initialized = false;
         }
     }

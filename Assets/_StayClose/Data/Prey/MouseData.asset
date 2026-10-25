@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: MouseData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   walkSpeed: 7.8
-  fleeSpeed: 13
+  fleeSpeed: 7
   wanderRadius: 30
   minPauseDuration: 1
   maxPauseDuration: 5
@@ -22,3 +22,4 @@ MonoBehaviour:
   escapeMode: 0
   safeDistance: 12
   calmDownDuration: 2
+  burrowHideDuration: 10
