@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
+using StayClose.Game.Player;
 
 namespace StayClose.Game.Animals
 {
@@ -18,6 +19,9 @@ namespace StayClose.Game.Animals
 
         [SerializeField, Min(0.1f)]
         private float threatAvoidanceRadius = 1.5f;
+
+        [SerializeField]
+        private float modelYawOffset = 180f;
 
         private Transform player;
         private Transform cub;
@@ -48,6 +52,16 @@ namespace StayClose.Game.Animals
         private bool caught;
         private bool navMeshWarning;
 
+        private bool isPounceLocked;
+        private bool agentWasStopped;
+        private bool agentUpdatedPosition;
+        private PlayerController pounceHunter;
+
+        public bool IsPounceLocked
+        {
+            get { return isPounceLocked; }
+        }
+
         private string playerIssue;
         private string cubIssue;
         private string burrowIssue;
@@ -55,12 +69,14 @@ namespace StayClose.Game.Animals
         private void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
+            agent.updateRotation = false;
             body = GetComponent<Collider>();
             path = new NavMeshPath();
         }
 
         private void OnEnable()
         {
+            ReleasePounceLock();
             initialized = false;
             caught = false;
             isWandering = false;
@@ -73,16 +89,91 @@ namespace StayClose.Game.Animals
             burrow = null;
         }
 
+        private void LateUpdate()
+        {
+            if (!initialized || !IsAgentReady() || isPounceLocked)
+                return;
+
+            Vector3 direction = agent.velocity;
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude < 0.0001f)
+                return;
+
+            // Apply the model's forward-axis offset while facing its movement direction.
+            Quaternion rotation = Quaternion.LookRotation(direction) *
+                Quaternion.Euler(0f, modelYawOffset, 0f);
+
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
+        }
+
+        public bool TryLockForPounce(PlayerController hunter)
+        {
+            if (!isActiveAndEnabled || caught || isPounceLocked || !IsAgentReady() ||
+                hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
+                return false;
+
+            isPounceLocked = true;
+            pounceHunter = hunter;
+            agentWasStopped = agent.isStopped;
+            agentUpdatedPosition = agent.updatePosition;
+
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+            agent.updatePosition = false;
+            return true;
+        }
+
+        public void ReleasePounceLock()
+        {
+            if (!isPounceLocked)
+                return;
+
+            isPounceLocked = false;
+            pounceHunter = null;
+            fleeRepathTimer = 0f;
+
+            if (IsAgentReady())
+            {
+                agent.nextPosition = transform.position;
+                agent.isStopped = agentWasStopped;
+            }
+
+            if (agent != null)
+                agent.updatePosition = agentUpdatedPosition;
+        }
+
+        public void Catch()
+        {
+            if (caught || !isActiveAndEnabled)
+                return;
+
+            caught = true;
+            ReleasePounceLock();
+            StopAgent();
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+        }
+
         private void Update()
         {
+            if (isPounceLocked)
+            {
+                if (pounceHunter != null && pounceHunter.isActiveAndEnabled &&
+                    pounceHunter.IsPouncing())
+                    return;
+
+                ReleasePounceLock();
+            }
             if (data == null)
             {
                 Debug.LogError(name + ": Assign a Prey Data asset to this prefab.", this);
 
                 StopAgent();
-                
+
                 enabled = false;
-                
+
                 return;
             }
 
@@ -103,9 +194,9 @@ namespace StayClose.Game.Animals
                 }
 
                 navMeshWarning = true;
-                
+
                 initialized = false;
-                
+
                 return;
             }
 
@@ -114,16 +205,16 @@ namespace StayClose.Game.Animals
             if (!IsActive(player))
             {
                 StopAgent();
-                
+
                 return;
             }
 
             if (!initialized)
             {
                 initialized = true;
-                
+
                 homePosition = transform.position;
-                
+
                 agent.stoppingDistance = 0.15f;
 
                 isFleeing = false;
@@ -139,7 +230,7 @@ namespace StayClose.Game.Animals
             if (isFleeing)
             {
                 UpdateFlee();
-                
+
                 return;
             }
 
@@ -158,7 +249,7 @@ namespace StayClose.Game.Animals
             if (detectionLevel >= 1f)
             {
                 Flee();
-                
+
                 return;
             }
 
@@ -240,7 +331,7 @@ namespace StayClose.Game.Animals
         private void BeginPause()
         {
             StopAgent();
-            
+
             isWandering = false;
 
             pauseTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
@@ -258,7 +349,7 @@ namespace StayClose.Game.Animals
                 if (TryMoveTo(candidate, data.walkSpeed, true))
                 {
                     isWandering = true;
-                    
+
                     return;
                 }
             }
@@ -269,7 +360,7 @@ namespace StayClose.Game.Animals
 
         public void Flee()
         {
-            if (!isActiveAndEnabled || caught || data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || isPounceLocked || isFleeing || data == null || !IsAgentReady())
             {
                 return;
             }
@@ -460,8 +551,8 @@ namespace StayClose.Game.Animals
 
                 Vector2 threatPosition = new Vector2(threat.position.x, threat.position.z);
 
-                float clearance = Mathf.Min(threatAvoidanceRadius,Mathf.Max(0f,
-                        Mathf.Sqrt(FlatDistanceSquared(transform.position,threat.position)) - 0.05f));
+                float clearance = Mathf.Min(threatAvoidanceRadius, Mathf.Max(0f,
+                        Mathf.Sqrt(FlatDistanceSquared(transform.position, threat.position)) - 0.05f));
 
                 for (int j = 1; j < corners.Length; j++)
                 {
@@ -532,13 +623,26 @@ namespace StayClose.Game.Animals
             }
 
             destination = goal;
-            
+
             return true;
         }
 
         private bool CanSeeTarget(Transform target)
         {
-            return IsActive(target) && (target.position - transform.position).sqrMagnitude <=
+            if (!IsActive(target) || data == null)
+                return false;
+
+            Collider targetBody = target.GetComponent<Collider>();
+            bool hasBody = body != null && body.enabled;
+            bool hasTargetBody = targetBody != null && targetBody.enabled;
+
+            Vector3 preyPosition = hasBody ? body.bounds.center : transform.position;
+            Vector3 targetPosition = hasTargetBody ? targetBody.bounds.center : target.position;
+            Vector3 nearTarget = hasTargetBody ? targetBody.ClosestPoint(preyPosition) : targetPosition;
+            Vector3 nearPrey = hasBody ? body.ClosestPoint(nearTarget) : preyPosition;
+
+            // Measure close-range detection between bodies on the ground, not pivots during a jump.
+            return FlatDistanceSquared(nearTarget, nearPrey) <=
                 data.detectionDistance * data.detectionDistance && HasLineOfSightTo(target);
         }
 
@@ -605,10 +709,9 @@ namespace StayClose.Game.Animals
                 return false;
 
             caught = true;
+            ReleasePounceLock();
             StopAgent();
-
             gameObject.SetActive(false);
-            
             return true;
         }
 
@@ -664,6 +767,7 @@ namespace StayClose.Game.Animals
 
         private void OnDisable()
         {
+            ReleasePounceLock();
             StopAgent();
             initialized = false;
         }

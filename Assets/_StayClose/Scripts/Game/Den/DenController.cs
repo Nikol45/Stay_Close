@@ -3,6 +3,8 @@ using StayClose.Game.Interaction;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
 using StayClose.Game.World;
+using StayClose.Game.Presentation;
+using System.Collections;
 
 namespace StayClose.Game.Den
 {
@@ -16,6 +18,11 @@ namespace StayClose.Game.Den
         private GameClock clock;
         private DayProgression dayProgression;
         private Collider playerBody;
+        private PlayerController playerController;
+        private ActorAnimation playerAnimation;
+        private GameInput gameInput;
+        private bool isSleeping;
+        private bool clockWasRunning;
 
         private int lastSleepFrame = -1;
 
@@ -47,6 +54,9 @@ namespace StayClose.Game.Den
 
             // Assign the player tag to the player object in the scene.
             playerBody = playerStats.GetComponent<CapsuleCollider>();
+            playerController = playerStats.GetComponent<PlayerController>();
+            playerAnimation = playerStats.GetComponent<ActorAnimation>();
+            gameInput = FindFirstObjectByType<GameInput>();
 
             if (playerBody == null || playerBody.isTrigger)
             {
@@ -111,7 +121,10 @@ namespace StayClose.Game.Den
 
         public bool CanSleep()
         {
-            return isActiveAndEnabled &&
+            return isActiveAndEnabled && !isSleeping && Time.timeScale > 0f &&
+                (gameInput == null || gameInput.GameplayEnabled) &&
+                (playerController == null || (!playerController.IsMovementLocked && !playerController.IsPouncing())) &&
+                (playerAnimation == null || !playerAnimation.IsBusy) &&
                 playerStats != null && playerStats.isActiveAndEnabled &&
                 clock != null && clock.IsRunning() &&
                 dayProgression != null && dayProgression.isActiveAndEnabled &&
@@ -127,13 +140,59 @@ namespace StayClose.Game.Den
 
             lastSleepFrame = Time.frameCount;
 
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+            {
+                playerAnimation.Sleep();
+                if (!playerAnimation.IsSleeping)
+                    return false;
+
+                isSleeping = true;
+                clockWasRunning = clock.IsRunning();
+                clock.SetRunning(false);
+                StartCoroutine(SleepRoutine());
+            }
+            else
+                CompleteSleep();
+
+            return true;
+        }
+
+        private IEnumerator SleepRoutine()
+        {
+            // Najprv si liska lahne, potom posunieme cas a nechame ju vstat.
+            yield return new WaitUntil(() => !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
+            if (playerAnimation.isActiveAndEnabled)
+            {
+                CompleteSleep();
+                playerAnimation.WakeUp();
+                yield return new WaitUntil(() => !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
+            }
+            FinishSleep();
+        }
+
+        private void CompleteSleep()
+        {
             clock.AdvanceToMorning();
             playerStats.ApplySleep();
             dayProgression.StartNextDay();
 
             Debug.Log("Sleep completed. Daily energy has been restored.", this);
 
-            return true;
+        }
+
+        private void FinishSleep()
+        {
+            if (isSleeping && clock != null)
+                clock.SetRunning(clockWasRunning);
+            isSleeping = false;
+        }
+
+        private void OnDisable()
+        {
+            StopAllCoroutines();
+            if (isSleeping && playerAnimation != null)
+                playerAnimation.WakeUp();
+            FinishSleep();
         }
     }
 }

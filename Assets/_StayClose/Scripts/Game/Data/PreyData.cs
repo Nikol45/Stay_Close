@@ -8,8 +8,8 @@ namespace StayClose.Game.Data
     public class PreyData : ScriptableObject
     {
         [Header("Movement")]
-        [Min(0.1f)] public float walkSpeed = 1f;
-        [Min(0.1f)] public float fleeSpeed = 3f;
+        [Min(0.1f)] public float walkSpeed = 2f;
+        [Min(0.1f)] public float fleeSpeed = 2f;
         [Min(0.5f)] public float wanderRadius = 4f; // From starting position
 
         [Header("Pauses")]
@@ -17,7 +17,7 @@ namespace StayClose.Game.Data
         [Min(0.1f)] public float maxPauseDuration = 3f;
 
         [Header("Detection")]
-        [Min(0.1f)] public float detectionDistance = 4f;
+        [Min(0.1f)] public float detectionDistance = 0.8f;
 
         [Tooltip("Seconds of visible exposure before fleeing. Zero preserves immediate detection.")]
         [Min(0f)] public float detectionTime = 0f;

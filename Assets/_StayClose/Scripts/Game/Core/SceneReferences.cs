@@ -6,6 +6,8 @@ namespace StayClose.Game.Core
     public static class SceneReferences
     {
         public const string PlayerTag = "Player";
+        public const string CubTag = "Cub";
+        public const string MouseBurrowTag = "MouseBurrow";
         public const string SystemsTag = "GameSystems";
 
         public static bool TryFindUnique<T>(string tag, Object context, out T component) where T : Component

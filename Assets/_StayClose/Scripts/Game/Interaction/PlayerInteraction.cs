@@ -1,5 +1,6 @@
 using UnityEngine;
 using StayClose.Game.Player;
+using StayClose.Game.Core;
 
 namespace StayClose.Game.Interaction
 {
@@ -14,18 +15,28 @@ namespace StayClose.Game.Interaction
         [SerializeField] private Interactable currentTarget;
 
         private PlayerStats playerStats;
+        private PlayerController playerController;
+        private GameInput gameInput;
 
         private void Awake()
         {
             // Get the PlayerStats component attached to the same GameObject
             playerStats = GetComponent<PlayerStats>();
+            playerController = GetComponent<PlayerController>();
+            gameInput = FindFirstObjectByType<GameInput>();
         }
 
         private void Update()
         {
+            if (!CanUseInteraction())
+            {
+                currentTarget = null;
+                return;
+            }
+
             UpdateTarget();
 
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.WasInteractPressed())
                 TryInteract();
         }
 
@@ -46,7 +57,7 @@ namespace StayClose.Game.Interaction
 
         public bool TryInteract()
         {
-            if (!isActiveAndEnabled)
+            if (!CanUseInteraction())
                 return false;
 
             UpdateTarget();
@@ -56,6 +67,14 @@ namespace StayClose.Game.Interaction
 
             currentTarget.Interact(this);
             return true;
+        }
+
+        private bool CanUseInteraction()
+        {
+            return isActiveAndEnabled && Time.timeScale > 0f
+                && (gameInput == null || gameInput.GameplayEnabled)
+                && (playerController == null
+                    || (!playerController.IsMovementLocked && !playerController.IsPouncing()));
         }
 
         private void UpdateTarget()

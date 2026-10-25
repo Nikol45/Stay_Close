@@ -11,10 +11,10 @@ GameObject:
   - component: {fileID: 8453244633418837798}
   - component: {fileID: 4419433863277913910}
   - component: {fileID: 8354049178158603059}
-  - component: {fileID: 6798906700603598837}
+  - component: {fileID: 5421477248366395061}
   - component: {fileID: 6188622783228033168}
   - component: {fileID: 6531226115100409290}
-  - component: {fileID: 5421477248366395061}
+  - component: {fileID: 6798906700603598837}
   m_Layer: 0
   m_Name: Mouse
   m_TagString: Prey
@@ -30,13 +30,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3178694129933654138}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -18.01, y: -0.39, z: 19.880001}
-  m_LocalScale: {x: 0.17231199, y: 0.17231198, z: 0.17231198}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &4419433863277913910
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -44,7 +44,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3178694129933654138}
-  m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: -173613808392703688, guid: 1ee46300eb6b1734d9c06d2577af4b32, type: 3}
 --- !u!23 &8354049178158603059
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -94,29 +94,28 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!136 &6798906700603598837
-CapsuleCollider:
+--- !u!195 &5421477248366395061
+NavMeshAgent:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3178694129933654138}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
   m_Enabled: 1
-  serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 2
-  m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
+  m_AgentTypeID: 0
+  m_Radius: 0.14955425
+  m_Speed: 3.5
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 120
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 0
+  m_AutoRepath: 1
+  m_Height: 0.071308345
+  m_BaseOffset: 0.000100106
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4
 --- !u!114 &6188622783228033168
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -138,6 +137,7 @@ MonoBehaviour:
   - {fileID: 0}
   burrowDangerRadius: 5
   fallbackFleeDistance: 4
+  modelYawOffset: 180
 --- !u!114 &6531226115100409290
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -150,27 +150,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dbb498f6527defd46befccee2d31ef89, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
-  targetRenderer: {fileID: 0}
+  targetRenderer: {fileID: 8354049178158603059}
   highlightColor: {r: 0, g: 1, b: 0, a: 1}
---- !u!195 &5421477248366395061
-NavMeshAgent:
+--- !u!136 &6798906700603598837
+CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3178694129933654138}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
   m_Enabled: 1
-  m_AgentTypeID: 0
-  m_Radius: 0.5
-  m_Speed: 3.5
-  m_Acceleration: 8
-  avoidancePriority: 50
-  m_AngularSpeed: 120
-  m_StoppingDistance: 0
-  m_AutoTraverseOffMeshLink: 1
-  m_AutoBraking: 1
-  m_AutoRepath: 1
-  m_Height: 2
-  m_BaseOffset: 1
-  m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 4
+  serializedVersion: 2
+  m_Radius: 0.035654172
+  m_Height: 0.2991085
+  m_Direction: 2
+  m_Center: {x: 0, y: 0.03575428, z: 0.060635567}

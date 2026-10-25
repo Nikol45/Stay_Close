@@ -66,7 +66,7 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.3
+  near clip plane: 0.1
   far clip plane: 1000
   field of view: 60
   orthographic: 0
@@ -151,10 +151,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerCamera
   target: {fileID: 0}
-  offset: {x: 0, y: 2, z: -5}
-  mouseSensitivity: 2
+  focusHeight: 0.3
+  lookAhead: 0.35
+  cameraHeight: 0.8
+  verticalSensitivity: 2
+  minPitch: 10
+  maxPitch: 30
+  horizontalSensitivity: 1
+  maxYawOffset: 25
+  yawReturnSpeed: 120
+  distance: 1
+  minZoomDistance: 0.5
+  maxZoomDistance: 2
+  zoomSpeed: 2
+  zoomSmoothTime: 0.1
   obstacleMask:
     serializedVersion: 2
     m_Bits: 55
-  minDistance: 0.8
   cameraRadius: 0.2
+  collisionPadding: 0.05
+  collisionReturnTime: 0.1
