@@ -1,106 +1,170 @@
 using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
-using StayClose.Game.Player;
 
 namespace StayClose.Game.Animals
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NavMeshAgent))]
-
     public class PreyController : MonoBehaviour
     {
         [SerializeField] private PreyData data;
-        [SerializeField] private Transform player;
-        [SerializeField] private Transform cub;
-        [SerializeField] private Transform[] burrows;
-        [SerializeField, Min(0.1f)] private float burrowDangerRadius = 5f;
-        [SerializeField, Min(1f)] private float fallbackFleeDistance = 4f;
 
+        [SerializeField, Min(0.1f)]
+        private float burrowDangerRadius = 5f;
+
+        [SerializeField, Min(1f)]
+        private float fallbackFleeDistance = 4f;
+
+        [SerializeField, Min(0.1f)]
+        private float threatAvoidanceRadius = 1.5f;
+
+        private Transform player;
+        private Transform cub;
+        private Transform[] burrows = new Transform[0];
         private Transform burrow;
 
         private NavMeshAgent agent;
+        private Collider body;
+        private NavMeshPath path;
+
+        private static readonly float[] EscapeAngles =
+        {
+            0f, 45f, -45f, 90f, -90f
+        };
 
         private Vector3 homePosition;
         private Vector3 destination;
 
         private float pauseTimer;
         private float fleeRepathTimer;
+        private float referenceTimer;
+        private float calmTimer;
+        private float detectionLevel;
+
+        private bool initialized;
         private bool isWandering;
         private bool isFleeing;
+        private bool caught;
+        private bool navMeshWarning;
+
+        private string playerIssue;
+        private string cubIssue;
+        private string burrowIssue;
 
         private void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
+            body = GetComponent<Collider>();
+            path = new NavMeshPath();
         }
 
-        private void Start()
+        private void OnEnable()
         {
-            if (data == null || player == null || burrows == null || burrows.Length == 0)
-            {
-                StopWithError("Missing References: Player, Prey Data, or Burrows!");
-                return;
-            }
+            initialized = false;
+            caught = false;
+            isWandering = false;
+            isFleeing = false;
 
-            if (!IsAgentReady())
-            {
-                StopWithError("NavMeshAgent disabled or Mouse not on NavMesh!");
-                return;
-            }
+            detectionLevel = 0f;
+            calmTimer = 0f;
+            referenceTimer = 0f;
 
-            homePosition = transform.position;
-            agent.stoppingDistance = 0.15f;
-
-            BeginPause();
+            burrow = null;
         }
 
         private void Update()
         {
+            if (data == null)
+            {
+                Debug.LogError(name + ": Assign a Prey Data asset to this prefab.", this);
+
+                StopAgent();
+                
+                enabled = false;
+                
+                return;
+            }
+
+            // Retry lookups so spawned or replaced scene objects can be found.
+            referenceTimer -= Time.unscaledDeltaTime;
+
+            if (referenceTimer <= 0f)
+            {
+                referenceTimer = 1f;
+                RefreshSceneReferences();
+            }
+
             if (!IsAgentReady())
             {
-                StopWithError("Mouse lost NavMesh!");
+                if (!navMeshWarning)
+                {
+                    Debug.LogWarning(name + ": Place this agent on a baked NavMesh with a matching Agent Type. Waiting for navigation.", this);
+                }
+
+                navMeshWarning = true;
+                
+                initialized = false;
+                
                 return;
             }
 
-            // Startle mouse if it sees the player or cub (while standing or walking), and it's not already fleeing.
-            if (!isFleeing && (CanSeeTarget(player) || CanSeeTarget(cub)))
+            navMeshWarning = false;
+
+            if (!IsActive(player))
             {
-                Flee();
+                StopAgent();
+                
                 return;
             }
 
-            // Mouse is fleeing.
+            if (!initialized)
+            {
+                initialized = true;
+                
+                homePosition = transform.position;
+                
+                agent.stoppingDistance = 0.15f;
+
+                isFleeing = false;
+                detectionLevel = 0f;
+
+                BeginPause();
+            }
+
+            if (Time.deltaTime <= 0f)
+                return;
+
+            // Prey is fleeing.
             if (isFleeing)
             {
-                // If burrow occupied by fox or cub, forget it and try to find another one.
-                if (burrow != null && IsBurrowBlocked(burrow))
-                {
-                    burrow = null;
-                    fleeRepathTimer = 0f;
-                }
+                UpdateFlee();
+                
+                return;
+            }
 
-                fleeRepathTimer -= Time.deltaTime;
+            // Detect the player or cub while the prey is not already fleeing.
+            bool seesThreat = CanSeeTarget(player) || CanSeeTarget(cub);
 
-                if (fleeRepathTimer <= 0f)
-                {
-                    fleeRepathTimer = 0.2f;
-                    RefreshFleePath();
-                }
+            if (seesThreat && data.detectionTime <= 0f)
+            {
+                detectionLevel = 1f;
+            }
+            else
+            {
+                detectionLevel = Mathf.MoveTowards(detectionLevel, seesThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, data.detectionTime));
+            }
 
-                // Mouse hides in burrow if it has arrived and the burrow is not blocked.
-                if (!IsBurrowBlocked(burrow) && HasArrived())
-                {
-                    gameObject.SetActive(false);
-                }
-
+            if (detectionLevel >= 1f)
+            {
+                Flee();
+                
                 return;
             }
 
             if (isWandering)
             {
-                bool pathFailed = !agent.pathPending && agent.pathStatus != NavMeshPathStatus.PathComplete;
-
-                if (HasArrived() || pathFailed)
+                if (HasArrived() || (!agent.pathPending && (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete)))
                 {
                     BeginPause();
                 }
@@ -111,16 +175,72 @@ namespace StayClose.Game.Animals
             pauseTimer -= Time.deltaTime;
 
             if (pauseTimer <= 0f)
-            {
                 BeginWander();
+        }
+
+        private void RefreshSceneReferences()
+        {
+            player = FindUniqueTagged("Player", true, ref playerIssue);
+
+            cub = FindUniqueTagged("Cub", false, ref cubIssue);
+
+            // Rabbits do not depend on MouseBurrow tags or objects.
+            if (data.escapeMode != PreyEscapeMode.Burrow)
+                return;
+
+            try
+            {
+                GameObject[] matches = GameObject.FindGameObjectsWithTag("MouseBurrow");
+
+                burrows = new Transform[matches.Length];
+
+                for (int i = 0; i < matches.Length; i++)
+                    burrows[i] = matches[i].transform;
+
+                ReportOnce(ref burrowIssue, matches.Length == 0 ? "No active objects tagged 'MouseBurrow'. Using open-ground escape until burrows are available." : null);
             }
+            catch (UnityException)
+            {
+                burrows = new Transform[0];
+
+                ReportOnce(ref burrowIssue, "Define the 'MouseBurrow' tag and assign it to burrow entrances.");
+            }
+        }
+
+        private Transform FindUniqueTagged(string tag, bool required, ref string issue)
+        {
+            try
+            {
+                GameObject[] matches = GameObject.FindGameObjectsWithTag(tag);
+
+                if (matches.Length == 1)
+                {
+                    issue = null;
+                    return matches[0].transform;
+                }
+
+                ReportOnce(ref issue, matches.Length == 0 && !required ? null : "Expected one active object tagged '" + tag + "', found " + matches.Length + ". Will retry.");
+            }
+            catch (UnityException)
+            {
+                ReportOnce(ref issue, "Define the '" + tag + "' tag in Tags and Layers.");
+            }
+
+            return null;
+        }
+
+        private void ReportOnce(ref string previous, string message)
+        {
+            if (message != null && message != previous)
+                Debug.LogWarning(name + ": " + message, this);
+
+            previous = message;
         }
 
         private void BeginPause()
         {
-            agent.isStopped = true;
-            agent.ResetPath();
-
+            StopAgent();
+            
             isWandering = false;
 
             pauseTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
@@ -138,6 +258,7 @@ namespace StayClose.Game.Animals
                 if (TryMoveTo(candidate, data.walkSpeed, true))
                 {
                     isWandering = true;
+                    
                     return;
                 }
             }
@@ -148,118 +269,115 @@ namespace StayClose.Game.Animals
 
         public void Flee()
         {
-            if (isFleeing || !isActiveAndEnabled)
-                return;
-
-            if (data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || data == null || !IsAgentReady())
             {
-                StopWithError("Flee needs data and a functional agent!");
                 return;
             }
 
             isWandering = false;
             isFleeing = true;
-            fleeRepathTimer = 0.2f;
 
-            RefreshFleePath();
+            detectionLevel = 1f;
+            calmTimer = 0f;
+            fleeRepathTimer = 0f;
         }
 
-        private bool CanSeeTarget(Transform target)
+        private void UpdateFlee()
         {
-            if (target == null || data == null)
-                return false;
-
-            float distanceSquared = (target.position - transform.position).sqrMagnitude;
-
-            if (distanceSquared > data.detectionDistance * data.detectionDistance)
-                return false;
-
-            Vector3 eyePosition = transform.position + Vector3.up * 0.1f;
-
-            Collider mouseBody = GetComponent<Collider>();
-
-            if (mouseBody != null)
+            if (data.escapeMode == PreyEscapeMode.RunAway)
             {
-                eyePosition = mouseBody.bounds.center +
-                Vector3.up * mouseBody.bounds.extents.y * 0.5f;
+                float safeDistance = Mathf.Max(data.safeDistance, data.detectionDistance + 1f);
+
+                bool safe = ThreatDistanceSquared(transform.position) >= safeDistance * safeDistance;
+
+                calmTimer = safe ? calmTimer + Time.deltaTime : 0f;
+
+                if (calmTimer >= data.calmDownDuration)
+                {
+                    isFleeing = false;
+                    detectionLevel = 0f;
+
+                    // Resume foraging from the current position, not the original home position.
+                    homePosition = transform.position;
+
+                    BeginPause();
+                    return;
+                }
+            }
+            else if (burrow != null && IsBurrowBlocked(burrow))
+            {
+                // If burrow occupied by fox or cub, forget it and try to find another one.
+                burrow = null;
+                fleeRepathTimer = 0f;
             }
 
-            Vector3 targetPosition = target.position;
-
-            Collider targetBody = target.GetComponent<Collider>();
-
-            if (targetBody != null)
-                targetPosition = targetBody.bounds.center;
-
-            Vector3 direction = targetPosition - eyePosition;
-            float sightDistance = direction.magnitude;
-
-            if (sightDistance < 0.001f)
-                return true;
-
-            RaycastHit[] hits = Physics.RaycastAll(
-                eyePosition,
-                direction / sightDistance,
-                sightDistance,
-                Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore);
-
-            foreach (RaycastHit hit in hits)
+            // Mouse hides in burrow if it has arrived and the burrow is not blocked.
+            if (data.escapeMode == PreyEscapeMode.Burrow && !IsBurrowBlocked(burrow) && HasArrived())
             {
-                Transform hitObject = hit.collider.transform;
-
-                // Ignore colliders that belong to the mouse itself or the target.
-                if (hitObject == transform ||
-                    hitObject.IsChildOf(transform) ||
-                    hitObject == target ||
-                    hitObject.IsChildOf(target))
-                    continue;
-
-                return false;
+                gameObject.SetActive(false);
+                return;
             }
 
-            return true;
+            fleeRepathTimer -= Time.deltaTime;
+
+            if (fleeRepathTimer <= 0f)
+            {
+                fleeRepathTimer = 0.25f;
+                RefreshFleePath();
+            }
+        }
+
+        private void RefreshFleePath()
+        {
+            if (data.escapeMode == PreyEscapeMode.Burrow)
+            {
+                // Continue fleeing to the current burrow if it is still reachable and not blocked.
+                if (!IsBurrowBlocked(burrow) && TryMoveTo(burrow.position, data.fleeSpeed, false))
+                {
+                    return;
+                }
+
+                // Find a different burrow if the current one is blocked or unreachable.
+                burrow = FindNearestReachableBurrow();
+
+                if (burrow != null && TryMoveTo(burrow.position, data.fleeSpeed, false))
+                {
+                    return;
+                }
+
+                burrow = null;
+            }
+
+            // No available burrow, or RunAway mode: flee away from the nearest threat.
+            if (!TryFleeWithoutBurrow())
+                StopAgent();
         }
 
         private Transform FindNearestReachableBurrow()
         {
-            if (burrows == null)
-                return null;
-
             Transform nearest = null;
             float shortestDistance = Mathf.Infinity;
 
-            var filter = new NavMeshQueryFilter
-            {
-                agentTypeID = agent.agentTypeID,
-                areaMask = agent.areaMask
-            };
-
-            var path = new NavMeshPath();
-
             foreach (Transform candidate in burrows)
             {
-                if (IsBurrowBlocked(candidate))
+                if (IsBurrowBlocked(candidate) || !TryCalculatePath(candidate.position))
+                {
                     continue;
+                }
 
-                if (!NavMesh.SamplePosition(candidate.position, out NavMeshHit hit, 1f, filter))
-                    continue;
-
-                if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
-                    continue;
-
+                float distance = 0f;
                 Vector3[] corners = path.corners;
-                float pathDistance = 0f;
 
                 for (int i = 1; i < corners.Length; i++)
                 {
-                    pathDistance += Vector3.Distance(
-                        corners[i - 1], corners[i]);
+                    distance += Vector3.Distance(
+                        corners[i - 1],
+                        corners[i]);
                 }
 
-                if (pathDistance < shortestDistance)
+                if (distance < shortestDistance)
                 {
-                    shortestDistance = pathDistance;
+                    shortestDistance = distance;
                     nearest = candidate;
                 }
             }
@@ -269,163 +387,81 @@ namespace StayClose.Game.Animals
 
         private bool IsBurrowBlocked(Transform entrance)
         {
-            if (entrance == null || !entrance.gameObject.activeInHierarchy)
-                return true;
-
-            return IsThreatNearBurrow(player, entrance) || IsThreatNearBurrow(cub, entrance);
-        }
-
-        private bool IsThreatNearBurrow(Transform threat, Transform entrance)
-        {
-            if (threat == null || !threat.gameObject.activeInHierarchy)
-                return false;
-
-            Vector3 difference = threat.position - entrance.position;
-
-            // Ignore vertical distance, we only care about horizontal proximity.
-            difference.y = 0f;
-
-            return difference.sqrMagnitude <= burrowDangerRadius * burrowDangerRadius;
-        }
-
-        private void RefreshFleePath()
-        {
-            // Continue fleeing to the current burrow if it's still reachable and not blocked.
-            if (!IsBurrowBlocked(burrow) && TryMoveTo(burrow.position, data.fleeSpeed, false))
-                return;
-
-            // Find different burrow if the current one is blocked or unreachable.
-            burrow = FindNearestReachableBurrow();
-
-            if (burrow != null && TryMoveTo(burrow.position, data.fleeSpeed, false))
-                return;
-
-            burrow = null;
-
-            // No available burrow, try to flee in a random direction away from the nearest threat.
-            if (TryFleeWithoutBurrow())
-                return;
-
-            // If we can't find a passable escape, try again later.
-            agent.isStopped = true;
-            agent.ResetPath();
+            return !IsActive(entrance) ||
+                (IsActive(player) && FlatDistanceSquared(player.position, entrance.position) <= burrowDangerRadius * burrowDangerRadius) ||
+                (IsActive(cub) && FlatDistanceSquared(cub.position, entrance.position) <= burrowDangerRadius * burrowDangerRadius);
         }
 
         private bool TryFleeWithoutBurrow()
         {
-            Vector3 currentPosition = transform.position;
+            Vector3 current = transform.position;
+            Transform threat = player;
 
-            Transform nearestThreat = null;
-            float nearestDistanceSquared = Mathf.Infinity;
-
-            Transform[] threats = { player, cub };
-
-            foreach (Transform threat in threats)
+            if (IsActive(cub) && (!IsActive(threat) || FlatDistanceSquared(current, cub.position) < FlatDistanceSquared(current, threat.position)))
             {
-                if (threat == null || !threat.gameObject.activeInHierarchy)
-                    continue;
-
-                Vector3 offset = currentPosition - threat.position;
-                offset.y = 0f;
-
-                if (offset.sqrMagnitude < nearestDistanceSquared)
-                {
-                    nearestDistanceSquared = offset.sqrMagnitude;
-                    nearestThreat = threat;
-                }
+                threat = cub;
             }
 
-            if (nearestThreat == null)
+            if (!IsActive(threat))
                 return false;
 
-            Vector3 away = currentPosition - nearestThreat.position;
+            Vector3 away = current - threat.position;
             away.y = 0f;
 
             if (away.sqrMagnitude < 0.001f)
-            {
-                away = -transform.forward;
-                away.y = 0f;
-
-                if (away.sqrMagnitude < 0.001f)
-                    away = Vector3.forward;
-            }
+                away = Vector3.forward;
 
             away.Normalize();
 
-            var filter = new NavMeshQueryFilter
-            {
-                agentTypeID = agent.agentTypeID,
-                areaMask = agent.areaMask
-            };
+            float currentSafety = ThreatDistanceSquared(current);
 
-            float[] angles = { 0f, 45f, -45f, 90f, -90f };
-            float stepDistance = fallbackFleeDistance;
-
-            var path = new NavMeshPath();
+            float distance = fallbackFleeDistance;
 
             // If distance is too large, try to find a closer point by halving the distance each time.
             for (int attempt = 0; attempt < 3; attempt++)
             {
-                foreach (float angle in angles)
+                foreach (float angle in EscapeAngles)
                 {
                     Vector3 direction = Quaternion.Euler(0f, angle, 0f) * away;
 
-                    Vector3 candidate = currentPosition + direction * stepDistance;
-
-                    if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 1f, filter))
-                        continue;
-
-                    Vector3 movement = hit.position - currentPosition;
-                    movement.y = 0f;
-
-                    Vector3 fromThreat = hit.position - nearestThreat.position;
-                    fromThreat.y = 0f;
-
-                    // Goal is too close to the current position or not farther from the threat than the current position.
-                    if (movement.sqrMagnitude < 0.25f || fromThreat.sqrMagnitude <= nearestDistanceSquared + 0.01f)
-                        continue;
-
-                    if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete || !IsEscapePathSafe(path))
-                        continue;
-
-                    agent.speed = data.fleeSpeed;
-                    agent.isStopped = false;
-
-                    if (!agent.SetPath(path))
+                    if (!TryCalculatePath(
+                        current + direction * distance))
                     {
-                        agent.isStopped = true;
                         continue;
                     }
 
-                    destination = hit.position;
-                    return true;
+                    Vector3[] corners = path.corners;
+                    Vector3 goal = corners[corners.Length - 1];
+
+                    // Reject goals too close to the current position or not farther from nearby threats.
+                    if (FlatDistanceSquared(current, goal) < 0.25f || ThreatDistanceSquared(goal) <= currentSafety + 0.01f || !IsEscapePathSafe(corners))
+                    {
+                        continue;
+                    }
+
+                    if (ApplyPath(goal, data.fleeSpeed))
+                        return true;
                 }
 
-                stepDistance *= 0.5f;
+                distance *= 0.5f;
             }
 
             return false;
         }
 
-        private bool IsEscapePathSafe(NavMeshPath path)
+        private bool IsEscapePathSafe(Vector3[] corners)
         {
-            Vector3[] corners = path.corners;
-
-            if (corners.Length < 2)
-                return false;
-
-            Vector2 mousePosition = new Vector2(transform.position.x, transform.position.z);
-
             for (int i = 0; i < 2; i++)
             {
                 Transform threat = i == 0 ? player : cub;
 
-                if (threat == null || !threat.gameObject.activeInHierarchy)
+                if (!IsActive(threat))
                     continue;
 
                 Vector2 threatPosition = new Vector2(threat.position.x, threat.position.z);
 
-                float minimumDistance = Mathf.Max(0f, Vector2.Distance(mousePosition, threatPosition) - 0.05f);
+                float clearance = Mathf.Min(threatAvoidanceRadius,Mathf.Max(0f,
+                        Mathf.Sqrt(FlatDistanceSquared(transform.position,threat.position)) - 0.05f));
 
                 for (int j = 1; j < corners.Length; j++)
                 {
@@ -435,12 +471,15 @@ namespace StayClose.Game.Animals
 
                     Vector2 segment = end - start;
 
-                    float t = segment.sqrMagnitude < 0.0001f ? 0f : Mathf.Clamp01(Vector2.Dot(threatPosition - start, segment) / segment.sqrMagnitude);
+                    float t = segment.sqrMagnitude < 0.0001f ? 0f : Mathf.Clamp01(
+                            Vector2.Dot(threatPosition - start, segment) / segment.sqrMagnitude);
 
                     Vector2 closestPoint = start + segment * t;
 
-                    if ((threatPosition - closestPoint).sqrMagnitude < minimumDistance * minimumDistance)
+                    if ((threatPosition - closestPoint).sqrMagnitude < clearance * clearance)
+                    {
                         return false;
+                    }
                 }
             }
 
@@ -449,41 +488,40 @@ namespace StayClose.Game.Animals
 
         private bool TryMoveTo(Vector3 target, float speed, bool wandering)
         {
-            var filter = new NavMeshQueryFilter
+            if (!TryCalculatePath(target))
+                return false;
+
+            Vector3[] corners = path.corners;
+            Vector3 goal = corners[corners.Length - 1];
+
+            // Exclude points that are too close to the current position to avoid jittery movement.
+            if (wandering &&
+                (FlatDistanceSquared(goal, homePosition) > data.wanderRadius * data.wanderRadius || (goal - transform.position).sqrMagnitude < 0.09f))
+            {
+                return false;
+            }
+
+            return ApplyPath(goal, speed);
+        }
+
+        private bool TryCalculatePath(Vector3 target)
+        {
+            NavMeshHit hit;
+
+            NavMeshQueryFilter filter = new NavMeshQueryFilter
             {
                 agentTypeID = agent.agentTypeID,
                 areaMask = agent.areaMask
             };
 
-            if (!NavMesh.SamplePosition(target, out NavMeshHit hit, 1f, filter))
-            {
-                return false;
-            }
+            return NavMesh.SamplePosition(target, out hit, 1f, filter) &&
+                agent.CalculatePath(hit.position, path) &&
+                path.status == NavMeshPathStatus.PathComplete &&
+                path.corners.Length >= 2;
+        }
 
-            if (wandering)
-            {
-                Vector3 fromHome = hit.position - homePosition;
-                fromHome.y = 0f;
-
-                if (fromHome.sqrMagnitude > data.wanderRadius * data.wanderRadius)
-                {
-                    return false;
-                }
-
-                // Exclude points that are too close to the current position to avoid jittery movement.
-                if ((hit.position - transform.position).sqrMagnitude < 0.09f)
-                {
-                    return false;
-                }
-            }
-
-            var path = new NavMeshPath();
-
-            if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
-            {
-                return false;
-            }
-
+        private bool ApplyPath(Vector3 goal, float speed)
+        {
             agent.speed = speed;
             agent.isStopped = false;
 
@@ -493,18 +531,121 @@ namespace StayClose.Game.Animals
                 return false;
             }
 
-            destination = hit.position;
+            destination = goal;
+            
             return true;
+        }
+
+        private bool CanSeeTarget(Transform target)
+        {
+            return IsActive(target) && (target.position - transform.position).sqrMagnitude <=
+                data.detectionDistance * data.detectionDistance && HasLineOfSightTo(target);
+        }
+
+        public bool HasLineOfSightTo(Transform target)
+        {
+            if (!IsActive(target))
+                return false;
+
+            Vector3 eye = body != null && body.enabled ? body.bounds.center + Vector3.up * body.bounds.extents.y * 0.5f : transform.position + Vector3.up * 0.1f;
+
+            Collider targetBody = target.GetComponent<Collider>();
+
+            Vector3 point = targetBody != null && targetBody.enabled ? targetBody.bounds.center : target.position;
+
+            Vector3 direction = point - eye;
+            float distance = direction.magnitude;
+
+            if (distance < 0.001f)
+                return true;
+
+            RaycastHit[] hits = Physics.RaycastAll(eye, direction / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+            foreach (RaycastHit hit in hits)
+            {
+                Transform hitObject = hit.collider.transform;
+
+                // Ignore colliders that belong to the prey itself or the target.
+                if (hitObject == transform || hitObject.IsChildOf(transform) || hitObject == target || hitObject.IsChildOf(target))
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        public float GetDetectionLevel()
+        {
+            return detectionLevel;
+        }
+
+        public bool IsFleeing()
+        {
+            return isFleeing;
+        }
+
+        public Collider GetBodyCollider()
+        {
+            return body;
+        }
+
+        public bool CanBeCaught()
+        {
+            return initialized &&
+                !caught &&
+                isActiveAndEnabled;
+        }
+
+        public bool TryCatch()
+        {
+            if (!CanBeCaught())
+                return false;
+
+            caught = true;
+            StopAgent();
+
+            gameObject.SetActive(false);
+            
+            return true;
+        }
+
+        private float ThreatDistanceSquared(Vector3 point)
+        {
+            float distance = IsActive(player) ? FlatDistanceSquared(point, player.position) : Mathf.Infinity;
+
+            if (IsActive(cub))
+            {
+                distance = Mathf.Min(distance, FlatDistanceSquared(point, cub.position));
+            }
+
+            return distance;
+        }
+
+        private static float FlatDistanceSquared(Vector3 a, Vector3 b)
+        {
+            Vector3 difference = a - b;
+
+            // Ignore vertical distance, we only care about horizontal proximity.
+            difference.y = 0f;
+
+            return difference.sqrMagnitude;
+        }
+
+        private static bool IsActive(Transform value)
+        {
+            return value != null && value.gameObject.activeInHierarchy;
         }
 
         private bool HasArrived()
         {
-            if (agent.pathPending)
-                return false;
+            float tolerance = agent.stoppingDistance + 0.05f;
 
-            float arrivalDistance = agent.stoppingDistance + 0.05f;
-
-            return agent.remainingDistance <= arrivalDistance && (transform.position - destination).sqrMagnitude <= arrivalDistance * arrivalDistance;
+            return !agent.pathPending &&
+                agent.remainingDistance <= tolerance &&
+                (transform.position - destination).sqrMagnitude <= tolerance * tolerance;
         }
 
         private bool IsAgentReady()
@@ -512,16 +653,19 @@ namespace StayClose.Game.Animals
             return agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh;
         }
 
-        private void StopWithError(string message)
+        private void StopAgent()
         {
-            if (IsAgentReady())
-            {
-                agent.isStopped = true;
-                agent.ResetPath();
-            }
+            if (!IsAgentReady())
+                return;
 
-            Debug.LogError($"{gameObject.name}: {message}", this);
-            enabled = false;
+            agent.isStopped = true;
+            agent.ResetPath();
+        }
+
+        private void OnDisable()
+        {
+            StopAgent();
+            initialized = false;
         }
     }
 }

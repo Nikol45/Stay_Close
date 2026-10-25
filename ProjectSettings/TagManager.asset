@@ -9,6 +9,7 @@ TagManager:
   - Prey
   - MouseBurrow
   - GameSystems
+  - HuntChargeBar
   layers:
   - Default
   - TransparentFX
