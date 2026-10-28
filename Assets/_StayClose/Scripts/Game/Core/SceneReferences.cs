@@ -9,6 +9,9 @@ namespace StayClose.Game.Core
         public const string CubTag = "Cub";
         public const string MouseBurrowTag = "MouseBurrow";
         public const string SystemsTag = "GameSystems";
+        public const string DenTag = "Den";
+        public const string GameControllerTag = "GameController";
+        public const string InventoryPanelTag = "InventoryPanel";
 
         public static bool TryFindUnique<T>(string tag, Object context, out T component) where T : Component
         {

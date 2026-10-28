@@ -13,9 +13,7 @@ namespace StayClose.Game.Core
         [SerializeField] private string mainMenuScene = "MainMenu";
         [SerializeField] private string worldScene = "World";
 
-        [Header("Inventar")]
-        [SerializeField] private InventoryPanel inventoryPanel;
-
+        private InventoryPanel inventoryPanel;
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
@@ -32,6 +30,10 @@ namespace StayClose.Game.Core
         {
             gameInput = GetComponent<GameInput>();
             menuController = GetComponent<MenuController>();
+
+            // inventar existuje iba v hernej scene, hlavne menu ho nema
+            if (menuController.Mode == MenuController.MenuMode.PauseMenu)
+                SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel);
         }
 
         private void OnEnable()

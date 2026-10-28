@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 213079110187972998}
   - component: {fileID: 310562719741600329}
   - component: {fileID: 7005296527425378631}
+  - component: {fileID: 4278390482446313136}
   m_Layer: 0
   m_Name: Pond
   m_TagString: Untagged
@@ -200,3 +201,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.FrogWaterArea
   entryInset: 0.35
   surfaceHeightOffset: 0
+--- !u!114 &4278390482446313136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3746865923051465905}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5457036d700b718479cb27d0d54d221c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Interaction.WaterSource
+  drinkAmount: 25
+  sourceId: Pond_01

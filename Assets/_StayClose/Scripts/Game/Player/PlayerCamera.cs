@@ -9,7 +9,6 @@ namespace StayClose.Game.Player
     public class PlayerCamera : MonoBehaviour
     {
         [Header("Target")]
-        [SerializeField] private Transform target;
         [SerializeField, Min(0f)] private float focusHeight = 0.3f;
         [SerializeField, Min(0f)] private float lookAhead = 0.35f;
         [SerializeField, Min(0f)] private float cameraHeight = 0.8f;
@@ -37,6 +36,7 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float collisionPadding = 0.05f;
         [SerializeField, Min(0.01f)] private float collisionReturnTime = 0.1f;
 
+        private Transform target;
         private GameInput gameInput;
         private PlayerHunt playerHunt;
         private float pitch;
@@ -50,6 +50,7 @@ namespace StayClose.Game.Player
         private void Awake()
         {
             gameInput = FindFirstObjectByType<GameInput>();
+            SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out target);
         }
 
         private void OnEnable()

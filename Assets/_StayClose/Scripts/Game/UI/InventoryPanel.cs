@@ -11,8 +11,6 @@ namespace StayClose.Game.UI
     public class InventoryPanel : MonoBehaviour
     {
         [Header("Prepojenia")]
-        [SerializeField] private PlayerInventory inventory;
-        [SerializeField] private GameController gameController;
         [SerializeField] private RectTransform inventoryRoot;
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private Text totalWeightText;
@@ -41,6 +39,8 @@ namespace StayClose.Game.UI
         [SerializeField] private Color freshnessBackgroundColor = new Color(1f, 1f, 1f, 0.08f);
         [SerializeField] private Color freshnessColor = new Color(0.38f, 0.65f, 0.35f, 1f);
 
+        private PlayerInventory inventory;
+        private GameController gameController;
         private ItemContainer container;
         private bool open;
         private bool canInteract;
@@ -63,6 +63,12 @@ namespace StayClose.Game.UI
         public Color TextColor => textColor;
         public Color FreshnessBackgroundColor => freshnessBackgroundColor;
         public Color FreshnessColor => freshnessColor;
+
+        private void Awake()
+        {
+            SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out inventory);
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController);
+        }
 
         private void OnEnable()
         {

@@ -54,9 +54,20 @@ namespace StayClose.Game.Player
         [SerializeField]
         private LayerMask groundMask = ~0;
 
+        [Header("Stamina")]
+        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 35f;
+        [SerializeField, Min(0f)] private float jumpStaminaCost = 15f;
+
+        [Header("Fall Damage")]
+        [SerializeField] private float safeFallDistance = 4f;
+        [SerializeField] private float fallDamageMultiplier = 15f;
+        private float fallStartY;
+        private bool wasGrounded = true;
+
         private Rigidbody rb;
         private CapsuleCollider bodyCollider;
         private PlayerHunt playerHunt;
+        private PlayerStats playerStats;
         private readonly RaycastHit[] pounceHits = new RaycastHit[32];
         private PouncePlan activePounce;
         private float pounceElapsed;
@@ -76,6 +87,7 @@ namespace StayClose.Game.Player
             rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             playerHunt = GetComponent<PlayerHunt>();
+            playerStats = GetComponent<PlayerStats>();
         }
 
         private void OnEnable() {
@@ -87,12 +99,13 @@ namespace StayClose.Game.Player
         }
 
         void Update() {
-            if (movementLocked)
+            if (movementLocked || IsDead())
                 return;
 
             currentInput = GameInput.ReadMovement();
 
             isGrounded = Physics.Raycast(transform.position, Vector3.down, groundRayDistance, groundMask);
+            UpdateFallDamage();
 
             if (GameInput.WasJumpPressed()) {
                 TryJump();
@@ -100,8 +113,28 @@ namespace StayClose.Game.Player
 
         }
 
+        private void UpdateFallDamage() {
+            if (!wasGrounded && isGrounded) {
+                float fallDistance = fallStartY - transform.position.y;
+                if (fallDistance > safeFallDistance && playerStats != null) {
+                    playerStats.TakeDamage((fallDistance - safeFallDistance) * fallDamageMultiplier);
+                    Debug.Log($"Fell {fallDistance} units. Took damage.");
+                }
+            }
+            else if (!isGrounded && (wasGrounded || transform.position.y > fallStartY)) {
+                // Pad meriame od najvyssieho bodu vo vzduchu.
+                fallStartY = transform.position.y;
+            }
+
+            wasGrounded = isGrounded;
+        }
+
+        private bool IsDead() {
+            return playerStats != null && !playerStats.IsAlive();
+        }
+
         private void FixedUpdate() {
-            if (movementLocked) {
+            if (movementLocked || IsDead()) {
                 StopHorizontalMovement();
                 return;
             }
@@ -146,24 +179,34 @@ namespace StayClose.Game.Player
             forward.y = 0f;
             Vector3 velocity = forward.normalized * input.y * GetMovementSpeed();
             rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
+
+            if (IsSprinting() && playerStats != null)
+                playerStats.TrySpendStamina(GetSprintStaminaCost());
         }
 
         public float GetMovementSpeed() {
             if (movementLocked)
                 return 0f;
-            if (playerHunt != null && playerHunt.IsAiming())
-                return walkSpeed * pounceMoveMultiplier;
-            if (IsSprinting())
-                return sprintSpeed;
-            if (IsCrouching())
-                return walkSpeed * crouchSpeedMultiplier;
 
-            return walkSpeed;
+            float speed = walkSpeed;
+            if (playerHunt != null && playerHunt.IsAiming())
+                speed = walkSpeed * pounceMoveMultiplier;
+            else if (IsSprinting())
+                speed = sprintSpeed;
+            else if (IsCrouching())
+                speed = walkSpeed * crouchSpeedMultiplier;
+
+            return playerStats != null ? speed * playerStats.GetMovementMultiplier() : speed;
         }
 
         public bool IsSprinting() {
             return !movementLocked && !isPouncing && !IsCrouching() && currentInput.y > 0f
-                && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld();
+                && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
+                && (playerStats == null || playerStats.CanSpendStamina(GetSprintStaminaCost()));
+        }
+
+        private float GetSprintStaminaCost() {
+            return sprintStaminaPerSecond * Time.fixedDeltaTime;
         }
 
         public bool IsCrouching() {
@@ -171,7 +214,8 @@ namespace StayClose.Game.Player
         }
 
         public bool TryJump() {
-            if (!movementLocked && !isPouncing && isGrounded && (playerHunt == null || !playerHunt.IsAiming())) {
+            if (!movementLocked && !isPouncing && isGrounded && (playerHunt == null || !playerHunt.IsAiming())
+                && (playerStats == null || playerStats.TrySpendStamina(jumpStaminaCost))) {
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
                 return true;
             }

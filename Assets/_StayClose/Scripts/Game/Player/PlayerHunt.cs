@@ -17,6 +17,7 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0.1f)] private float defaultPounceRange = 6f;
         [SerializeField, Min(0.01f)] private float maxChargeTime = 1.5f;
         [SerializeField, Range(0.01f, 1f)] private float minPounceStrength = 0.2f;
+        [SerializeField, Min(0f)] private float staminaCost = 25f;
         [SerializeField] private LayerMask preyLayer = ~0;
 
         [Header("Landing Distance")]
@@ -43,6 +44,7 @@ namespace StayClose.Game.Player
         private float detectionLevel;
 
         private PlayerController playerController;
+        private PlayerStats playerStats;
         private CapsuleCollider playerCollider;
         private GameInput gameInput;
         private PounceIndicator indicator;
@@ -80,7 +82,10 @@ namespace StayClose.Game.Player
         {
             if (playerController == null)
                 playerController = GetComponent<PlayerController>();
-            
+
+            if (playerStats == null)
+                playerStats = GetComponent<PlayerStats>();
+
             if (playerCollider == null)
                 playerCollider = GetComponent<CapsuleCollider>();
             
@@ -174,7 +179,7 @@ namespace StayClose.Game.Player
         {
             if (aiming && (!isActiveAndEnabled || playerController == null ||
                 !playerController.isActiveAndEnabled || playerController.IsMovementLocked ||
-                playerController.IsPouncing()))
+                playerController.IsPouncing() || !HasPounceStamina()))
                 return;
             
             if (isAiming == aiming)
@@ -335,6 +340,12 @@ namespace StayClose.Game.Player
                 
                 return false;
 
+            if (!HasPounceStamina())
+            {
+                SetAiming(false);
+                return false;
+            }
+
             // Recalculate on release so the pounce uses the current landing plan.
             RefreshPreview();
             
@@ -361,9 +372,17 @@ namespace StayClose.Game.Player
             if (!result)
                 return false;
 
+            if (playerStats != null)
+                playerStats.TrySpendStamina(staminaCost);
+
             StartCoroutine(ResolvePounce(radius));
-            
+
             return true;
+        }
+
+        private bool HasPounceStamina()
+        {
+            return playerStats == null || playerStats.CanSpendStamina(staminaCost);
         }
 
         public float GetChargeProgress()

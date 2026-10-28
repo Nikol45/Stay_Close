@@ -36,6 +36,13 @@ namespace StayClose.Editor
                 return;
             }
 
+            GameObject player = GameObject.FindWithTag(SceneReferences.PlayerTag);
+            if (player == null)
+            {
+                Debug.LogError("Scena World nema objekt s tagom " + SceneReferences.PlayerTag + ".");
+                return;
+            }
+
             InputActionAsset controls = AssetDatabase.LoadAssetAtPath<InputActionAsset>(ControlsPath);
             if (controls == null)
             {
@@ -51,9 +58,9 @@ namespace StayClose.Editor
             inputData.FindProperty("inputActions").objectReferenceValue = controls;
             inputData.ApplyModifiedProperties();
 
-            PlayerInventory inventory = FindInScene<PlayerInventory>(scene);
+            PlayerInventory inventory = player.GetComponent<PlayerInventory>();
             if (inventory == null)
-                inventory = Undo.AddComponent<PlayerInventory>(gameController.gameObject);
+                inventory = Undo.AddComponent<PlayerInventory>(player);
 
             SerializedObject inventoryData = new SerializedObject(inventory);
             GameConfig config = inventoryData.FindProperty("gameConfig").objectReferenceValue as GameConfig;
@@ -96,8 +103,6 @@ namespace StayClose.Editor
             totalWeight.resizeTextForBestFit = false;
 
             SerializedObject panelData = new SerializedObject(panel);
-            panelData.FindProperty("inventory").objectReferenceValue = inventory;
-            panelData.FindProperty("gameController").objectReferenceValue = gameController;
             panelData.FindProperty("inventoryRoot").objectReferenceValue = panel.transform;
             panelData.FindProperty("canvasGroup").objectReferenceValue = canvasGroup;
             panelData.FindProperty("totalWeightText").objectReferenceValue = totalWeight;
@@ -128,9 +133,9 @@ namespace StayClose.Editor
             }
 
             panelData.ApplyModifiedProperties();
-            SerializedObject controllerData = new SerializedObject(gameController);
-            controllerData.FindProperty("inventoryPanel").objectReferenceValue = panel;
-            controllerData.ApplyModifiedProperties();
+            Undo.RecordObjects(new Object[] { gameController.gameObject, panel.gameObject }, "Tag Inventory HUD");
+            gameController.gameObject.tag = SceneReferences.GameControllerTag;
+            panel.gameObject.tag = SceneReferences.InventoryPanelTag;
 
             Undo.RecordObjects(panel.GetComponentsInChildren<RectTransform>(true), "Layout Inventory HUD");
             panel.ApplyLayout();
