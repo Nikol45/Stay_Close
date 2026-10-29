@@ -125,7 +125,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1954238121}
+    m_TransformParent: {fileID: 1923494256}
     m_Modifications:
     - target: {fileID: 47674506712577954, guid: 6e182857b5ecc6846ba8624961b91ca2, type: 3}
       propertyPath: m_Name
@@ -187,7 +187,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1954238121}
+    m_TransformParent: {fileID: 1923494256}
     m_Modifications:
     - target: {fileID: 47674506712577954, guid: 6e182857b5ecc6846ba8624961b91ca2, type: 3}
       propertyPath: m_Name
@@ -677,7 +677,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1954238121}
+    m_TransformParent: {fileID: 1923494256}
     m_Modifications:
     - target: {fileID: 47674506712577954, guid: 6e182857b5ecc6846ba8624961b91ca2, type: 3}
       propertyPath: m_Name
@@ -767,6 +767,7 @@ Transform:
   - {fileID: 543450652258677105}
   - {fileID: 543450652002974735}
   - {fileID: 543450652940575635}
+  - {fileID: 1743640223}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1427610296
@@ -1131,8 +1132,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1954238121}
-  - component: {fileID: 1954238122}
+  - component: {fileID: 1923494256}
+  - component: {fileID: 1923494255}
   m_Layer: 0
   m_Name: Environment
   m_TagString: Untagged
@@ -1170,7 +1171,7 @@ MonoBehaviour:
   m_OverrideVoxelSize: 0
   m_VoxelSize: 0.16666667
   m_MinRegionArea: 2
-  m_NavMeshData: {fileID: 23800000, guid: 3aa5e926d4e44364db3ae9e82b540854, type: 2}
+  m_NavMeshData: {fileID: 23800000, guid: dd464ee1c815e2d458e4fb68015e75f4, type: 2}
   m_BuildHeightMesh: 0
 --- !u!4 &1923494256
 Transform:
@@ -1185,46 +1186,14 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 1763727199}
+  - {fileID: 1590361513}
   - {fileID: 3918517727043665476}
-  - {fileID: 1743640223}
+  - {fileID: 770941539}
   - {fileID: 213451042}
   - {fileID: 942312553}
   - {fileID: 185430017}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1954238122
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1954238120}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a5ac11cc976e418e8d13136b07e1f52, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshSurface
-  m_SerializedVersion: 0
-  m_AgentTypeID: 0
-  m_CollectObjects: 2
-  m_Size: {x: 10, y: 10, z: 10}
-  m_Center: {x: 0, y: 2, z: 0}
-  m_LayerMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_UseGeometry: 1
-  m_DefaultArea: 0
-  m_GenerateLinks: 0
-  m_IgnoreNavMeshAgent: 1
-  m_IgnoreNavMeshObstacle: 1
-  m_OverrideTileSize: 0
-  m_TileSize: 256
-  m_OverrideVoxelSize: 0
-  m_VoxelSize: 0.16666667
-  m_MinRegionArea: 2
-  m_NavMeshData: {fileID: 23800000, guid: 8f2d453042371a84f943e9b6e4474200, type: 2}
-  m_BuildHeightMesh: 0
 --- !u!1001 &2038264437
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1524,7 +1493,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1954238121}
+    m_TransformParent: {fileID: 1923494256}
     m_Modifications:
     - target: {fileID: 3746865923051465905, guid: fbd3561bb6c73be4ca93d31be5adddf9, type: 3}
       propertyPath: m_Name
@@ -1588,7 +1557,7 @@ Transform:
   m_LocalScale: {x: 6.236021, y: 1, z: 5.2026625}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1954238121}
+  m_Father: {fileID: 1923494256}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!64 &3973354519096932169
 MeshCollider:
@@ -1726,7 +1695,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1954238121}
+    m_TransformParent: {fileID: 1923494256}
     m_Modifications:
     - target: {fileID: 2771212928848972625, guid: 81d9e1e3e81cf894d8d38a3edde0cb93, type: 3}
       propertyPath: m_Name

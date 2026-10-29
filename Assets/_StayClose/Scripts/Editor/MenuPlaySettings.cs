@@ -13,8 +13,8 @@ namespace StayClose.Editor
     [InitializeOnLoad]
     public static class MenuPlaySettings
     {
-        public const string MainMenuPath = "Assets/_StayClose/Scenes/MainMenu/MainMenu.unity";
-        public const string WorldPath = "Assets/_StayClose/Scenes/World/World.unity";
+        public const string MainMenuPath = "Assets/_StayClose/Scenes/Menus/MainMenu.unity";
+        public const string WorldPath = "Assets/_StayClose/Scenes/World.unity";
         private const string MenuPath = "Tools/Stay Close/Show Main Menu On Play";
         private static readonly string preferenceKey = "StayClose.ShowMainMenuOnPlay." + Hash128.Compute(Application.dataPath);
 
