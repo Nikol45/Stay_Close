@@ -11,10 +11,12 @@ namespace StayClose.Game.UI
     {
         [SerializeField] private InventoryPanel panel;
         [SerializeField] private int slotIndex;
+        [SerializeField] private bool storageSlot;
         [SerializeField] private Image background;
         [SerializeField] private Image[] borders;
         [SerializeField] private Text quantityText;
         [SerializeField] private Text weightText;
+        [SerializeField] private Text itemNameText;
         [SerializeField] private RectTransform freshnessRoot;
         [SerializeField] private Image freshnessBackground;
         [SerializeField] private Image freshnessFill;
@@ -52,6 +54,11 @@ namespace StayClose.Game.UI
 
             quantityText.gameObject.SetActive(occupied);
             weightText.gameObject.SetActive(occupied);
+            if (itemNameText != null)
+            {
+                itemNameText.gameObject.SetActive(occupied);
+                itemNameText.text = occupied ? item.GetDefinition().DisplayName : string.Empty;
+            }
             freshnessRoot.gameObject.SetActive(occupied && item.IsFood());
             if (occupied)
             {
@@ -61,7 +68,7 @@ namespace StayClose.Game.UI
                     displayedQuantity = quantity;
                 }
 
-                float weight = item.GetDefinition().Weight;
+                float weight = item.GetDefinition().Weight * quantity;
                 if (weight != displayedWeight)
                 {
                     weightText.text = weight.ToString("0.##") + " kg";
@@ -87,20 +94,17 @@ namespace StayClose.Game.UI
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (!canInteract || !occupied || !edible || eventData.button != PointerEventData.InputButton.Left)
-                return;
-
+            if (!canInteract) return;
             GameObject clicked = eventData.pointerPressRaycast.gameObject;
-            if (clicked != null && clicked.transform.IsChildOf(dropButton.transform))
-                return;
-
-            panel.TryEat(slotIndex);
+            if (clicked != null && clicked.transform.IsChildOf(dropButton.transform)) return;
+            panel.Select(slotIndex, storageSlot);
+            if (occupied && edible && eventData.button == PointerEventData.InputButton.Right)
+                panel.Eat(slotIndex, storageSlot);
         }
 
         public void DropItem()
         {
-            if (canInteract && occupied)
-                panel.TryDrop(slotIndex);
+            if (canInteract && occupied) panel.SlotArrow(slotIndex, storageSlot);
         }
 
         public void ApplyLayout(InventoryPanel owner, float x)
@@ -152,7 +156,7 @@ namespace StayClose.Game.UI
         {
             bool highlighted = hovered && occupied && canInteract;
             dropButton.gameObject.SetActive(highlighted);
-            Color color = highlighted ? panel.HoverFrameColor : panel.FrameColor;
+            Color color = highlighted || panel.IsSelected(slotIndex, storageSlot) ? panel.HoverFrameColor : panel.FrameColor;
             for (int i = 0; i < borders.Length; i++)
                 borders[i].color = color;
         }

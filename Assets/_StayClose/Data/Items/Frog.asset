@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 100c5fbd43de1b042a56603ca4262ae9, type: 3}
+  m_Name: Frog
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.ItemData
+  displayName: Žaba
+  type: 1
+  weight: 0.04
+  maxStackSize: 3
+  freshnessDuration: 86400
+  satietyRestore: 12
+  hydrationRestore: 3
+  staminaRestore: 8

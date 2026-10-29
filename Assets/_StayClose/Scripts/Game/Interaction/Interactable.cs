@@ -22,5 +22,9 @@ namespace StayClose.Game.Interaction
         public virtual void EndInteraction(PlayerInteraction player)
         {
         }
+
+        public virtual void SetInteractionHighlight(bool highlighted)
+        {
+        }
     }
 }

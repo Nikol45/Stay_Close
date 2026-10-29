@@ -26,6 +26,7 @@ namespace StayClose.Game.Core
         private CursorLockMode inventoryCursorLock;
 
         public bool IsPaused => paused;
+        public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
 
         private void Awake()
         {

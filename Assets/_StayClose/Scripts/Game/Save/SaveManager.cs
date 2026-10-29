@@ -2,6 +2,10 @@
 
 using System;
 using System.IO;
+using System.Collections.Generic;
+using StayClose.Game.Data;
+using StayClose.Game.Den;
+using StayClose.Game.UI;
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
@@ -10,11 +14,17 @@ using StayClose.Game.World;
 
 namespace StayClose.Game.Save
 {
-    [DisallowMultipleComponent]
+    [DisallowMultipleComponent, DefaultExecutionOrder(100)]
     [RequireComponent(typeof(GameClock), typeof(DayProgression))]
     public class SaveManager : MonoBehaviour
     {
         private const string CheckpointFileName = "checkpoint.json";
+        [SerializeField] private GameConfig gameConfig;
+        private FoodDecay decay;
+        private WorldController world;
+        private DenController den;
+        private InventoryPanel panel;
+        private static string ManualPath => Path.Combine(Application.persistentDataPath, "manual.json");
 
         [Tooltip("Pri spusteni sceny pokracuje z posledneho ulozeneho checkpointu.")]
         [SerializeField] private bool loadCheckpointOnStart = true;
@@ -32,6 +42,8 @@ namespace StayClose.Game.Save
         {
             clock = GetComponent<GameClock>();
             dayProgression = GetComponent<DayProgression>();
+            decay = GetComponent<FoodDecay>();
+            world = GetComponent<WorldController>();
         }
 
         private void Start()
@@ -45,9 +57,11 @@ namespace StayClose.Game.Save
             playerController = playerStats.GetComponent<PlayerController>();
             playerInventory = playerStats.GetComponent<PlayerInventory>();
 
-            if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data))
+            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
+            SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
+            if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
+            if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
             {
-                RestoreGame(data);
                 latestCheckpoint = data;
             }
             else
@@ -80,14 +94,21 @@ namespace StayClose.Game.Save
             if (!isActiveAndEnabled || latestCheckpoint == null)
                 return false;
 
-            RestoreGame(latestCheckpoint);
-            return true;
+            return TryRestoreGame(latestCheckpoint);
         }
 
         public SaveData CreateSaveData()
         {
+            if (decay != null) decay.UpdateFreshness();
             SaveData data = new SaveData
             {
+                scenePath = gameObject.scene.path,
+                selectedInventorySlot = playerInventory != null ? playerInventory.SelectedSlot : 0,
+                hasDen = den != null,
+                storage = den != null ? den.GetStorage().CaptureState() : null,
+                denUpgrades = den != null && den.Upgrades != null ? den.Upgrades.CaptureState() : new DenUpgradesSaveData(),
+                hasWorldItems = world != null,
+                world = world != null ? world.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
                 clock = clock.CaptureState(),
                 playerStats = playerStats.CaptureState(),
@@ -107,17 +128,93 @@ namespace StayClose.Game.Save
 
         public void RestoreGame(SaveData data)
         {
-            dayProgression.RestoreState(data.progress);
-            clock.RestoreState(data.clock);
-            playerStats.RestoreState(data.playerStats);
+            if (!TryRestoreGame(data)) Debug.LogWarning("Ulozenie nebolo obnovene: neplatne alebo nekompatibilne data.", this);
+        }
 
-            if (playerController != null)
-                playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
-            else
-                playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
+        public bool TryRestoreGame(SaveData data)
+        {
+            if (!ValidateState(data)) return false;
+            List<WorldItem> prepared = null;
+            if (data.hasWorldItems && !world.TryPrepareRestore(data.world, out prepared)) return false;
+            // Vsetky data aj prefaby su overene pred zmenou ziveho stavu.
+            if (panel != null) panel.Close();
+            if (decay != null) decay.BeginRestore();
+            bool wasRunning = clock.IsRunning();
+            clock.SetRunning(false);
+            try
+            {
+                dayProgression.RestoreState(data.progress);
+                clock.RestoreState(data.clock);
+                playerStats.RestoreState(data.playerStats);
+                if (playerController != null)
+                    playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
+                else playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
+                if (data.hasInventory)
+                {
+                    playerInventory.TryRestoreState(data.inventory);
+                    playerInventory.SelectSlot(data.selectedInventorySlot);
+                }
+                if (data.hasDen)
+                {
+                    den.GetStorage().Clear();
+                    if (den.Upgrades != null) den.Upgrades.RestoreState(data.denUpgrades);
+                    den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
+                }
+                if (data.hasWorldItems) world.CommitRestore(prepared);
+            }
+            finally
+            {
+                if (decay != null) decay.EndRestore();
+                clock.SetRunning(wasRunning);
+            }
+            return true;
+        }
 
-            if (data.hasInventory && playerInventory != null)
-                playerInventory.RestoreState(data.inventory);
+        public bool TrySaveManual()
+        {
+            return isActiveAndEnabled && den != null && den.CanAccessStorage() && WriteSave(ManualPath, CreateSaveData());
+        }
+        public bool TryRestoreManual()
+        {
+            return isActiveAndEnabled && den != null && den.CanAccessStorage()
+                && TryReadSave(ManualPath, out SaveData data) && TryRestoreGame(data);
+        }
+
+        private bool ValidateState(SaveData data)
+        {
+            if (!IsValid(data) || data.scenePath != gameObject.scene.path || gameConfig == null) return false;
+            var identities = new HashSet<string>();
+            if (data.hasInventory)
+            {
+                if (playerInventory == null || data.selectedInventorySlot < 0
+                    || data.selectedInventorySlot >= playerInventory.GetContainer().GetCapacity()
+                    || !ValidateContainer(data.inventory, playerInventory.GetContainer().GetCapacity(), identities)) return false;
+            }
+            else if (playerInventory != null) return false;
+            if (data.hasDen)
+            {
+                if (den == null || data.denUpgrades == null || (data.denUpgrades.expandedStorage && den.Upgrades == null)
+                    || !ValidateContainer(data.storage, data.denUpgrades.expandedStorage ? 8 : 4, identities)) return false;
+            }
+            else if (den != null) return false;
+            if (data.hasWorldItems)
+            {
+                if (world == null || data.world?.items == null) return false;
+                foreach (var item in data.world.items)
+                    if (item?.item == null || string.IsNullOrEmpty(item.item.instanceId) || !identities.Add(item.item.instanceId)) return false;
+            }
+            else if (world != null) return false;
+            return true;
+        }
+        private bool ValidateContainer(ContainerSaveData data, int capacity, HashSet<string> identities)
+        {
+            if (data?.slots == null || data.capacity != capacity || data.slots.Count != capacity) return false;
+            var candidate = new ItemContainer(capacity);
+            if (!candidate.TryRestoreState(data, gameConfig.FindItem)) return false;
+            foreach (var slot in data.slots)
+                foreach (var item in slot.items)
+                    if (string.IsNullOrEmpty(item.instanceId) || !identities.Add(item.instanceId)) return false;
+            return true;
         }
 
         // nova hra zacina bez stareho checkpointu
@@ -184,7 +281,14 @@ namespace StayClose.Game.Save
         {
             return data != null && data.version == SaveData.CurrentVersion
                 && data.progress != null && data.clock != null
-                && data.playerStats != null && data.playerMovement != null;
+                && data.playerStats != null && data.playerMovement != null
+                && data.progress.currentDay >= 1
+                && WorldController.Finite(data.clock.elapsedTime) && data.clock.elapsedTime >= 0f
+                && WorldController.Finite(data.clock.timeOfDay)
+                && WorldController.Finite(data.playerMovement.position) && WorldController.Finite(data.playerMovement.rotation)
+                && WorldController.Finite(data.playerStats.health) && WorldController.Finite(data.playerStats.satiety)
+                && WorldController.Finite(data.playerStats.hydration) && WorldController.Finite(data.playerStats.stamina)
+                && WorldController.Finite(data.playerStats.dailyEnergy);
         }
     }
 }

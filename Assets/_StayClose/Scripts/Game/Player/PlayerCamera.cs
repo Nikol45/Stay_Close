@@ -55,6 +55,10 @@ namespace StayClose.Game.Player
         private Renderer[] bodyRenderers;
         private bool[] previousRendering;
         private bool bodyHidden;
+        private Transform headBone;
+        private Vector3 headScale;
+        [SerializeField] private bool showFirstPersonBody = true;
+        private float originalNearClip;
 
         public bool IsFirstPerson => firstPerson;
         public Quaternion PlanarRotation => Quaternion.Euler(0f, yaw, 0f);
@@ -68,6 +72,7 @@ namespace StayClose.Game.Player
         private void OnEnable()
         {
             viewCamera = GetComponent<Camera>();
+            originalNearClip = viewCamera.nearClipPlane;
             RenderPipelineManager.beginCameraRendering += BeginCameraRendering;
             RenderPipelineManager.endCameraRendering += EndCameraRendering;
             ResetFollow();
@@ -78,6 +83,7 @@ namespace StayClose.Game.Player
             RenderPipelineManager.beginCameraRendering -= BeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= EndCameraRendering;
             RestoreBody();
+            viewCamera.nearClipPlane = originalNearClip;
         }
 
         private void Update()
@@ -110,6 +116,7 @@ namespace StayClose.Game.Player
                 distance -= GameInput.ReadCameraZoom() * zoomSpeed;
             distance = Mathf.Clamp(distance, minZoomDistance, maxZoomDistance);
 
+            viewCamera.nearClipPlane = firstPerson ? Mathf.Min(originalNearClip, 0.03f) : originalNearClip;
             if (firstPerson)
                 FollowFirstPerson();
             else
@@ -222,6 +229,24 @@ namespace StayClose.Game.Player
                 bodyTarget = target;
                 bodyRenderers = target.GetComponentsInChildren<Renderer>(true);
                 previousRendering = new bool[bodyRenderers.Length];
+                headBone = null;
+                foreach (Transform bone in target.GetComponentsInChildren<Transform>(true))
+                {
+                    if (bone.name == "Head")
+                    {
+                        headBone = bone;
+                        break;
+                    }
+                }
+            }
+
+            if (showFirstPersonBody && headBone != null)
+            {
+                // Labky pouzivaju povodnu animaciu. Hlava neprekryva kameru zvnutra.
+                headScale = headBone.localScale;
+                headBone.localScale = Vector3.one * 0.001f;
+                bodyHidden = true;
+                return;
             }
 
             for (int i = 0; i < bodyRenderers.Length; i++)
@@ -244,6 +269,13 @@ namespace StayClose.Game.Player
         {
             if (!bodyHidden || bodyRenderers == null)
                 return;
+
+            if (showFirstPersonBody && headBone != null)
+            {
+                headBone.localScale = headScale;
+                bodyHidden = false;
+                return;
+            }
 
             for (int i = 0; i < bodyRenderers.Length; i++)
                 if (bodyRenderers[i] != null)

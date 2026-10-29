@@ -6,6 +6,8 @@ using StayClose.Game.Core;
 using StayClose.Game.Save;
 using StayClose.Game.UI;
 using StayClose.Game.World;
+using StayClose.Game.Data;
+using StayClose.Game.Inventory;
 
 namespace StayClose.Game.Player
 {
@@ -51,6 +53,7 @@ namespace StayClose.Game.Player
         private GameClock clock;
         private DayProgression dayProgression;
         private SaveManager saveManager;
+        private PlayerInventory inventory;
         private bool isDead = false;
         private bool isExhausted = false;
         private CursorLockMode cursorLockBeforeDeath;
@@ -58,6 +61,7 @@ namespace StayClose.Game.Player
 
         private void Awake()
         {
+            inventory = GetComponent<PlayerInventory>();
             health = maxHealth;
             satiety = maxSatiety;
             hydration = maxHydration;
@@ -82,12 +86,6 @@ namespace StayClose.Game.Player
             Tick(Time.deltaTime);
             UpdateDailyEnergy(clock.GetDeltaTime() / 3600f);
 
-            if (Input.GetKeyDown(KeyCode.F))
-            {
-                // Temporarily creates fake food to test the ApplyFood method
-                ApplyFood(ScriptableObject.CreateInstance<ItemData>());
-                Debug.Log("Simulated eating! Satiety and Hydration increased.");
-            }
         }
 
         public void Tick(float elapsedTime)
@@ -193,8 +191,11 @@ namespace StayClose.Game.Player
 
         public void ApplyFood(ItemData food)
         {
-            satiety = Mathf.Min(maxSatiety, satiety + food.satietyRestore);
-            hydration = Mathf.Min(maxHydration, hydration + food.hydrationRestore);
+            if (food == null || !food.IsEdible || !IsAlive()) return;
+            satiety = Mathf.Min(maxSatiety, satiety + food.SatietyRestore);
+            hydration = Mathf.Min(maxHydration, hydration + food.HydrationRestore);
+            stamina = Mathf.Min(GetMaximumStamina(), stamina + food.StaminaRestore);
+            if (stamina >= Mathf.Min(sprintRecoveryThreshold, GetMaximumStamina())) isExhausted = false;
         }
 
         public void Drink(float amount)
@@ -204,8 +205,11 @@ namespace StayClose.Game.Player
 
         public bool CanSpendStamina(float amount)
         {
-            return !isExhausted && stamina >= amount;
+            return !isExhausted && stamina >= GetStaminaCost(amount);
         }
+
+        private float GetStaminaCost(float amount) => Mathf.Max(0f, amount) *
+            (inventory != null ? inventory.GetStaminaCostMultiplier() : 1f);
 
         public bool TrySpendStamina(float amount)
         {
@@ -213,7 +217,7 @@ namespace StayClose.Game.Player
             if (!CanSpendStamina(amount))
                 return false;
 
-            stamina -= amount;
+            stamina -= GetStaminaCost(amount);
             if (stamina <= 0.5f)
             {
                 stamina = 0f;
@@ -321,10 +325,4 @@ namespace StayClose.Game.Player
         }
     }
 
-    // --- TEMPORARY DATA ---
-    public class ItemData : ScriptableObject
-    {
-        public float satietyRestore = 25f;
-        public float hydrationRestore = 5f;
-    }
 }

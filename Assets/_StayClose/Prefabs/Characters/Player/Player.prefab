@@ -144,6 +144,7 @@ GameObject:
   - component: {fileID: 2013136938508903849}
   - component: {fileID: 4734709165431811957}
   - component: {fileID: 5470505512265547565}
+  - component: {fileID: 7015102900001}
   m_Layer: 8
   m_Name: Player
   m_TagString: Player
@@ -1547,3 +1548,20 @@ Transform:
   - {fileID: 471990673777577526}
   m_Father: {fileID: 7544180109067926149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7015102900001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fffc5673886a36f4e985883238d5828e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Inventory.PlayerInventory
+  gameConfig: {fileID: 11400000, guid: 1ade711ae78c1de45956223b16323ca4, type: 2}
+  startingItems: []
+  staminaCostPerKg: 0.15
+  maximumStaminaCostMultiplier: 3
+  selectedSlot: 0

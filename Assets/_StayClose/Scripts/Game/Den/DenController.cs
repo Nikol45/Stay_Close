@@ -6,6 +6,8 @@ using StayClose.Game.World;
 using StayClose.Game.Presentation;
 using StayClose.Game.Save;
 using System.Collections;
+using StayClose.Game.Inventory;
+using StayClose.Game.UI;
 
 namespace StayClose.Game.Den
 {
@@ -14,6 +16,47 @@ namespace StayClose.Game.Den
     {
         // Reference to the BoxCollider that defines the sleep zone within the den.
         [SerializeField] private BoxCollider sleepZone;
+        private ItemContainer storage;
+        private FoodDecay decay;
+        private PlayerInventory inventory;
+        private InventoryPanel panel;
+        private DenUpgrades upgrades;
+        private float appliedDecayRate = -1f;
+        public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
+
+        public ItemContainer GetStorage()
+        {
+            if (storage == null) storage = new ItemContainer(Upgrades != null ? Upgrades.Capacity : 4);
+            return storage;
+        }
+        public void UpdateFreshness() { if (decay != null) decay.UpdateFreshness(); }
+        public void SetStorageDecayRate(float rate)
+        {
+            if (decay == null || rate == appliedDecayRate) return;
+            decay.SetContainerDecayRate(GetStorage(), rate);
+            appliedDecayRate = rate;
+        }
+        public bool CanAccessStorage() => isActiveAndEnabled && !isSleeping && Time.timeScale > 0f
+            && inventory != null && inventory.CanUseItems() && IsPlayerInside();
+
+        public bool TryTransfer(PlayerInventory caller, bool toStorage, int slot, int quantity)
+        {
+            if (caller != inventory || !CanAccessStorage()) return false;
+            UpdateFreshness();
+            ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
+            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
+            return source.TryTransferTo(target, slot, quantity);
+        }
+        public bool TryEatFromStorage(int slot)
+        {
+            if (!CanAccessStorage()) return false;
+            UpdateFreshness();
+            ItemInstance item = GetStorage().GetOldestFood(slot);
+            if (item == null || !storage.TryRemove(item)) return false;
+            playerStats.ApplyFood(item.GetDefinition());
+            return true;
+        }
+        private void OnDestroy() { if (decay != null) decay.UnregisterContainer(storage); }
 
         private PlayerStats playerStats;
         private GameClock clock;
@@ -59,7 +102,11 @@ namespace StayClose.Game.Den
             playerBody = playerStats.GetComponent<CapsuleCollider>();
             playerController = playerStats.GetComponent<PlayerController>();
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
-            gameInput = FindFirstObjectByType<GameInput>();
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
+            SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
+            inventory = playerStats.GetComponent<PlayerInventory>();
+            SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
 
             if (playerBody == null || playerBody.isTrigger)
             {
@@ -75,18 +122,19 @@ namespace StayClose.Game.Den
                 player != null &&
                 player.isActiveAndEnabled &&
                 player.GetPlayerStats() == playerStats &&
-                CanSleep();
+                CanAccessStorage();
         }
 
         public override string GetPrompt(PlayerInteraction player)
         {
-            return CanInteract(player) ? "Press E to sleep" : string.Empty;
+            return CanInteract(player) ? "E - brloh / sklad" : string.Empty;
         }
 
         public override void Interact(PlayerInteraction player)
         {
-            if (CanInteract(player))
-                TrySleep();
+            if (!CanInteract(player)) return;
+            if (panel != null) panel.OpenStorage(this);
+            else TrySleep();
         }
 
         public bool IsPlayerInside()
@@ -176,6 +224,7 @@ namespace StayClose.Game.Den
         private void CompleteSleep()
         {
             clock.AdvanceToMorning();
+            UpdateFreshness();
             playerStats.ApplySleep();
             dayProgression.StartNextDay();
             // Ranny checkpoint vznika az po dokonceni vsetkych zmien spanku.

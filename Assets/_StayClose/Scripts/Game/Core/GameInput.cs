@@ -37,6 +37,9 @@ namespace StayClose.Game.Core
         public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
         public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
         public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
+        public static bool IsEatModifierHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+        public static bool WasDropPressed() => Input.GetKeyDown(KeyCode.Q);
+        public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + index));
         public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         public static bool WasPouncePressed() => Input.GetMouseButtonDown(PounceMouseButton);

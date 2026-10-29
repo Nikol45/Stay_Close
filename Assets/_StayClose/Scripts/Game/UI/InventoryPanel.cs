@@ -5,6 +5,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Inventory;
 using UnityEngine;
 using UnityEngine.UI;
+using StayClose.Game.Den;
 
 namespace StayClose.Game.UI
 {
@@ -15,6 +16,20 @@ namespace StayClose.Game.UI
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private Text totalWeightText;
         [SerializeField] private InventorySlot[] slots;
+        [SerializeField] private GameObject actionsRoot;
+        [SerializeField] private GameObject storageRoot;
+        [SerializeField] private InventorySlot[] storageSlots;
+        [SerializeField] private Text storageWeightText;
+        [SerializeField] private Text actionHint;
+        [SerializeField] private Button eatSelectedButton;
+        [SerializeField] private Button dropSelectedButton;
+        [SerializeField] private Button transferOneButton;
+        [SerializeField] private Button transferStackButton;
+        private DenController currentDen;
+        private ItemContainer storage;
+        private bool selectedStorage;
+        private int storageSelection;
+        public DenController CurrentDen => currentDen;
 
         [Header("Rozmery a odsadenia")]
         [SerializeField] private Vector2 slotSize = new Vector2(80f, 80f);
@@ -44,6 +59,9 @@ namespace StayClose.Game.UI
         private ItemContainer container;
         private bool open;
         private bool canInteract;
+        private bool hudVisible = true;
+        private string actionMessage;
+        private float messageUntil;
         private bool refreshNeeded;
         private bool layoutNeeded;
         private float displayedWeight = float.NaN;
@@ -72,21 +90,25 @@ namespace StayClose.Game.UI
 
         private void OnEnable()
         {
+            if (inventory != null) inventory.SelectionChanged += OnMouthSelected;
             container = inventory != null ? inventory.GetContainer() : null;
             if (container != null)
                 container.Changed += RequestRefresh;
 
             layoutNeeded = true;
             RequestRefresh();
+            SetVisible(hudVisible);
             SetInteractionEnabled(false);
         }
 
         private void OnDisable()
         {
+            if (inventory != null) inventory.SelectionChanged -= OnMouthSelected;
             if (container != null)
                 container.Changed -= RequestRefresh;
 
             open = false;
+            ClearStorage();
             SetInteractionEnabled(false);
             if (gameController != null)
                 gameController.RefreshInputState();
@@ -94,6 +116,8 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
+            if (open && (inventory == null || !inventory.CanUseItems())) Close();
+            if (currentDen != null && !currentDen.CanAccessStorage()) Close();
             if (layoutNeeded)
                 ApplyLayout();
             if (refreshNeeded)
@@ -103,7 +127,7 @@ namespace StayClose.Game.UI
         public void Open()
         {
             if (open || !isActiveAndEnabled || inventory == null || gameController == null
-                || !gameController.isActiveAndEnabled || gameController.IsPaused)
+                || !gameController.isActiveAndEnabled || gameController.IsPaused || !inventory.CanUseItems())
                 return;
 
             open = true;
@@ -116,6 +140,7 @@ namespace StayClose.Game.UI
                 return;
 
             open = false;
+            ClearStorage();
             SetInteractionEnabled(false);
             if (gameController != null)
                 gameController.RefreshInputState();
@@ -131,12 +156,83 @@ namespace StayClose.Game.UI
             canInteract = enabled;
             if (canvasGroup != null)
             {
-                canvasGroup.alpha = enabled ? 1f : 0f;
-                canvasGroup.interactable = enabled;
-                canvasGroup.blocksRaycasts = enabled;
+                canvasGroup.interactable = enabled && hudVisible;
+                canvasGroup.blocksRaycasts = enabled && hudVisible;
             }
 
+            if (actionsRoot != null) actionsRoot.SetActive(enabled);
+            if (storageRoot != null) storageRoot.SetActive(enabled && currentDen != null);
             RequestRefresh();
+        }
+
+        public void SetVisible(bool visible)
+        {
+            hudVisible = visible;
+            if (canvasGroup == null) return;
+            canvasGroup.alpha = visible ? 1f : 0f;
+            canvasGroup.interactable = canInteract && visible;
+            canvasGroup.blocksRaycasts = canInteract && visible;
+        }
+        public void ShowMessage(string message)
+        {
+            actionMessage = message;
+            messageUntil = Time.unscaledTime + 3f;
+            RequestRefresh();
+        }
+
+        public void OpenStorage(DenController den)
+        {
+            if (den == null || !den.CanAccessStorage()) return;
+            Open();
+            if (!open) return;
+            ClearStorage();
+            currentDen = den;
+            storage = den.GetStorage();
+            storage.Changed += RequestRefresh;
+            SetInteractionEnabled(true);
+        }
+        private void ClearStorage()
+        {
+            if (storage != null) storage.Changed -= RequestRefresh;
+            storage = null;
+            currentDen = null;
+            selectedStorage = false;
+        }
+        private void OnMouthSelected()
+        {
+            selectedStorage = false;
+            RequestRefresh();
+        }
+        public void Select(int index, bool inStorage)
+        {
+            if (!canInteract) return;
+            selectedStorage = inStorage;
+            if (inStorage) storageSelection = index;
+            else inventory.SelectSlot(index);
+            RequestRefresh();
+        }
+        public bool IsSelected(int index, bool inStorage) => inStorage
+            ? selectedStorage && storageSelection == index : !selectedStorage && inventory != null && inventory.SelectedSlot == index;
+        public bool Eat(int index, bool inStorage) => canInteract && (inStorage
+            ? currentDen != null && currentDen.TryEatFromStorage(index) : inventory != null && inventory.TryEat(index));
+        public void EatSelected() => Eat(selectedStorage ? storageSelection : inventory.SelectedSlot, selectedStorage);
+        public void DropSelected() { if (!selectedStorage && inventory != null) TryDrop(inventory.SelectedSlot); }
+        public void TransferOne() => TransferSelected(false);
+        public void TransferStack() => TransferSelected(true);
+        private void TransferSelected(bool wholeStack)
+        {
+            if (!canInteract || currentDen == null || inventory == null) return;
+            int slot = selectedStorage ? storageSelection : inventory.SelectedSlot;
+            ItemContainer source = selectedStorage ? storage : container;
+            int quantity = wholeStack ? source.GetSlot(slot).Count : 1;
+            if (!currentDen.TryTransfer(inventory, !selectedStorage, slot, quantity))
+                ShowMessage("Presun odmietnuty: nedostatok miesta alebo pristupu.");
+        }
+        public void SlotArrow(int index, bool inStorage)
+        {
+            Select(index, inStorage);
+            if (currentDen != null) TransferOne();
+            else if (!inStorage) TryDrop(index);
         }
 
         public bool TryEat(int slotIndex)
@@ -146,7 +242,10 @@ namespace StayClose.Game.UI
 
         public bool TryDrop(int slotIndex)
         {
-            return canInteract && inventory != null && inventory.TryDrop(slotIndex, 1);
+            if (!canInteract || inventory == null) return false;
+            bool success = inventory.TryDrop(slotIndex, 1);
+            if (!success) ShowMessage("Predmet sa neda polozit: prazdny slot alebo chybajuce volne miesto.");
+            return success;
         }
 
         public void Refresh()
@@ -183,6 +282,30 @@ namespace StayClose.Game.UI
 
                 slots[i].Refresh(item, quantity, canInteract);
             }
+            ItemContainer selectedContainer = selectedStorage ? storage : container;
+            int selectedIndex = selectedStorage ? storageSelection : (inventory != null ? inventory.SelectedSlot : 0);
+            bool occupied = selectedContainer != null && selectedContainer.GetSlot(selectedIndex).Count > 0;
+            if (eatSelectedButton != null) eatSelectedButton.interactable = canInteract && occupied && selectedContainer.GetOldestFood(selectedIndex) != null;
+            if (dropSelectedButton != null) dropSelectedButton.interactable = canInteract && occupied && !selectedStorage;
+            if (transferOneButton != null) transferOneButton.interactable = canInteract && occupied && currentDen != null;
+            if (transferStackButton != null) transferStackButton.interactable = canInteract && occupied && currentDen != null;
+            if (actionHint != null) actionHint.text = Time.unscaledTime < messageUntil ? actionMessage
+                : "1–4: slot papule | klik: vyber | Q: poloz z papule | pravy klik: zjedz | sipka v sklade: presun";
+            if (storageRoot != null) storageRoot.SetActive(canInteract && currentDen != null);
+            if (storageWeightText != null && storage != null)
+                storageWeightText.text = "Sklad - " + storage.GetTotalWeight().ToString("0.##") + " kg";
+            if (storageSlots != null)
+                for (int i = 0; i < storageSlots.Length; i++)
+                {
+                    if (storageSlots[i] == null) continue;
+                    bool active = storage != null && i < storage.GetCapacity();
+                    storageSlots[i].gameObject.SetActive(active);
+                    if (!active) continue;
+                    ((RectTransform)storageSlots[i].transform).anchoredPosition = new Vector2(
+                        (i - (storage.GetCapacity() - 1) * 0.5f) * (slotSize.x + slotSpacing), 0f);
+                    var contents = storage.GetSlot(i);
+                    storageSlots[i].Refresh(storage.GetOldestFood(i) ?? (contents.Count > 0 ? contents[0] : null), contents.Count, canInteract);
+                }
         }
 
         public void ApplyLayout()
@@ -210,6 +333,11 @@ namespace StayClose.Game.UI
                 totalWeightText.color = textColor;
             }
 
+            if (storageSlots != null)
+                for (int i = 0; i < storageSlots.Length; i++)
+                    if (storageSlots[i] != null) storageSlots[i].ApplyLayout(this,
+                        (i - (storageSlots.Length - 1) * 0.5f) * (slotSize.x + slotSpacing));
+
             for (int i = 0; i < slots.Length; i++)
             {
                 if (slots[i] == null)
@@ -220,7 +348,7 @@ namespace StayClose.Game.UI
             }
         }
 
-        private void RequestRefresh()
+        public void RequestRefresh()
         {
             refreshNeeded = true;
         }

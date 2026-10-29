@@ -7,13 +7,14 @@ namespace StayClose.Game.Core
     {
         public const string PlayerTag = "Player";
         public const string CubTag = "Cub";
+        public const string DenTag = "Den";
         public const string MouseBurrowTag = "MouseBurrow";
         public const string SystemsTag = "GameSystems";
         public const string HuntChargeBarTag = "HuntChargeBar";
         public const string GameControllerTag = "GameController";
         public const string InventoryPanelTag = "InventoryPanel";
 
-        public static bool TryFindUnique<T>(string tag, Object context, out T component) where T : Component
+        public static bool TryFindUnique<T>(string tag, Object context, out T component, bool required = true) where T : Component
         {
             component = null;
             GameObject[] matches;
@@ -24,14 +25,14 @@ namespace StayClose.Game.Core
             }
             catch (UnityException)
             {
-                Debug.LogError("SceneReferences: Tag '" + tag + "' is not defined. Create it in Tags and Layers.", context);
+                if (required) Debug.LogError("SceneReferences: Tag '" + tag + "' is not defined. Create it in Tags and Layers.", context);
 
                 return false;
             }
 
             if (matches.Length != 1)
             {
-                Debug.LogError("SceneReferences: Expected exactly one active object tagged '" + tag + "', but found " + matches.Length + ".", context);
+                if (required || matches.Length > 1) Debug.LogError("SceneReferences: Expected exactly one active object tagged '" + tag + "', but found " + matches.Length + ".", context);
 
                 return false;
             }
@@ -40,7 +41,7 @@ namespace StayClose.Game.Core
 
             if (component == null)
             {
-                Debug.LogError("SceneReferences: Object '" + matches[0].name + "' tagged '" + tag + "' needs a " + typeof(T).Name + " component on the same object.", context);
+                if (required) Debug.LogError("SceneReferences: Object '" + matches[0].name + "' tagged '" + tag + "' needs a " + typeof(T).Name + " component on the same object.", context);
 
                 return false;
             }
