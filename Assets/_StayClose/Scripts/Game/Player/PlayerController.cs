@@ -32,11 +32,7 @@ namespace StayClose.Game.Player
         [SerializeField]
         private float jumpForce = 5f;
         [SerializeField, Min(0f)]
-        private float turnSpeed = 120f;
-        [SerializeField, Min(0f)]
-        private float forwardTurnSpeed = 180f;
-        [SerializeField, Min(0f)]
-        private float backwardTurnSpeed = 60f;
+        private float turnSpeed = 720f;
         [SerializeField, Min(0f)]
         private float carefulTurnSpeed = 15f;
         [SerializeField, Range(0f, 1f)]
@@ -68,6 +64,9 @@ namespace StayClose.Game.Player
         private CapsuleCollider bodyCollider;
         private PlayerHunt playerHunt;
         private PlayerStats playerStats;
+        private GameInput gameInput;
+        private PlayerCamera playerCamera;
+        private Transform movementReference;
         private readonly RaycastHit[] pounceHits = new RaycastHit[32];
         private PouncePlan activePounce;
         private float pounceElapsed;
@@ -89,6 +88,8 @@ namespace StayClose.Game.Player
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             playerHunt = GetComponent<PlayerHunt>();
             playerStats = GetComponent<PlayerStats>();
+            gameInput = FindFirstObjectByType<GameInput>();
+            FindMovementReference();
         }
 
         private void OnEnable() {
@@ -100,15 +101,18 @@ namespace StayClose.Game.Player
         }
 
         void Update() {
-            if (movementLocked || IsDead())
+            if (movementLocked || IsDead()) {
+                currentInput = Vector2.zero;
                 return;
+            }
 
-            currentInput = GameInput.ReadMovement();
+            bool inputEnabled = gameInput == null || gameInput.GameplayEnabled;
+            currentInput = inputEnabled ? GameInput.ReadMovement() : Vector2.zero;
 
             isGrounded = Physics.Raycast(transform.position, Vector3.down, groundRayDistance, groundMask);
             UpdateFallDamage();
 
-            if (GameInput.WasJumpPressed()) {
+            if (inputEnabled && GameInput.WasJumpPressed()) {
                 TryJump();
             }
 
@@ -145,6 +149,11 @@ namespace StayClose.Game.Player
                 return;
             }
 
+            if (gameInput != null && !gameInput.GameplayEnabled) {
+                StopHorizontalMovement();
+                return;
+            }
+
             Move(currentInput);
         }
 
@@ -163,26 +172,43 @@ namespace StayClose.Game.Player
         }
 
         private void Move(Vector2 input) {
-            Quaternion rotation = rb.rotation;
+            Quaternion viewRotation = GetViewRotation();
+            Vector3 direction = viewRotation * new Vector3(input.x, 0f, input.y);
+            bool aiming = playerHunt != null && playerHunt.IsAiming();
+            bool faceCameraDirection = aiming || (playerCamera != null && playerCamera.IsFirstPerson);
+            Vector3 facing = faceCameraDirection ? viewRotation * Vector3.forward : direction;
 
-            // Pri cuvani zatacame pomalsie ako pri chodzi dopredu.
-            float rotationSpeed = input.y > 0f ? forwardTurnSpeed
-                : input.y < 0f ? backwardTurnSpeed : turnSpeed;
-            if (IsCrouching() || (playerHunt != null && playerHunt.IsAiming()))
-                rotationSpeed = carefulTurnSpeed;
-            float turn = input.x * rotationSpeed * Time.fixedDeltaTime;
-            if (input.y < 0f)
-                turn = -turn;
-            rotation *= Quaternion.Euler(0f, turn, 0f);
-            rb.MoveRotation(rotation);
+            if (facing.sqrMagnitude > 0.0001f) {
+                float rotationSpeed = aiming ? carefulTurnSpeed : turnSpeed;
+                rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(facing),
+                    rotationSpeed * Time.fixedDeltaTime));
+            }
 
-            Vector3 forward = rotation * Vector3.forward;
-            forward.y = 0f;
-            Vector3 velocity = forward.normalized * input.y * GetMovementSpeed();
+            Vector3 velocity = direction * GetMovementSpeed();
             rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
 
             if (IsSprinting() && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
+        }
+
+        private void FindMovementReference() {
+            Camera mainCamera = Camera.main;
+            if (mainCamera == null)
+                return;
+
+            movementReference = mainCamera.transform;
+            playerCamera = mainCamera.GetComponent<PlayerCamera>();
+        }
+
+        private Quaternion GetViewRotation() {
+            if (movementReference == null)
+                FindMovementReference();
+
+            if (playerCamera != null)
+                return playerCamera.PlanarRotation;
+
+            return movementReference != null
+                ? Quaternion.Euler(0f, movementReference.eulerAngles.y, 0f) : rb.rotation;
         }
 
         public float GetMovementSpeed() {
@@ -201,7 +227,7 @@ namespace StayClose.Game.Player
         }
 
         public bool IsSprinting() {
-            return !movementLocked && !isPouncing && !IsCrouching() && currentInput.y > 0f
+            return !movementLocked && !isPouncing && !IsCrouching() && currentInput.sqrMagnitude > 0.0001f
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
                 && (playerStats == null || playerStats.CanSpendStamina(GetSprintStaminaCost()));
         }
@@ -224,11 +250,13 @@ namespace StayClose.Game.Player
         }
 
         public bool IsMoving() {
-            return !movementLocked && !isPouncing && Mathf.Abs(currentInput.y) > 0.01f;
+            return !movementLocked && !isPouncing && currentInput.sqrMagnitude > 0.0001f;
         }
 
         public bool IsMovingBackwards() {
-            return IsMoving() && currentInput.y < 0f;
+            bool facingView = (playerCamera != null && playerCamera.IsFirstPerson)
+                || (playerHunt != null && playerHunt.IsAiming());
+            return IsMoving() && facingView && currentInput.y < 0f;
         }
 
         public bool IsPouncing() {
@@ -242,7 +270,7 @@ namespace StayClose.Game.Player
         }
 
         public Vector3 GetPounceAimPoint(float range, float strength) {
-            return rb.position + rb.rotation * Vector3.forward * range * Mathf.Clamp01(strength);
+            return rb.position + GetViewRotation() * Vector3.forward * range * Mathf.Clamp01(strength);
         }
 
         // Tento vypocet pouziva kruh, vyber koristi aj samotny odraz.

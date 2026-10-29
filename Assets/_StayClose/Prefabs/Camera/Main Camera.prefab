@@ -155,11 +155,12 @@ MonoBehaviour:
   lookAhead: 0.35
   cameraHeight: 0.8
   verticalSensitivity: 2
-  minPitch: 10
-  maxPitch: 30
+  minPitch: -50
+  maxPitch: 75
   horizontalSensitivity: 1
-  maxYawOffset: 25
-  yawReturnSpeed: 120
+  firstPerson: 0
+  firstPersonHeight: 0.38
+  firstPersonForward: 0.25
   distance: 1
   minZoomDistance: 0.5
   maxZoomDistance: 2

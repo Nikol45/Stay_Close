@@ -7,9 +7,9 @@ namespace StayClose.Game.Core
 {
     public class GameInput : MonoBehaviour
     {
-        // Pravy klik lovi, lavy zrusi nabijanie a dovoluje obzeranie pri pohybe.
+        // Kamera sa obzera volne. Pravy klik lovi, lavy zrusi nabijanie.
         private const int PounceMouseButton = 1;
-        private const int FreeLookMouseButton = 0;
+        private const int PounceCancelMouseButton = 0;
 
         [SerializeField] private InputActionAsset inputActions;
 
@@ -24,7 +24,7 @@ namespace StayClose.Game.Core
 
         public static Vector2 ReadMovement()
         {
-            return new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            return Vector2.ClampMagnitude(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), 1f);
         }
 
         public static Vector2 ReadCameraLook()
@@ -35,13 +35,13 @@ namespace StayClose.Game.Core
         public static float ReadCameraZoom() => Input.GetAxis("Mouse ScrollWheel");
         public static float ReadPounceDistanceScroll() => ReadCameraZoom();
         public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
+        public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
         public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
-        public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift);
-        public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl);
+        public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         public static bool WasPouncePressed() => Input.GetMouseButtonDown(PounceMouseButton);
         public static bool WasPounceReleased() => Input.GetMouseButtonUp(PounceMouseButton);
-        public static bool WasPounceCancelPressed() => Input.GetMouseButtonDown(FreeLookMouseButton);
-        public static bool IsFreeLookHeld() => Input.GetMouseButton(FreeLookMouseButton);
+        public static bool WasPounceCancelPressed() => Input.GetMouseButtonDown(PounceCancelMouseButton);
 
         private void Awake()
         {

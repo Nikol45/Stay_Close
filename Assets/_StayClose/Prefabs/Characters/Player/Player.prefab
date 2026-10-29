@@ -256,9 +256,7 @@ MonoBehaviour:
   sprintSpeed: 10
   crouchSpeedMultiplier: 0.7
   jumpForce: 5
-  turnSpeed: 120
-  forwardTurnSpeed: 180
-  backwardTurnSpeed: 60
+  turnSpeed: 720
   carefulTurnSpeed: 15
   pounceMoveMultiplier: 0.5
   pounceDuration: 0.5

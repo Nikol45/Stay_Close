@@ -1223,6 +1223,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
+      propertyPath: maxPitch
+      value: 30
+      objectReference: {fileID: 0}
+    - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
+      propertyPath: minPitch
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
+      propertyPath: horizontalSensitivity
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 5369683305215368884, guid: c731d6159493198479f2e7c34467ba13, type: 3}
       propertyPath: m_Name
       value: Main Camera

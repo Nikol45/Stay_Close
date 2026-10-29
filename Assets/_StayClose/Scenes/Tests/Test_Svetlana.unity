@@ -1598,14 +1598,6 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
-      propertyPath: maxPitch
-      value: 30
-      objectReference: {fileID: 0}
-    - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
-      propertyPath: minPitch
-      value: 10
-      objectReference: {fileID: 0}
-    - target: {fileID: 1134702622902465543, guid: c731d6159493198479f2e7c34467ba13, type: 3}
       propertyPath: cameraHeight
       value: 0.8
       objectReference: {fileID: 0}

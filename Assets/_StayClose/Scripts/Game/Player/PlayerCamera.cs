@@ -1,11 +1,12 @@
-// sleduje lisku zozadu, mys ovlada obzeranie a koliesko priblizenie
+// volne obzeranie, pohlad prvej a tretej osoby a ochrana kamery pred stenami
 
 using StayClose.Game.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace StayClose.Game.Player
 {
-    [RequireComponent(typeof(Camera))]
+    [DefaultExecutionOrder(-100), RequireComponent(typeof(Camera))]
     public class PlayerCamera : MonoBehaviour
     {
         [Header("Target")]
@@ -15,13 +16,16 @@ namespace StayClose.Game.Player
 
         [Header("Vertical Look")]
         [SerializeField, Min(0f)] private float verticalSensitivity = 2f;
-        [SerializeField, Range(-80f, 80f)] private float minPitch = 10f;
-        [SerializeField, Range(-80f, 80f)] private float maxPitch = 30f;
+        [SerializeField, Range(-80f, 80f)] private float minPitch = -50f;
+        [SerializeField, Range(-80f, 80f)] private float maxPitch = 75f;
 
         [Header("Horizontal Look")]
         [SerializeField, Min(0f)] private float horizontalSensitivity = 1f;
-        [SerializeField, Range(0f, 80f)] private float maxYawOffset = 25f;
-        [SerializeField, Min(1f)] private float yawReturnSpeed = 120f;
+
+        [Header("First Person")]
+        [SerializeField] private bool firstPerson;
+        [SerializeField, Min(0.05f)] private float firstPersonHeight = 0.38f;
+        [SerializeField, Min(0f)] private float firstPersonForward = 0.25f;
 
         [Header("Zoom")]
         [SerializeField, Min(0.1f)] private float distance = 1f;
@@ -40,12 +44,20 @@ namespace StayClose.Game.Player
         private GameInput gameInput;
         private PlayerHunt playerHunt;
         private float pitch;
-        private float yawOffset;
+        private float yaw;
         private float currentDistance;
         private float zoomVelocity;
         private float collisionOffset;
         private float collisionVelocity;
         private bool initialized;
+        private Camera viewCamera;
+        private Transform bodyTarget;
+        private Renderer[] bodyRenderers;
+        private bool[] previousRendering;
+        private bool bodyHidden;
+
+        public bool IsFirstPerson => firstPerson;
+        public Quaternion PlanarRotation => Quaternion.Euler(0f, yaw, 0f);
 
         private void Awake()
         {
@@ -55,7 +67,36 @@ namespace StayClose.Game.Player
 
         private void OnEnable()
         {
+            viewCamera = GetComponent<Camera>();
+            RenderPipelineManager.beginCameraRendering += BeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += EndCameraRendering;
             ResetFollow();
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= BeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= EndCameraRendering;
+            RestoreBody();
+        }
+
+        private void Update()
+        {
+            if (target == null || Time.deltaTime <= 0f)
+                return;
+
+            if (gameInput == null || gameInput.CameraEnabled)
+            {
+                if (GameInput.WasToggleViewPressed())
+                {
+                    firstPerson = !firstPerson;
+                    RestoreBody();
+                }
+
+                Vector2 look = GameInput.ReadCameraLook();
+                UpdateVerticalLook(look.y);
+                yaw = Mathf.Repeat(yaw + look.x * horizontalSensitivity, 360f);
+            }
         }
 
         private void LateUpdate()
@@ -63,19 +104,16 @@ namespace StayClose.Game.Player
             if (target == null || Time.deltaTime <= 0f)
                 return;
 
-            if (gameInput == null || gameInput.CameraEnabled)
-            {
-                // Koliesko pocas nabijania patri dopadu, aj v snimke pustenia tlacidla.
-                if (playerHunt == null || !playerHunt.UsesPounceScroll)
-                    distance -= GameInput.ReadCameraZoom() * zoomSpeed;
-                Vector2 look = GameInput.ReadCameraLook();
-                UpdateVerticalLook(look.y);
-                bool moving = Mathf.Abs(GameInput.ReadMovement().y) > 0.01f;
-                UpdateHorizontalLook(look.x, moving, GameInput.IsFreeLookHeld(), Time.deltaTime);
-            }
-
+            // Lov uz spracoval stlacenie aj pustenie tlacidla v tomto snimku.
+            if ((gameInput == null || gameInput.CameraEnabled)
+                && (playerHunt == null || !playerHunt.UsesPounceScroll))
+                distance -= GameInput.ReadCameraZoom() * zoomSpeed;
             distance = Mathf.Clamp(distance, minZoomDistance, maxZoomDistance);
-            FollowTarget(Time.deltaTime);
+
+            if (firstPerson)
+                FollowFirstPerson();
+            else
+                FollowTarget(Time.deltaTime);
         }
 
         private void UpdateVerticalLook(float mouseInput)
@@ -83,18 +121,13 @@ namespace StayClose.Game.Player
             pitch = Mathf.Clamp(pitch - mouseInput * verticalSensitivity, minPitch, maxPitch);
         }
 
-        private void UpdateHorizontalLook(float mouseInput, bool moving, bool freeLookHeld, float deltaTime)
+        private void FollowFirstPerson()
         {
-            if (!moving || freeLookHeld)
-            {
-                yawOffset = Mathf.Clamp(yawOffset + mouseInput * horizontalSensitivity,
-                    -maxYawOffset, maxYawOffset);
-            }
-            else
-            {
-                // Pri pohybe bez laveho tlacidla mysi vratime pohlad za lisku.
-                yawOffset = Mathf.MoveTowards(yawOffset, 0f, yawReturnSpeed * deltaTime);
-            }
+            Vector3 eye = target.position + Vector3.up * firstPersonHeight;
+            Vector3 direction = PlanarRotation * Vector3.forward * firstPersonForward;
+            float clearDistance = FindClearDistance(eye, direction);
+            transform.SetPositionAndRotation(eye + direction.normalized * clearDistance,
+                Quaternion.Euler(pitch, yaw, 0f));
         }
 
         private void FollowTarget(float deltaTime)
@@ -108,12 +141,12 @@ namespace StayClose.Game.Player
             currentDistance = Mathf.SmoothDamp(currentDistance, distance, ref zoomVelocity,
                 zoomSmoothTime, Mathf.Infinity, deltaTime);
 
-            // Poloha aj smer idu priamo za liskou, aby kamera nezaostavala pri behu.
-            Vector3 forward = Quaternion.Euler(0f, target.eulerAngles.y, 0f) * Vector3.forward;
+            // Otocenie lisky nesmie menit smer, ktory si hracka nastavila mysou.
+            Vector3 forward = PlanarRotation * Vector3.forward;
             Vector3 pivot = target.position + Vector3.up * focusHeight;
             Vector3 lookPoint = pivot + forward * lookAhead;
             float orbitDistance = new Vector2(currentDistance + lookAhead, cameraHeight - focusHeight).magnitude;
-            Quaternion rotation = Quaternion.Euler(pitch, target.eulerAngles.y + yawOffset, 0f);
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 desiredPosition = lookPoint - rotation * Vector3.forward * orbitDistance;
             Vector3 direction = desiredPosition - pivot;
             float availableDistance = FindClearDistance(pivot, direction);
@@ -143,6 +176,9 @@ namespace StayClose.Game.Player
         private float FindClearDistance(Vector3 pivot, Vector3 direction)
         {
             float clearDistance = direction.magnitude;
+            if (clearDistance <= 0.0001f)
+                return 0f;
+
             RaycastHit[] hits = Physics.SphereCastAll(pivot, cameraRadius, direction.normalized,
                 clearDistance, obstacleMask, QueryTriggerInteraction.Ignore);
 
@@ -160,6 +196,7 @@ namespace StayClose.Game.Player
 
         public void SetTarget(Transform newTarget)
         {
+            RestoreBody();
             target = newTarget;
             ResetFollow();
         }
@@ -167,11 +204,51 @@ namespace StayClose.Game.Player
         private void ResetFollow()
         {
             playerHunt = target != null ? target.GetComponentInParent<PlayerHunt>() : null;
-            yawOffset = 0f;
-            // Zacneme v rovnakom zabere ako pred pridanim pohybu mysi.
+            yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
+            // Pri obnoveni pouzijeme povodne nastavenu vysku a vzdialenost zaberu.
             pitch = Mathf.Clamp(Mathf.Atan2(cameraHeight - focusHeight, distance + lookAhead)
                 * Mathf.Rad2Deg, minPitch, maxPitch);
             initialized = false;
+        }
+
+        private void BeginCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != viewCamera || !firstPerson || target == null)
+                return;
+
+            if (bodyTarget != target)
+            {
+                RestoreBody();
+                bodyTarget = target;
+                bodyRenderers = target.GetComponentsInChildren<Renderer>(true);
+                previousRendering = new bool[bodyRenderers.Length];
+            }
+
+            for (int i = 0; i < bodyRenderers.Length; i++)
+            {
+                if (bodyRenderers[i] == null)
+                    continue;
+                previousRendering[i] = bodyRenderers[i].forceRenderingOff;
+                bodyRenderers[i].forceRenderingOff = true;
+            }
+            bodyHidden = true;
+        }
+
+        private void EndCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == viewCamera)
+                RestoreBody();
+        }
+
+        private void RestoreBody()
+        {
+            if (!bodyHidden || bodyRenderers == null)
+                return;
+
+            for (int i = 0; i < bodyRenderers.Length; i++)
+                if (bodyRenderers[i] != null)
+                    bodyRenderers[i].forceRenderingOff = previousRendering[i];
+            bodyHidden = false;
         }
 
         private void OnValidate()
@@ -180,7 +257,6 @@ namespace StayClose.Game.Player
             distance = Mathf.Clamp(distance, minZoomDistance, maxZoomDistance);
             maxPitch = Mathf.Max(minPitch, maxPitch);
             pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
-            yawOffset = Mathf.Clamp(yawOffset, -maxYawOffset, maxYawOffset);
         }
     }
 }
