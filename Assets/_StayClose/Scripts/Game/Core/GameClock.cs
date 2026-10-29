@@ -1,4 +1,5 @@
 using UnityEngine;
+using StayClose.Game.Save;
 
 namespace StayClose.Game.Core
 {
@@ -82,6 +83,18 @@ namespace StayClose.Game.Core
             deltaTime = 0f;
 
             return skippedSeconds;
+        }
+
+        public ClockSaveData CaptureState()
+        {
+            return new ClockSaveData { timeOfDay = timeOfDay, elapsedTime = elapsedTime };
+        }
+
+        public void RestoreState(ClockSaveData data)
+        {
+            timeOfDay = Mathf.Repeat(data.timeOfDay, 24f);
+            elapsedTime = Mathf.Max(0f, data.elapsedTime);
+            deltaTime = 0f;
         }
 
         private void AdvanceTime(float gameSeconds)

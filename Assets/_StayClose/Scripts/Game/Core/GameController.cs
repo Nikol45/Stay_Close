@@ -1,5 +1,6 @@
 // riadi priebeh hry, pauzu a navrat do menu
 
+using StayClose.Game.Save;
 using StayClose.Game.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -80,6 +81,8 @@ namespace StayClose.Game.Core
 
         public void StartNewGame()
         {
+            // nova hra nesmie pokracovat zo stareho checkpointu
+            SaveManager.DeleteSavedCheckpoint();
             LoadScene(worldScene, false);
         }
 

@@ -13,6 +13,8 @@ namespace StayClose.Game.Data
         [SerializeField, Min(1)] private int maxStackSize = 1;
         [SerializeField, Min(1f)] private float freshnessDuration = 600f;
 
+        // nazov assetu sluzi ako stabilne ID pre ulozenie
+        public string Id => name;
         public ItemType Type => type;
         public float Weight => Mathf.Max(0f, weight);
         public int MaxStackSize => Mathf.Max(1, maxStackSize);

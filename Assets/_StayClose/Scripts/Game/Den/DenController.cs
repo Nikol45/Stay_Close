@@ -4,6 +4,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Presentation;
+using StayClose.Game.Save;
 using System.Collections;
 
 namespace StayClose.Game.Den
@@ -17,6 +18,7 @@ namespace StayClose.Game.Den
         private PlayerStats playerStats;
         private GameClock clock;
         private DayProgression dayProgression;
+        private SaveManager saveManager;
         private Collider playerBody;
         private PlayerController playerController;
         private ActorAnimation playerAnimation;
@@ -46,7 +48,8 @@ namespace StayClose.Game.Den
 
             if (!SceneReferences.TryFindUnique<PlayerStats>(SceneReferences.PlayerTag, this, out playerStats) ||
                 !SceneReferences.TryFindUnique<GameClock>(SceneReferences.SystemsTag, this, out clock) ||
-                !SceneReferences.TryFindUnique<DayProgression>(SceneReferences.SystemsTag, this, out dayProgression))
+                !SceneReferences.TryFindUnique<DayProgression>(SceneReferences.SystemsTag, this, out dayProgression) ||
+                !SceneReferences.TryFindUnique<SaveManager>(SceneReferences.SystemsTag, this, out saveManager))
             {
                 enabled = false;
                 return;
@@ -77,7 +80,7 @@ namespace StayClose.Game.Den
 
         public override string GetPrompt(PlayerInteraction player)
         {
-            return CanInteract(player) ? "Press (E) to sleep" : string.Empty;
+            return CanInteract(player) ? "Press E to sleep" : string.Empty;
         }
 
         public override void Interact(PlayerInteraction player)
@@ -175,8 +178,10 @@ namespace StayClose.Game.Den
             clock.AdvanceToMorning();
             playerStats.ApplySleep();
             dayProgression.StartNextDay();
+            // Ranny checkpoint vznika az po dokonceni vsetkych zmien spanku.
+            saveManager.TryCreateCheckpoint();
 
-            Debug.Log("Sleep completed. Daily energy has been restored.", this);
+            Debug.Log("Sleep completed. Health and daily energy have been restored.", this);
 
         }
 

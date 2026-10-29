@@ -25,8 +25,8 @@ namespace StayClose.Game.UI
 
         [Header("Death Menu")]
         [SerializeField] private GameObject deathPanel;
-        [SerializeField] private Text continueText;
-        [SerializeField] private Button continueButton;
+        [SerializeField] private Text restartText;
+        [SerializeField] private Button restartButton;
         [SerializeField] private Button menuButton;
 
         private PlayerStats playerStats;
@@ -145,12 +145,12 @@ namespace StayClose.Game.UI
         public void ShowDeathMenu(int currentDay, PlayerStats stats)
         {
             if (deathPanel != null) deathPanel.SetActive(true);
-            if (continueText != null) continueText.text = $"Continue (Day {currentDay})";
+            if (restartText != null) restartText.text = $"Restart from day {currentDay}";
             
-            if (continueButton != null)
+            if (restartButton != null)
             {
-                continueButton.onClick.RemoveAllListeners();
-                continueButton.onClick.AddListener(() => stats.TriggerRespawn());
+                restartButton.onClick.RemoveAllListeners();
+                restartButton.onClick.AddListener(() => stats.TriggerRespawn());
             }
             
             if (menuButton != null)

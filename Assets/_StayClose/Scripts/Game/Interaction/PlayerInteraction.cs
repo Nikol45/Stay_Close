@@ -71,7 +71,7 @@ namespace StayClose.Game.Interaction
 
         private bool CanUseInteraction()
         {
-            return isActiveAndEnabled && Time.timeScale > 0f
+            return isActiveAndEnabled && Time.timeScale > 0f && playerStats.IsAlive()
                 && (gameInput == null || gameInput.GameplayEnabled)
                 && (playerController == null
                     || (!playerController.IsMovementLocked && !playerController.IsPouncing()));
@@ -98,7 +98,7 @@ namespace StayClose.Game.Interaction
                 if (candidate == null || !candidate.isActiveAndEnabled || !candidate.CanInteract(this))
                     continue;
 
-                float distance = (hit.ClosestPoint(position) - position).sqrMagnitude;
+                float distance = (GetClosestPoint(hit, position) - position).sqrMagnitude;
 
                 if (distance < closestDistance)
                 {
@@ -106,6 +106,14 @@ namespace StayClose.Game.Interaction
                     currentTarget = candidate;
                 }
             }
+        }
+
+        private static Vector3 GetClosestPoint(Collider collider, Vector3 position)
+        {
+            bool supported = collider is BoxCollider || collider is SphereCollider || collider is CapsuleCollider
+                || (collider is MeshCollider mesh && mesh.convex);
+
+            return supported ? collider.ClosestPoint(position) : collider.ClosestPointOnBounds(position);
         }
     }
 }

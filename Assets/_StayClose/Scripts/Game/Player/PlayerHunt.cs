@@ -30,8 +30,6 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float targetSwitchBias = 0.1f;
 
         [Header("UI Indicator")]
-        [SerializeField] private Slider chargeBarSlider;
-        [SerializeField] private Image chargeBarFill;
         [SerializeField] private Gradient chargeGradient;
 
         private Slider boundChargeBarSlider;
@@ -543,11 +541,10 @@ namespace StayClose.Game.Player
         {
             string issue = null;
             Slider found = null;
-            bool ambiguous = false;
 
             try
             {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag("HuntChargeBar");
+                GameObject[] matches = GameObject.FindGameObjectsWithTag(SceneReferences.HuntChargeBarTag);
                 if (matches.Length == 1)
                 {
                     found = matches[0].GetComponent<Slider>();
@@ -557,7 +554,6 @@ namespace StayClose.Game.Player
                 }
                 else
                 {
-                    ambiguous = matches.Length > 1;
                     issue = "Expected one active object tagged 'HuntChargeBar', found " +
                         matches.Length + ". Hunting can continue without UI. Will retry.";
                 }
@@ -565,14 +561,6 @@ namespace StayClose.Game.Player
             catch (UnityException)
             {
                 issue = "Define the 'HuntChargeBar' tag and assign it to the active hunt Slider object.";
-            }
-
-            // Keep existing scene assignments as a fallback while prefabs can resolve UI by tag.
-            if (found == null && !ambiguous && chargeBarSlider != null &&
-                chargeBarSlider.isActiveAndEnabled)
-            {
-                found = chargeBarSlider;
-                issue = null;
             }
 
             if (issue != null && issue != uiIssue)
@@ -592,9 +580,7 @@ namespace StayClose.Game.Player
             if (found == null)
                 return;
 
-            boundChargeBarFill = found == chargeBarSlider && chargeBarFill != null
-                ? chargeBarFill
-                : found.fillRect != null ? found.fillRect.GetComponent<Image>() : null;
+            boundChargeBarFill = found.fillRect != null ? found.fillRect.GetComponent<Image>() : null;
             chargeBarGroup = found.GetComponent<CanvasGroup>();
             
             if (chargeBarGroup == null)

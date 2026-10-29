@@ -27,7 +27,6 @@ namespace StayClose.Game.UI
         [Header("Menu")]
         [SerializeField] private MenuMode mode;
         [SerializeField] private GameObject menuRoot;
-        [SerializeField] private EventSystem eventSystem;
         [SerializeField] private GameObject homePanel;
         [SerializeField] private GameObject continuePanel;
         [SerializeField] private GameObject settingsPanel;
@@ -37,6 +36,7 @@ namespace StayClose.Game.UI
         [SerializeField] private Button continueSelection;
         [SerializeField] private Button settingsSelection;
 
+        private EventSystem eventSystem;
         private readonly Dictionary<Panel, GameObject> selections = new Dictionary<Panel, GameObject>();
         private GameController gameController;
         private Panel currentPanel;
@@ -47,8 +47,8 @@ namespace StayClose.Game.UI
         private void Awake()
         {
             gameController = GetComponent<GameController>();
-            if (eventSystem == null)
-                eventSystem = EventSystem.current;
+            // scena ma jeden EventSystem, netreba ho prepajat rucne
+            eventSystem = FindFirstObjectByType<EventSystem>();
 
             if (gameController == null || menuRoot == null || homePanel == null || settingsPanel == null)
             {

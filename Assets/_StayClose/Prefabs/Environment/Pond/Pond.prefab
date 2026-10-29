@@ -213,5 +213,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5457036d700b718479cb27d0d54d221c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Interaction.WaterSource
-  drinkAmount: 25
+  drinkDistance: 1
   sourceId: Pond_01

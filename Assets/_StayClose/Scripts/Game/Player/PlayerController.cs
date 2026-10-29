@@ -84,7 +84,8 @@ namespace StayClose.Game.Player
         private void Awake() {
             rb = GetComponent<Rigidbody>();
             bodyCollider = GetComponent<CapsuleCollider>();
-            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            // Fyzika liskou neotaca, smer meni iba vstup cez MoveRotation.
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             playerHunt = GetComponent<PlayerHunt>();
             playerStats = GetComponent<PlayerStats>();
@@ -419,6 +420,21 @@ namespace StayClose.Game.Player
             rb.linearVelocity = Vector3.zero;
             rb.useGravity = gravityBeforePounce;
             rb.collisionDetectionMode = collisionModeBeforePounce;
+        }
+
+        public void Teleport(Vector3 position, Quaternion rotation) {
+            if (isPouncing)
+                FinishPounce();
+
+            rb.position = position;
+            rb.rotation = rotation;
+            transform.SetPositionAndRotation(position, rotation);
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            currentInput = Vector2.zero;
+            // Presun nesmie byt vyhodnoteny ako pad.
+            fallStartY = position.y;
+            wasGrounded = true;
         }
 
         private void OnDisable() {

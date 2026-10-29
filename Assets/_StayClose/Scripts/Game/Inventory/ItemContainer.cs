@@ -94,6 +94,19 @@ namespace StayClose.Game.Inventory
             return false;
         }
 
+        public void Clear()
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                foreach (ItemInstance item in slots[i])
+                    item.Changed -= NotifyChanged;
+
+                slots[i].Clear();
+            }
+
+            NotifyChanged();
+        }
+
         public float GetTotalWeight()
         {
             float weight = 0f;

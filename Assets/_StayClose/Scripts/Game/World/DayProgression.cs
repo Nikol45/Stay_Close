@@ -1,4 +1,5 @@
 using UnityEngine;
+using StayClose.Game.Save;
 
 namespace StayClose.Game.World
 {
@@ -21,6 +22,16 @@ namespace StayClose.Game.World
         public int GetCurrentDay()
         {
             return currentDay;
+        }
+
+        public ProgressSaveData CaptureState()
+        {
+            return new ProgressSaveData { currentDay = currentDay };
+        }
+
+        public void RestoreState(ProgressSaveData data)
+        {
+            currentDay = Mathf.Clamp(data.currentDay, 1, Mathf.Max(1, totalDays));
         }
 
         public bool CanEndDay()

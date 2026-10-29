@@ -1,12 +1,24 @@
 // definuje serializovateľné údaje uloženého priebehu hry
 
 using System;
+using System.Collections.Generic;
+using UnityEngine;
 
 namespace StayClose.Game.Save
 {
     [Serializable]
     public class SaveData
     {
+        public const int CurrentVersion = 1;
+
+        public int version = CurrentVersion;
+        public ProgressSaveData progress;
+        public ClockSaveData clock;
+        public PlayerStatsSaveData playerStats;
+        public PlayerMovementSaveData playerMovement;
+        // inventar je volitelny, scena ho nemusi obsahovat
+        public bool hasInventory;
+        public ContainerSaveData inventory;
     }
 
     [Serializable]
@@ -17,11 +29,18 @@ namespace StayClose.Game.Save
     [Serializable]
     public class ClockSaveData
     {
+        public float timeOfDay;
+        public float elapsedTime;
     }
 
     [Serializable]
     public class PlayerStatsSaveData
     {
+        public float health;
+        public float satiety;
+        public float hydration;
+        public float stamina;
+        public float dailyEnergy;
     }
 
     [Serializable]
@@ -32,6 +51,8 @@ namespace StayClose.Game.Save
     [Serializable]
     public class PlayerMovementSaveData
     {
+        public Vector3 position;
+        public Quaternion rotation;
     }
 
     [Serializable]
@@ -57,11 +78,14 @@ namespace StayClose.Game.Save
     [Serializable]
     public class ItemSaveData
     {
+        public string itemId;
+        public float remainingFreshness;
     }
 
     [Serializable]
     public class ContainerSaveData
     {
+        public List<ItemSaveData> items = new List<ItemSaveData>();
     }
 
     [Serializable]
@@ -127,6 +151,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class ProgressSaveData
     {
+        public int currentDay;
     }
 
     [Serializable]

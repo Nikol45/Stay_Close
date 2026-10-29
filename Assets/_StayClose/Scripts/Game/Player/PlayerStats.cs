@@ -3,6 +3,7 @@
 using UnityEngine;
 using System.Collections;
 using StayClose.Game.Core;
+using StayClose.Game.Save;
 using StayClose.Game.UI;
 using StayClose.Game.World;
 
@@ -31,12 +32,29 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float energyUsePerGameHour = 8f;
         [SerializeField] private float satietyDrain = 0.3f;
         [SerializeField] private float hydrationDrain = 0.4f;
+        [Tooltip("Pod touto hodnotou je potreba povazovana za nizku.")]
+        [SerializeField, Min(0f)] private float lowStatThreshold = 20f;
+        [Tooltip("Kolkokrat rychlejsie ubuda denna energia pri nulovej sytosti.")]
+        [SerializeField, Min(1f)] private float starvingEnergyMultiplier = 2f;
+        [Tooltip("Kolkokrat rychlejsie ubuda denna energia pri nulovej hydratacii.")]
+        [SerializeField, Min(1f)] private float dehydratedEnergyMultiplier = 2.5f;
+
+        [Header("Sleep")]
+        [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
+        [SerializeField, Min(0f)] private float sleepSatietyCost = 25f;
+        [SerializeField, Min(0f)] private float sleepHydrationCost = 25f;
+
+        [Header("Death")]
+        [Tooltip("Nizke statistiky po restarte doplni aspon na tuto hodnotu.")]
+        [SerializeField, Min(0f)] private float deathRecoveryValue = 50f;
 
         private GameClock clock;
         private DayProgression dayProgression;
+        private SaveManager saveManager;
         private bool isDead = false;
         private bool isExhausted = false;
-        private PlayerStatsSaveData checkpointState;
+        private CursorLockMode cursorLockBeforeDeath;
+        private bool cursorVisibleBeforeDeath;
 
         private void Awake()
         {
@@ -45,13 +63,13 @@ namespace StayClose.Game.Player
             hydration = maxHydration;
             stamina = absoluteMaxStamina;
             dailyEnergy = maximumDailyEnergy;
-            checkpointState = CaptureState();
         }
 
         private void Start()
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock) ||
-                !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression))
+                !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression) ||
+                !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager))
             {
                 enabled = false;
             }
@@ -94,10 +112,12 @@ namespace StayClose.Game.Player
 
         private void UpdateDailyEnergy(float gameHours)
         {
-            // Hunger and thirst accelerate daily energy loss
+            // Hunger and thirst accelerate daily energy loss, empty needs even more
             float energyDrainMultiplier = 1f;
-            if (satiety <= 20f) energyDrainMultiplier += 1f;
-            if (hydration <= 20f) energyDrainMultiplier += 1.5f;
+            if (satiety <= lowStatThreshold) energyDrainMultiplier += 1f;
+            if (hydration <= lowStatThreshold) energyDrainMultiplier += 1.5f;
+            if (satiety <= 0f) energyDrainMultiplier *= starvingEnergyMultiplier;
+            if (hydration <= 0f) energyDrainMultiplier *= dehydratedEnergyMultiplier;
 
             SpendDailyEnergy(energyUsePerGameHour * energyDrainMultiplier * gameHours);
         }
@@ -143,6 +163,9 @@ namespace StayClose.Game.Player
             if (hud != null) yield return StartCoroutine(hud.FadeOut(2f));
             else yield return new WaitForSeconds(2f);
 
+            // Kurzor si zapamatame, aby sa po restarte vratil do povodneho stavu.
+            cursorLockBeforeDeath = Cursor.lockState;
+            cursorVisibleBeforeDeath = Cursor.visible;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             if (hud != null) hud.ShowDeathMenu(dayProgression.GetCurrentDay(), this);
@@ -158,26 +181,12 @@ namespace StayClose.Game.Player
             GameHUD hud = FindFirstObjectByType<GameHUD>();
             if (hud != null) hud.HideDeathMenu();
 
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            Cursor.lockState = cursorLockBeforeDeath;
+            Cursor.visible = cursorVisibleBeforeDeath;
 
-            Rigidbody rb = GetComponent<Rigidbody>();
-            if (SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out Transform den))
-            {
-                if (rb != null)
-                {
-                    rb.isKinematic = true;
-                    rb.position = den.position + den.forward * 2f;
-                    rb.linearVelocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                    rb.isKinematic = false;
-                }
-                else transform.position = den.position + den.forward * 2f;
-            }
-
-            RestoreState(checkpointState);
-            isDead = false;
-            isExhausted = false;
+            // checkpoint vrati liska do brloha so stavom zo zaciatku dna
+            saveManager.TryRestoreLatestCheckpoint();
+            RestoreAfterDeath();
 
             if (hud != null) yield return StartCoroutine(hud.FadeIn(2f));
         }
@@ -241,15 +250,27 @@ namespace StayClose.Game.Player
 
         public void ApplySleep()
         {
+            // Spanok lieci iba ciastocne a cez noc liska vyhladne a vysmadne.
+            health = Mathf.Min(maxHealth, health + sleepHealthRestore);
+            satiety = Mathf.Max(0f, satiety - sleepSatietyCost);
+            hydration = Mathf.Max(0f, hydration - sleepHydrationCost);
             dailyEnergy = maximumDailyEnergy;
         }
 
         public void RestoreAfterDeath()
         {
             isDead = false;
-            health = maxHealth * 0.5f;
-            stamina = absoluteMaxStamina;
             isExhausted = false;
+            health = RaiseIfLow(health, maxHealth);
+            satiety = RaiseIfLow(satiety, maxSatiety);
+            hydration = RaiseIfLow(hydration, maxHydration);
+            stamina = RaiseIfLow(stamina, absoluteMaxStamina);
+            dailyEnergy = RaiseIfLow(dailyEnergy, maximumDailyEnergy);
+        }
+
+        private float RaiseIfLow(float value, float maximum)
+        {
+            return value < lowStatThreshold ? Mathf.Min(maximum, deathRecoveryValue) : value;
         }
 
         public void SetDayEnergyLimit(float maximum) => maximumDailyEnergy = maximum;
@@ -258,6 +279,7 @@ namespace StayClose.Game.Player
         public float GetHealth() => health;
         public float GetSatiety() => satiety;
         public float GetHydration() => hydration;
+        public float GetMaximumHydration() => maxHydration;
         public float GetStamina() => stamina;
         public float GetDailyEnergy() => dailyEnergy;
         public float GetMaximumDailyEnergy() => maximumDailyEnergy;
@@ -277,15 +299,25 @@ namespace StayClose.Game.Player
 
         public PlayerStatsSaveData CaptureState()
         {
-            return new PlayerStatsSaveData { h = health, s = satiety, hy = hydration, e = dailyEnergy };
+            return new PlayerStatsSaveData
+            {
+                health = health,
+                satiety = satiety,
+                hydration = hydration,
+                stamina = stamina,
+                dailyEnergy = dailyEnergy
+            };
         }
 
         public void RestoreState(PlayerStatsSaveData data)
         {
-            health = data.h;
-            satiety = data.s;
-            hydration = data.hy;
-            dailyEnergy = data.e;
+            health = Mathf.Clamp(data.health, 0f, maxHealth);
+            satiety = Mathf.Clamp(data.satiety, 0f, maxSatiety);
+            hydration = Mathf.Clamp(data.hydration, 0f, maxHydration);
+            stamina = Mathf.Clamp(data.stamina, 0f, absoluteMaxStamina);
+            dailyEnergy = Mathf.Clamp(data.dailyEnergy, 0f, maximumDailyEnergy);
+            isDead = false;
+            isExhausted = false;
         }
     }
 
@@ -294,10 +326,5 @@ namespace StayClose.Game.Player
     {
         public float satietyRestore = 25f;
         public float hydrationRestore = 5f;
-    }
-
-    public struct PlayerStatsSaveData
-    {
-        public float h, s, hy, e;
     }
 }

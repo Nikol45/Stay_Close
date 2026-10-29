@@ -2,6 +2,7 @@
 
 using System;
 using StayClose.Game.Data;
+using StayClose.Game.Save;
 using UnityEngine;
 
 namespace StayClose.Game.Inventory
@@ -20,6 +21,18 @@ namespace StayClose.Game.Inventory
 
             this.definition = definition;
             remainingFreshness = definition.FreshnessDuration;
+        }
+
+        public static ItemInstance FromSaveData(ItemSaveData data, ItemData definition)
+        {
+            ItemInstance item = new ItemInstance(definition);
+            item.remainingFreshness = Mathf.Clamp(data.remainingFreshness, 0f, definition.FreshnessDuration);
+            return item;
+        }
+
+        public ItemSaveData CaptureState()
+        {
+            return new ItemSaveData { itemId = definition.Id, remainingFreshness = remainingFreshness };
         }
 
         public ItemData GetDefinition()
