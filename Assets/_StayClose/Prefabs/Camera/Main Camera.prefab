@@ -150,14 +150,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4b9199114a4b1040904f9c3bd291307, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerCamera
-  target: {fileID: 0}
   focusHeight: 0.3
   lookAhead: 0.35
   cameraHeight: 0.8
   verticalSensitivity: 2
-  minPitch: -50
-  maxPitch: 75
-  horizontalSensitivity: 1
+  minPitch: 10
+  maxPitch: 30
+  horizontalSensitivity: 2
   firstPerson: 0
   firstPersonHeight: 0.38
   firstPersonForward: 0.25

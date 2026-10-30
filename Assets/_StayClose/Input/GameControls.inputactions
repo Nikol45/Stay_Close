@@ -1,4 +1,5 @@
 {
+    "version": 1,
     "name": "GameControls",
     "maps": [
         {
@@ -9,10 +10,11 @@
                     "name": "Pause",
                     "type": "Button",
                     "id": "4aa55d31-9665-4e01-9297-53b9ea88860b",
-                    "expectedControlType": "Button",
+                    "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
-                    "initialStateCheck": false
+                    "initialStateCheck": false,
+                    "priority": 0
                 },
                 {
                     "name": "Inventory",
@@ -21,7 +23,8 @@
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
-                    "initialStateCheck": false
+                    "initialStateCheck": false,
+                    "priority": 0
                 }
             ],
             "bindings": [

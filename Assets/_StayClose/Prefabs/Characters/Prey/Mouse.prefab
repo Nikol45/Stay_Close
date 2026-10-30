@@ -148,6 +148,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
   targetRenderer: {fileID: 8354049178158603059}
   highlightColor: {r: 0, g: 1, b: 0, a: 1}
+  scentKind: 0
+  outlineColor: {r: 1, g: 0.98, b: 0.85, a: 1}
+  outlineWidth: 0.025
+  trackStyle: 0
+  trackSpacing: 0.45
+  trackSize: 0.12
+  groundLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  maximumGroundGap: 0.25
 --- !u!136 &6798906700603598837
 CapsuleCollider:
   m_ObjectHideFlags: 0

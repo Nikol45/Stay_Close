@@ -144,6 +144,7 @@ GameObject:
   - component: {fileID: 2013136938508903849}
   - component: {fileID: 4734709165431811957}
   - component: {fileID: 5470505512265547565}
+  - component: {fileID: 6892644608144071816}
   m_Layer: 8
   m_Name: Player
   m_TagString: Player
@@ -267,6 +268,10 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  sprintStaminaPerSecond: 35
+  jumpStaminaCost: 15
+  safeFallDistance: 4
+  fallDamageMultiplier: 15
 --- !u!114 &3027595022577458095
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -282,6 +287,7 @@ MonoBehaviour:
   defaultPounceRange: 6
   maxChargeTime: 1.5
   minPounceStrength: 0.2
+  staminaCost: 25
   preyLayer:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -290,8 +296,6 @@ MonoBehaviour:
   maxAssistRadius: 0.55
   previewRefreshRate: 15
   targetSwitchBias: 0.1
-  chargeBarSlider: {fileID: 0}
-  chargeBarFill: {fileID: 0}
   chargeGradient:
     serializedVersion: 2
     key0: {r: 0, g: 1, b: 0.20599627, a: 1}
@@ -378,6 +382,13 @@ MonoBehaviour:
   energyUsePerGameHour: 8
   satietyDrain: 0.3
   hydrationDrain: 0.4
+  lowStatThreshold: 20
+  starvingEnergyMultiplier: 2
+  dehydratedEnergyMultiplier: 2.5
+  sleepHealthRestore: 30
+  sleepSatietyCost: 25
+  sleepHydrationCost: 25
+  deathRecoveryValue: 50
 --- !u!114 &5470505512265547565
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -395,6 +406,26 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   currentTarget: {fileID: 0}
+--- !u!114 &6892644608144071816
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b2d13ec7f6a5854680b1966398d5764, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerScent
+  scentRadius: 12
+  revealDuration: 4
+  fadeDuration: 2
+  scentCooldown: 8
+  outlineMaterial: {fileID: 2100000, guid: 299e081c1a2f7b64c9e56020c954a698, type: 2}
+  trackMaterial: {fileID: 2100000, guid: 8822816870390b64da74f9e8e18e7a58, type: 2}
+  maximumTracks: 70
+  trackLifetime: 20
 --- !u!1 &1688650338987050305
 GameObject:
   m_ObjectHideFlags: 0
