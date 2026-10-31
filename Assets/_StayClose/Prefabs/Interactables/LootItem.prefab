@@ -83,6 +83,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
   targetRenderer: {fileID: 230001}
   highlightColor: {r: 0.85, g: 0.95, b: 1, a: 1}
+  scentKind: 1
   outlineBounds: {fileID: 650000}
   outlineMaterial: {fileID: 2100000, guid: 4771ced8759054198ac4391580adaf3b, type: 2}
   interactionColor: {r: 1, g: 0.95, b: 0.7, a: 1}

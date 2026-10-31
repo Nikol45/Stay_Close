@@ -1,4 +1,4 @@
-// spracuva vstupy hraca
+// Processes the player's input.
 
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,7 +7,7 @@ namespace StayClose.Game.Core
 {
     public class GameInput : MonoBehaviour
     {
-        // Kamera sa obzera volne. Pravy klik lovi, lavy zrusi nabijanie.
+        // The camera looks freely. Right click aims; left click cancels charging.
         private const int PounceMouseButton = 1;
         private const int PounceCancelMouseButton = 0;
 
@@ -41,6 +41,7 @@ namespace StayClose.Game.Core
         public static bool WasEatPressed() => Input.GetKeyDown(KeyCode.F);
         public static bool WasDropPressed() => Input.GetKeyDown(KeyCode.G);
         public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + index));
+        public static bool WasScentPressed() => Input.GetKeyDown(KeyCode.C);
         public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         public static bool WasPouncePressed() => Input.GetMouseButtonDown(PounceMouseButton);
@@ -51,15 +52,16 @@ namespace StayClose.Game.Core
         {
             if (inputActions == null)
             {
-                Debug.LogError("GameInput nema priradeny Input Actions asset.", this);
+                Debug.LogError("GameInput: Assign the Input Actions asset.", this);
                 return;
             }
 
             activeActions = Instantiate(inputActions);
             pauseAction = activeActions.FindAction("Menu/Pause");
             inventoryAction = activeActions.FindAction("Menu/Inventory");
+            
             if (pauseAction == null || inventoryAction == null)
-                Debug.LogError("Input Actions asset nema akcie Menu/Pause a Menu/Inventory.", this);
+                Debug.LogError("GameInput: The Input Actions asset needs Menu/Pause and Menu/Inventory actions.", this);
         }
 
         private void OnEnable()
@@ -90,14 +92,7 @@ namespace StayClose.Game.Core
             return isActiveAndEnabled && inventoryAction != null && inventoryAction.WasPressedThisFrame();
         }
 
-        public void SetGameplayEnabled(bool enabled)
-        {
-            gameplayEnabled = enabled;
-        }
-
-        public void SetCameraEnabled(bool enabled)
-        {
-            cameraEnabled = enabled;
-        }
+        public void SetGameplayEnabled(bool enabled) { gameplayEnabled = enabled; }
+        public void SetCameraEnabled(bool enabled) { cameraEnabled = enabled; }
     }
 }

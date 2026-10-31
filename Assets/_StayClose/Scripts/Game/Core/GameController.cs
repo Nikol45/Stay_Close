@@ -154,8 +154,11 @@ namespace StayClose.Game.Core
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
                 && !paused && !inventoryOpen && !IsDenMenuOpen && (playerStats == null || playerStats.IsAlive());
-            gameInput.SetGameplayEnabled(gameplayEnabled);
-            gameInput.SetCameraEnabled(gameplayEnabled);
+            foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
+            {
+                sceneInput.SetGameplayEnabled(gameplayEnabled);
+                sceneInput.SetCameraEnabled(gameplayEnabled);
+            }
             Cursor.lockState = gameplayEnabled ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !gameplayEnabled;
         }

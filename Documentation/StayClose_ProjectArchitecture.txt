@@ -531,7 +531,7 @@ Funkcie:
     private void UpdateTarget()
     private IEnumerator ResolvePounce(PreyController target)
 
-PlayerScent.cs - Po krátkom použití čuchu vyhľadá blízke ScentTarget a dočasne ich zvýrazní podľa typu. Živá korisť má zelenú stopu, potrava, voda, materiály, pasce a skrýše svetlý obrys. Neutrálne objekty a neloviteľné zvieratá sa nezvýraznia.
+PlayerScent.cs - Po krátkom použití čuchu vyhľadá blízke ScentTarget a dočasne ich zvýrazní podľa typu. Živá korisť má zelenú stopu, potrava, voda, materiály, pasce a skrýše svetlý obrys. Neutrálne objekty a neloviteľné zvieratá sa nezvýraznia. Aktuálne sa aktivuje cez C, používa PlayerScent na spoločnom prefabe Player, ScentVisuals pre obrysy a stopy a ScentCooldownUI pre správu o čakaní. Nastavenia čuchu zo spoločného main sa zachovávajú. GameController pri menu, inventári, smrti a pauze zosúladí povolenia všetkých GameInput v scéne, vrátane vstupu na GameSystems používaného čuchom a samostatnými testovacími scénami.
 Priame prepojenia: GameInput.cs, GameClock.cs, GameTypes.cs, GameConfig.cs, ScentTarget.cs, TutorialController.cs, DayProgression.cs
 Funkcie:
     public bool TryUseScent()
@@ -1077,7 +1077,7 @@ Funkcie:
 
 PounceIndicator.cs - Zobrazuje plánovaný dopad loveckého skoku podľa aktuálneho mierenia. Nerozhoduje o úspechu lovu ani nepridáva predmety do inventára.
 
-ScentTarget.cs - Komponent pre objekt, ktorý možno zachytiť čuchom. Podľa ScentType zapne stopu alebo obrys a po skončení ho vypne. Živá korisť a jej vzniknutý potravinový objekt majú samostatné správne typy zvýraznenia; neutrálne objekty komponent nepotrebujú.
+ScentTarget.cs - Spája pachové stopy a obrysy podľa ScentKind s nezávislým zvýraznením pri lovení a interakcii. Korisť používa stopy, loot typ Item a svetlý pachový obrys; interakcia s lootom alebo skladom zachováva pôvodný čiarový obrys BoxCollider. outlineWidth patrí tomuto interakčnému obrysu, scentOutlineWidth pachovému obrysu. Šírky a nastavenia prefabov sa zachovávajú oddelene. Samostatný sklad má ScentKind.Neutral, preto ho čuch nezvýrazňuje.
 Priame prepojenia: GameTypes.cs
 Funkcie:
     public ScentType GetScentType()

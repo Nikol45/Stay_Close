@@ -1,10 +1,240 @@
-// vyhľadáva a zvýrazňuje objekty pomocou čuchu
+// Finds and temporarily reveals nearby scent targets.
 
+using System.Collections.Generic;
 using UnityEngine;
+using StayClose.Game.Core;
+using StayClose.Game.Presentation;
 
 namespace StayClose.Game.Player
 {
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(PlayerController))]
     public class PlayerScent : MonoBehaviour
     {
+        [Header("Scent Pulse")]
+        [SerializeField, Min(0.1f)] private float scentRadius = 15f;
+        [SerializeField, Min(0.1f)] private float revealDuration = 3f;
+        [SerializeField, Min(0f)] private float fadeDuration = 0.4f;
+        [SerializeField, Min(0f)] private float scentCooldown = 8f;
+
+        [Header("Material Assets")]
+        [SerializeField] private Material outlineMaterial;
+        [SerializeField] private Material trackMaterial;
+
+        [Header("Prey Tracks")]
+        [SerializeField, Range(16, 1024)] private int maximumTracks = 160;
+        [SerializeField, Min(0.1f)] private float trackLifetime = 20f;
+
+        private readonly List<ScentTarget> targets = new List<ScentTarget>();
+        private PlayerController playerController;
+        private GameInput gameInput;
+        private ScentTrackPool tracks;
+        private float revealUntil = float.NegativeInfinity;
+        private float nextScentTime = float.NegativeInfinity;
+        private bool cooldownHintRequested;
+        private bool hasStarted;
+        private bool isShuttingDown;
+
+        public bool IsScentActive => CanUseScent() && Time.time < revealUntil;
+        public float CooldownRemaining => Mathf.Max(0f, nextScentTime - Time.time);
+        public float CooldownHintRemaining =>
+            cooldownHintRequested && CanUseScent() ? CooldownRemaining : 0f;
+
+        private void Awake()
+        {
+            playerController = GetComponent<PlayerController>();
+            
+            EnsureTrackPool();
+        }
+
+        private void Start()
+        {
+            hasStarted = true;
+            
+            FindInput();
+            
+            if (outlineMaterial == null || trackMaterial == null)
+                Debug.LogError("PlayerScent: Assign the scent outline and track material assets.", this);
+        }
+
+        private void OnEnable()
+        {
+            if (hasStarted)
+                FindInput();
+        }
+
+        private bool FindInput()
+        {
+            return SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out gameInput);
+        }
+
+        private bool CanUseScent()
+        {
+            return !isShuttingDown && isActiveAndEnabled && Time.timeScale > 0f &&
+                playerController != null && playerController.isActiveAndEnabled &&
+                !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled;
+        }
+
+        private void Update()
+        {
+            if (!CanUseScent())
+            {
+                StopScent();
+                
+                return;
+            }
+
+            if (GameInput.WasScentPressed())
+                TryUseScent();
+        }
+
+        public bool TryUseScent()
+        {
+            if (gameInput == null && !FindInput())
+                return false;
+            
+            if (!CanUseScent() || outlineMaterial == null || trackMaterial == null)
+                return false;
+
+            float now = Time.time;
+            
+            if (now < nextScentTime)
+            {
+                cooldownHintRequested = true;
+                
+                return false;
+            }
+
+            cooldownHintRequested = false;
+            
+            float pulseDuration = Mathf.Max(0.1f, revealDuration);
+            
+            EnsureTrackPool();
+            
+            revealUntil = now + pulseDuration;
+
+            // Start cooldown for activated scent
+            nextScentTime = now + Mathf.Max(pulseDuration, Mathf.Max(0f, scentCooldown));
+            
+            return true;
+        }
+
+        private void LateUpdate()
+        {
+            bool active = IsScentActive;
+            
+            float alpha = active && fadeDuration > 0f
+                ? Mathf.Clamp01((revealUntil - Time.time) / fadeDuration)
+                : (active ? 1f : 0f);
+            
+            Vector3 origin = transform.position;
+            
+            float radiusSquared = scentRadius * scentRadius;
+
+            for (int i = targets.Count - 1; i >= 0; i--)
+            {
+                ScentTarget target = targets[i];
+                
+                if (target == null)
+                {
+                    targets.RemoveAt(i);
+                    
+                    continue;
+                }
+
+                bool reveal = active && target.CanRevealOutline && target.DistanceSquaredFrom(origin) <= radiusSquared;
+                
+                target.SetScentVisible(reveal, outlineMaterial, alpha);
+            }
+
+            if (tracks != null)
+                tracks.UpdateVisibility(Time.time, origin, scentRadius, active, alpha);
+        }
+
+        public void StopScent()
+        {
+            // Keep cooldown while the effect is hidden
+            revealUntil = float.NegativeInfinity;
+            
+            cooldownHintRequested = false;
+            
+            foreach (ScentTarget target in targets)
+                if (target != null)
+                    target.SetScentVisible(false, null, 0f);
+            
+            if (tracks != null)
+                tracks.HideAll();
+        }
+
+        internal void Register(ScentTarget target)
+        {
+            if (target != null && !targets.Contains(target))
+                targets.Add(target);
+        }
+
+        internal void Unregister(ScentTarget target)
+        {
+            targets.Remove(target);
+            
+            if (tracks != null)
+                tracks.RemoveSource(target);
+        }
+
+        internal void RecordTrack(ScentTarget source, Vector3 position, Vector3 normal, Vector3 forward, float size)
+        {
+            if (isShuttingDown || !isActiveAndEnabled || source == null || !source.CanLeaveTracks)
+                return;
+            
+            EnsureTrackPool();
+            
+            if (tracks != null)
+                tracks.Add(source, position, normal, forward, size, Time.time);
+        }
+
+        private void EnsureTrackPool()
+        {
+            if (isShuttingDown)
+                return;
+            
+            if (tracks != null && !tracks.IsValid)
+                DisposeTracks();
+            
+            if (tracks == null && trackMaterial != null)
+                tracks = new ScentTrackPool(transform, trackMaterial,
+                    Mathf.Clamp(maximumTracks, 16, 1024), Mathf.Max(0.1f, trackLifetime));
+        }
+
+        private void OnDisable() { StopScent(); }
+        private void OnApplicationFocus(bool focused) { if (!focused) StopScent(); }
+
+        private void OnApplicationQuit()
+        {
+            isShuttingDown = true;
+            
+            StopScent();
+            DisposeTracks();
+        }
+
+        private void OnDestroy()
+        {
+            isShuttingDown = true;
+            
+            StopScent();
+            DisposeTracks();
+        }
+
+        private void DisposeTracks()
+        {
+            if (tracks != null)
+                tracks.Dispose();
+            
+            tracks = null;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(transform.position, scentRadius);
+        }
     }
 }
