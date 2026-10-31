@@ -10,6 +10,10 @@ namespace StayClose.Game.UI
     [DisallowMultipleComponent, DefaultExecutionOrder(100)]
     public class TutorialController : MonoBehaviour
     {
+        private const int BaseHintCount = 10;
+        private const int EatHintIndex = BaseHintCount;
+        private const int DropHintIndex = BaseHintCount + 1;
+
         [SerializeField, Min(1f)] private float itemHintDuration = 4f;
         [SerializeField, Min(0.01f)] private float fadeDuration = 0.2f;
         [SerializeField] private Vector2 cornerOffset = new Vector2(28, 28);
@@ -25,9 +29,9 @@ namespace StayClose.Game.UI
         private RectTransform root;
         private CanvasGroup group;
         private CanvasGroup itemGroup;
-        private readonly RectTransform[] rows = new RectTransform[10];
-        private readonly Text[] keys = new Text[10];
-        private readonly Text[] descriptions = new Text[10];
+        private readonly RectTransform[] rows = new RectTransform[BaseHintCount + 2];
+        private readonly Text[] keys = new Text[BaseHintCount + 2];
+        private readonly Text[] descriptions = new Text[BaseHintCount + 2];
         private float itemTime;
         private int selectedCount;
         private int selectedSlot = -1;
@@ -52,7 +56,7 @@ namespace StayClose.Game.UI
             root.anchorMin = root.anchorMax = new Vector2(1, 0);
             root.pivot = new Vector2(1, 0);
             root.anchoredPosition = new Vector2(-cornerOffset.x, cornerOffset.y);
-            root.sizeDelta = new Vector2(540, 168);
+            root.sizeDelta = new Vector2(540, 200);
             group = root.GetComponent<CanvasGroup>();
             group.alpha = 0;
             group.interactable = group.blocksRaycasts = false;
@@ -60,18 +64,18 @@ namespace StayClose.Game.UI
             itemRoot.SetParent(root, false);
             itemRoot.anchorMin = itemRoot.anchorMax = new Vector2(1, 0);
             itemRoot.pivot = new Vector2(1, 0);
-            itemRoot.anchoredPosition = new Vector2(0, 140);
+            itemRoot.anchoredPosition = new Vector2(0, 172);
             itemRoot.sizeDelta = new Vector2(540, 28);
             itemGroup = itemRoot.GetComponent<CanvasGroup>();
             itemGroup.alpha = 0;
             for (int i = 0; i < rows.Length; i++)
-                CreateHint(i, i < 8 ? root : itemRoot);
-            keys[8].text = "F";
-            descriptions[8].text = "Zjesť";
-            rows[8].anchoredPosition = new Vector2(-columnSpacing, 0);
-            keys[9].text = "G";
-            descriptions[9].text = "Položiť";
-            rows[9].anchoredPosition = Vector2.zero;
+                CreateHint(i, i < BaseHintCount ? root : itemRoot);
+            keys[EatHintIndex].text = "F";
+            descriptions[EatHintIndex].text = "Zjesť";
+            rows[EatHintIndex].anchoredPosition = new Vector2(-columnSpacing, 0);
+            keys[DropHintIndex].text = "G";
+            descriptions[DropHintIndex].text = "Položiť";
+            rows[DropHintIndex].anchoredPosition = Vector2.zero;
             RefreshSelection(false);
             Subscribe();
         }
@@ -160,13 +164,13 @@ namespace StayClose.Game.UI
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
             string content = aiming ? "MB2|Pounce\nMB1|Zrušiť\nKoliesko|Vzdialenosť"
-                : canUseItems ? "WASD|Pohyb\nMyš|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nMedzerník|Skok\nV|Pohľad\nTab|Inventár\nMB2|Pounce"
+                : canUseItems ? "WASD|Pohyb\nMyš|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nMedzerník|Skok\nV|Pohľad\nTab|Inventár\nMB2|Pounce\nC|Čuchanie"
                 : string.Empty;
             SetContent(content, aiming);
             float fade = Time.deltaTime / Mathf.Max(0.01f, fadeDuration);
             group.alpha = Mathf.MoveTowards(group.alpha, string.IsNullOrEmpty(content) ? 0 : 1, fade);
             bool showItem = canUseItems && !aiming && itemTime > 0 && selectedCount > 0;
-            rows[8].gameObject.SetActive(container.GetOldestFood(inventory.SelectedSlot) != null);
+            rows[EatHintIndex].gameObject.SetActive(container.GetOldestFood(inventory.SelectedSlot) != null);
             itemGroup.alpha = selectedCount == 0 ? 0f
                 : Mathf.MoveTowards(itemGroup.alpha, showItem ? 1 : 0, fade);
         }
@@ -176,16 +180,16 @@ namespace StayClose.Game.UI
             if (string.IsNullOrEmpty(content) || content == displayed) return;
             displayed = content;
             string[] lines = content.Split('\n');
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < BaseHintCount; i++)
             {
                 rows[i].gameObject.SetActive(i < lines.Length);
                 if (i >= lines.Length) continue;
                 string[] parts = lines[i].Split('|');
                 keys[i].text = parts[0];
                 descriptions[i].text = parts[1];
-                int row = aiming ? i : i % 4;
-                int rowCount = aiming ? lines.Length : 4;
-                float x = !aiming && i < 4 ? -columnSpacing : 0;
+                int row = aiming || i < 5 ? i : i - 5;
+                int rowCount = aiming ? lines.Length : 5;
+                float x = !aiming && i < 5 ? -columnSpacing : 0;
                 rows[i].anchoredPosition = new Vector2(x, (rowCount - 1 - row) * 32);
             }
         }

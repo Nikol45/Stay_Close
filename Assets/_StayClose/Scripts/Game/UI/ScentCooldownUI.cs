@@ -92,7 +92,7 @@ namespace StayClose.Game.UI
 
             displayedSeconds = seconds;
             
-            promptText.text = seconds > 0 ? "Sniff ready in " + seconds + " s" : string.Empty;
+            promptText.text = seconds > 0 ? "Čuchanie o " + seconds + " s" : string.Empty;
         }
 
         private void OnDestroy()

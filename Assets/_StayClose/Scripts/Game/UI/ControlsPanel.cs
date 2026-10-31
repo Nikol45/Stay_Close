@@ -33,7 +33,7 @@ namespace StayClose.Game.UI
             Label("PAPUĽA A SKLAD", new Vector2(195, 202), new Vector2(360, 30), 18);
             string[] movement = {
                 "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
-                "Medzerník   Skok", "V   Prvá / tretia osoba", "E   Interakcia / zdvihnutie",
+                "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
                 "Alt + E   Zjesť zo zeme", "MB2   Pounce", "MB1 pri mierení   Zrušiť pounce"
             };
             string[] items = {
@@ -43,10 +43,9 @@ namespace StayClose.Game.UI
                 "Esc   Zavrieť okno / späť / pauza"
             };
             for (int i = 0; i < movement.Length; i++)
-            {
-                Label(movement[i], new Vector2(-195, 164 - i * 34), new Vector2(360, 32), 16);
-                Label(items[i], new Vector2(195, 164 - i * 34), new Vector2(360, 32), 16);
-            }
+                Label(movement[i], new Vector2(-195, 164 - i * 32), new Vector2(360, 32), 16);
+            for (int i = 0; i < items.Length; i++)
+                Label(items[i], new Vector2(195, 164 - i * 32), new Vector2(360, 32), 16);
             Label("Pri pounce koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
                 new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
             Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);
