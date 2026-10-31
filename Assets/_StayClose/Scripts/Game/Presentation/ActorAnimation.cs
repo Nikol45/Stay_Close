@@ -3,6 +3,7 @@
 using StayClose.Game.Player;
 using System.Collections;
 using UnityEngine;
+using StayClose.Game.Core;
 
 namespace StayClose.Game.Presentation
 {
@@ -12,6 +13,14 @@ namespace StayClose.Game.Presentation
         [SerializeField] private Animator animator;
         [SerializeField] private PlayerController playerController;
 
+        [Header("Locomotion")]
+        [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 1.8f;
+        [SerializeField, Min(0.1f)] private float runReferenceSpeed = 4.5f;
+        [SerializeField] private Vector2 playbackLimits = new Vector2(0.55f, 1.6f);
+        private AudioController audioController;
+        private int previousFootstep = int.MinValue;
+        private int previousState;
+        private bool runningAnimation;
         private PlayerHunt playerHunt;
         private bool wakingUp;
 
@@ -29,6 +38,7 @@ namespace StayClose.Game.Presentation
                 playerController = GetComponent<PlayerController>();
 
             playerHunt = GetComponent<PlayerHunt>();
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out audioController, false);
 
             if (animator == null || playerController == null)
             {
@@ -39,16 +49,38 @@ namespace StayClose.Game.Presentation
 
         private void LateUpdate()
         {
-            // Pohyb uz bol precitany v Update hraca.
+            float speed = playerController.GetHorizontalSpeed();
             bool moving = !IsBusy && playerController.isActiveAndEnabled && playerController.IsMoving();
             bool aiming = playerHunt != null && playerHunt.IsAiming();
-            bool running = moving && playerController.IsSprinting() && !aiming;
-
-            // Menime iba smer prehravania walk, jeho rychlost zostava rovnaka.
-            animator.SetFloat("WalkDirection", moving && playerController.IsMovingBackwards() ? -1f : 1f);
+            // Hysteréza zabrani prepinaniu klipov okolo hranice behu.
+            runningAnimation = moving && !aiming && (runningAnimation ? speed > walkReferenceSpeed * 1.1f : speed > walkReferenceSpeed * 1.35f);
+            float walkPlayback = Mathf.Clamp(speed / walkReferenceSpeed, playbackLimits.x, playbackLimits.y);
+            float runPlayback = Mathf.Clamp(speed / runReferenceSpeed, playbackLimits.x, playbackLimits.y);
+            float direction = moving && playerController.IsMovingBackwards() ? -1f : 1f;
+            animator.SetFloat("WalkDirection", walkPlayback * direction);
+            animator.SetFloat("RunPlaybackSpeed", runPlayback);
             animator.SetBool("Idle", !moving);
-            animator.SetBool("Walk", moving && !running);
-            animator.SetBool("Run", running);
+            animator.SetBool("Walk", moving && !runningAnimation);
+            animator.SetBool("Run", runningAnimation);
+            UpdateFootsteps(moving);
+        }
+
+        private void UpdateFootsteps(bool moving)
+        {
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            bool walk = state.IsName("FoxWalk_40");
+            bool run = state.IsName("FoxRun_17");
+            if (!moving || (!walk && !run))
+            {
+                previousFootstep = int.MinValue;
+                return;
+            }
+            int footstep = Mathf.FloorToInt(state.normalizedTime * (run ? 2f : 4f));
+            if (previousState == state.shortNameHash && previousFootstep != int.MinValue
+                && footstep != previousFootstep && audioController != null)
+                audioController.PlayFootstep(transform.position, run);
+            previousState = state.shortNameHash;
+            previousFootstep = footstep;
         }
 
         public void Sniff()

@@ -2,6 +2,9 @@ using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
 using StayClose.Game.Player;
+using StayClose.Game.Core;
+using StayClose.Game.Inventory;
+using StayClose.Game.World;
 
 namespace StayClose.Game.Animals
 {
@@ -9,6 +12,7 @@ namespace StayClose.Game.Animals
     [RequireComponent(typeof(NavMeshAgent))]
     public class PreyController : MonoBehaviour
     {
+        [Tooltip("Rýchlosť chôdze (Walk Speed) a úteku (Flee Speed) nastav v priradenom PreyData assete, v m/s. PreyController nimi pri pohybe prepisuje Speed na NavMeshAgent.")]
         [SerializeField] private PreyData data;
 
         [SerializeField, Min(0.1f)]
@@ -107,7 +111,6 @@ namespace StayClose.Game.Animals
             agent = GetComponent<NavMeshAgent>();
             agent.updateRotation = false;
             body = GetComponent<Collider>();
-            path = new NavMeshPath();
             frogController = GetComponent<FrogController>();
         }
 
@@ -189,14 +192,7 @@ namespace StayClose.Game.Animals
 
         public void Catch()
         {
-            if (caught || isHiding || IsWaterEscaping || !isActiveAndEnabled)
-                return;
-
-            caught = true;
-            ReleasePounceLock();
-            StopAgent();
-            gameObject.SetActive(false);
-            Destroy(gameObject);
+            TryCatch();
         }
 
         private void Update()
@@ -916,6 +912,13 @@ namespace StayClose.Game.Animals
 
         private bool TryCalculatePath(Vector3 target)
         {
+            if (!IsAgentReady())
+                return false;
+
+            // NavMeshPath sa po prekompilovani v Play Mode nemusi zachovat.
+            if (path == null)
+                path = new NavMeshPath();
+
             NavMeshHit hit;
 
             NavMeshQueryFilter filter = new NavMeshQueryFilter
@@ -932,6 +935,9 @@ namespace StayClose.Game.Animals
 
         private bool ApplyPath(Vector3 goal, float speed)
         {
+            if (!IsAgentReady() || path == null)
+                return false;
+
             agent.speed = speed;
             agent.isStopped = false;
 
@@ -1030,13 +1036,28 @@ namespace StayClose.Game.Animals
             if (!CanBeCaught())
                 return false;
 
+            if (data == null || data.lootItem == null)
+            {
+                Debug.LogWarning(name + ": PreyData nema priradeny lootItem.", this);
+                return false;
+            }
+            if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world))
+                return false;
+
             caught = true;
-            
+            if (!world.TrySpawnLoot(new ItemInstance(data.lootItem), transform, out WorldItem loot))
+            {
+                caught = false;
+                return false;
+            }
+
             ReleasePounceLock();
             StopAgent();
-            
+            if (SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false))
+                inventory.TryPickup(loot);
+
             gameObject.SetActive(false);
-            
+            Destroy(gameObject);
             return true;
         }
 

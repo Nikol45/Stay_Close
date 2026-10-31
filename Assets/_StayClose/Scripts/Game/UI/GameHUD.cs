@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
 using System.Collections;
+using StayClose.Game.Interaction;
 
 namespace StayClose.Game.UI
 {
@@ -29,6 +30,14 @@ namespace StayClose.Game.UI
         [SerializeField] private Button restartButton;
         [SerializeField] private Button menuButton;
 
+        [Header("Interaction Aim")]
+        [SerializeField] private Color aimCircleColor = new Color(0.95f, 0.93f, 0.85f, 0.65f);
+        [SerializeField] private Color aimTargetColor = new Color(1f, 0.93f, 0.62f, 1f);
+        private Image aimCircle;
+        private Texture2D aimTexture;
+        private Sprite aimSprite;
+        private GameInput gameInput;
+        private PlayerInteraction interaction;
         private PlayerStats playerStats;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
@@ -37,6 +46,16 @@ namespace StayClose.Game.UI
         private void Start() 
         {
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats);
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
+            if (playerStats != null)
+                interaction = playerStats.GetComponent<PlayerInteraction>();
+            CreateAimCircle();
+            if (playerStats != null && gameInput != null)
+            {
+                var tutorial = GetComponent<TutorialController>();
+                if (tutorial == null) tutorial = gameObject.AddComponent<TutorialController>();
+                tutorial.Initialize(playerStats, gameInput);
+            }
 
             // Cache original colors for horizontal sliders
             if (healthSlider != null) { healthFill = healthSlider.fillRect.GetComponent<Image>(); origHealth = healthFill.color; }
@@ -58,6 +77,68 @@ namespace StayClose.Game.UI
         {
             if (playerStats == null) return;
             RefreshPlayerStats();
+        }
+
+        private void CreateAimCircle()
+        {
+            // Kruh je priamo v HUD, nepotrebuje model ani material zo sceny.
+            const int size = 64;
+            aimTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            aimTexture.name = "Interaction circle";
+            aimTexture.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float radius = Vector2.Distance(new Vector2(x, y), new Vector2(31.5f, 31.5f));
+                    float alpha = Mathf.Clamp01(1f - Mathf.Abs(radius - 27f) / 2.5f);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            aimTexture.SetPixels(pixels);
+            aimTexture.Apply();
+            aimSprite = Sprite.Create(aimTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            GameObject circleObject = new GameObject("InteractionAim", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            circleObject.transform.SetParent(transform, false);
+            aimCircle = circleObject.GetComponent<Image>();
+            aimCircle.sprite = aimSprite;
+            aimCircle.raycastTarget = false;
+            circleObject.SetActive(false);
+        }
+
+        private void LateUpdate()
+        {
+            if (aimCircle == null)
+                return;
+
+            Camera camera = Camera.main;
+            bool visible = camera != null && interaction != null && Application.isFocused && Time.timeScale > 0f
+                && Cursor.lockState == CursorLockMode.Locked && playerStats != null && playerStats.IsAlive()
+                && gameInput != null && gameInput.GameplayEnabled && gameInput.CameraEnabled;
+            aimCircle.gameObject.SetActive(visible);
+            if (!visible)
+                return;
+
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Camera canvasCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            float canvasScale = canvas != null ? canvas.scaleFactor : 1f;
+            aimCircle.rectTransform.sizeDelta = Vector2.one * interaction.GetAimCircleDiameter(camera) / Mathf.Max(0.01f, canvasScale);
+            Vector3 screenCenter = camera.ViewportToScreenPoint(new Vector3(0.5f, 0.5f, 0f));
+            RectTransform parent = (RectTransform)aimCircle.transform.parent;
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, screenCenter, canvasCamera, out Vector3 worldPosition))
+                aimCircle.rectTransform.position = worldPosition;
+
+            Interactable target = interaction != null ? interaction.GetTarget() : null;
+            aimCircle.color = target != null && target.CanInteract(interaction) ? aimTargetColor : aimCircleColor;
+        }
+
+        private void OnDestroy()
+        {
+            if (aimSprite != null)
+                Destroy(aimSprite);
+            if (aimTexture != null)
+                Destroy(aimTexture);
         }
 
         private void RefreshPlayerStats()

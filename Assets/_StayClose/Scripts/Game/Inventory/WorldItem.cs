@@ -87,14 +87,7 @@ namespace StayClose.Game.Inventory
         public override bool CanInteract(PlayerInteraction player) => !collected && !falling && definition != null &&
             player != null && player.GetInventory() != null && GetItem() != null && !item.IsSpoiled();
 
-        public override string GetPrompt(PlayerInteraction player)
-        {
-            if (!CanInteract(player)) return string.Empty;
-            ItemContainer container = player.GetInventory().GetContainer();
-            string prompt = container != null && container.CanAdd(definition)
-                ? "E - Zdvihnúť: " + definition.DisplayName : "Plná papuľa - " + definition.DisplayName;
-            return definition.IsEdible ? prompt + " | Alt+E - Zjesť" : prompt;
-        }
+        public override string GetPrompt(PlayerInteraction player) => string.Empty;
 
         public override void Interact(PlayerInteraction player)
         {

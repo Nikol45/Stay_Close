@@ -29,7 +29,7 @@ namespace StayClose.Game.Player
         private float absoluteMaxStamina = 100f;
 
         [Header("Drain Rates & Thresholds")]
-        [SerializeField] private float staminaRecoveryRate = 20f;
+        [SerializeField] private float staminaRecoveryRate = 15f;
         [SerializeField] private float sprintRecoveryThreshold = 30f;
         [SerializeField, Min(0f)] private float energyUsePerGameHour = 8f;
         [SerializeField] private float satietyDrain = 0.3f;
@@ -145,7 +145,6 @@ namespace StayClose.Game.Player
             {
                 isDead = true;
                 health = 0;
-                Debug.Log("Mother Fox has died. Awaiting GameController respawn.");
                 StartCoroutine(DeathSequence());
             }
         }

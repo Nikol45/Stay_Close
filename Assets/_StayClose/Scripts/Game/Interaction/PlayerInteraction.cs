@@ -15,6 +15,13 @@ namespace StayClose.Game.Interaction
         [SerializeField] private LayerMask interactionLayers = ~0;
         [SerializeField] private Interactable currentTarget;
 
+        [Tooltip("Priemer viditelneho kruzku v pixeloch pri vyske obrazu 1080.")]
+        [SerializeField, Min(4f)] private float aimCircleSize = 16f;
+        [Tooltip("Neviditelna oblast vyberu lootu voci priemeru viditelneho kruzku.")]
+        [SerializeField, Min(1f)] private float lootAimMultiplier = 2f;
+
+        public float GetAimCircleDiameter(Camera camera) => aimCircleSize * camera.pixelHeight / 1080f;
+
         private PlayerStats playerStats;
         private PlayerController playerController;
         private GameInput gameInput;
@@ -97,6 +104,7 @@ namespace StayClose.Game.Interaction
                 return;
             }
 
+            Vector3 pointer = camera.ViewportToScreenPoint(new Vector3(0.5f, 0.5f, 0f));
             Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             float rayLength = Vector3.Distance(camera.transform.position, transform.position) + interactionDistance;
             RaycastHit[] hits = Physics.RaycastAll(ray, rayLength, interactionLayers, QueryTriggerInteraction.Collide);
@@ -122,7 +130,64 @@ namespace StayClose.Game.Interaction
                     break;
             }
 
+            if (nextTarget == null)
+                nextTarget = FindNearbyLoot(camera, ray, pointer);
+
             SetTarget(nextTarget);
+        }
+
+        private Interactable FindNearbyLoot(Camera camera, Ray ray, Vector2 pointer)
+        {
+            WorldItem target = null;
+            float tolerance = GetAimCircleDiameter(camera) * lootAimMultiplier * 0.5f;
+            float closestPixels = tolerance * tolerance;
+            Collider[] nearby = Physics.OverlapSphere(transform.position, interactionDistance,
+                interactionLayers, QueryTriggerInteraction.Collide);
+
+            foreach (Collider collider in nearby)
+            {
+                WorldItem item = collider.GetComponentInParent<WorldItem>();
+                if (item == null || !item.isActiveAndEnabled || !item.CanInteract(this))
+                    continue;
+
+                float depth = Vector3.Dot(collider.bounds.center - ray.origin, ray.direction);
+                if (depth <= 0f)
+                    continue;
+
+                Vector3 point = GetClosestPoint(collider, ray.GetPoint(depth));
+                Vector3 screenPoint = camera.WorldToScreenPoint(point);
+                if (screenPoint.z <= 0f)
+                    continue;
+
+                float pixels = ((Vector2)screenPoint - pointer).sqrMagnitude;
+                if (pixels > closestPixels || !HasClearView(camera, collider, item))
+                    continue;
+
+                if (Vector3.Distance(transform.position, GetClosestPoint(collider, transform.position)) > interactionDistance)
+                    continue;
+
+                closestPixels = pixels;
+                target = item;
+            }
+            return target;
+        }
+
+        private bool HasClearView(Camera camera, Collider collider, WorldItem item)
+        {
+            Vector3 direction = collider.bounds.center - camera.transform.position;
+            RaycastHit[] hits = Physics.RaycastAll(camera.transform.position, direction.normalized,
+                direction.magnitude, interactionLayers, QueryTriggerInteraction.Collide);
+            System.Array.Sort(hits, (first, second) => first.distance.CompareTo(second.distance));
+            foreach (RaycastHit hit in hits)
+            {
+                if (hit.collider.transform.IsChildOf(transform))
+                    continue;
+                if (hit.collider.GetComponentInParent<WorldItem>() == item)
+                    return true;
+                if (!hit.collider.isTrigger)
+                    return false;
+            }
+            return true;
         }
 
         private void SetTarget(Interactable target)

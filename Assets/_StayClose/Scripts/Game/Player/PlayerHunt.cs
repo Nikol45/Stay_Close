@@ -17,10 +17,11 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0.1f)] private float defaultPounceRange = 6f;
         [SerializeField, Min(0.01f)] private float maxChargeTime = 1.5f;
         [SerializeField, Range(0.01f, 1f)] private float minPounceStrength = 0.2f;
-        [SerializeField, Min(0f)] private float staminaCost = 25f;
+        [SerializeField, Min(0f)] private float staminaCost = 12.5f;
         [SerializeField] private LayerMask preyLayer = ~0;
 
         [Header("Landing Distance")]
+        [SerializeField, Min(0.1f)] private float minimumAimDistance = 0.75f;
         [SerializeField, Min(0.1f)] private float aimScrollSpeed = 5f;
 
         [Header("Landing Assistance")]
@@ -185,7 +186,7 @@ namespace StayClose.Game.Player
 
             isAiming = aiming;
             lastAimFrame = Time.frameCount;
-            aimDistance = 0f;
+            aimDistance = minimumAimDistance;
             
             chargeTimer = 0f;
             nextPreviewTime = 0f;
@@ -222,7 +223,7 @@ namespace StayClose.Game.Player
         private float GetAimDistance()
         {
             float maxDistance = currentPounceRange * GetPounceStrength();
-            return Mathf.Clamp(aimDistance, 0f, maxDistance);
+            return Mathf.Clamp(aimDistance, Mathf.Min(minimumAimDistance, maxDistance), maxDistance);
         }
 
         private void AdjustAimDistance(float scroll)
@@ -233,7 +234,7 @@ namespace StayClose.Game.Player
             float maxDistance = currentPounceRange * GetPounceStrength();
             
             // Charging increases range. Only scrolling changes the landing circle position.
-            aimDistance = Mathf.Clamp(GetAimDistance() + scroll * aimScrollSpeed, 0f, maxDistance);
+            aimDistance = Mathf.Clamp(GetAimDistance() + scroll * aimScrollSpeed, Mathf.Min(minimumAimDistance, maxDistance), maxDistance);
             
             nextPreviewTime = 0f;
         }
@@ -301,6 +302,9 @@ namespace StayClose.Game.Player
                 toTarget.y = 0f;
                 
                 if (toTarget.sqrMagnitude > maxRange * maxRange + 0.0001f)
+                    continue;
+                Vector3 aimForward = playerController.GetPounceAimPoint(1f, 1f) - basePlan.Start;
+                if (Vector3.Dot(toTarget, aimForward.normalized) < Mathf.Min(minimumAimDistance, maxRange))
                     continue;
                 float score = offset.magnitude - (prey == previousTarget ? targetSwitchBias : 0f);
                 
@@ -414,12 +418,7 @@ namespace StayClose.Game.Player
             ReleasePounceTarget();
             
             if (target != null)
-            {
-                Debug.Log($"Pounce successfully hit target: {target.name}");
                 target.Catch();
-            }
-            else
-                Debug.Log("Pounce missed target or executed into empty space.");
         }
 
         private void ReleasePounceTarget()

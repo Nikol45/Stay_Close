@@ -1,17 +1,15 @@
-// zobrazuje jeden slot a rozlisuje kliknutie na predmet a sipku
+// zobrazuje jeden slot maleho HUD, akcie predmetov patria do velkeho inventara
 
 using StayClose.Game.Inventory;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace StayClose.Game.UI
 {
-    public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    public class InventorySlot : MonoBehaviour
     {
         [SerializeField] private InventoryPanel panel;
         [SerializeField] private int slotIndex;
-        [SerializeField] private bool storageSlot;
         [SerializeField] private Image background;
         [SerializeField] private Image[] borders;
         [SerializeField] private Text quantityText;
@@ -20,37 +18,34 @@ namespace StayClose.Game.UI
         [SerializeField] private RectTransform freshnessRoot;
         [SerializeField] private Image freshnessBackground;
         [SerializeField] private Image freshnessFill;
-        [SerializeField] private Button dropButton;
-        [SerializeField] private Text dropLabel;
 
-        private bool occupied;
-        private bool edible;
-        private bool canInteract;
-        private bool hovered;
+        private Image itemIcon;
         private int displayedQuantity = -1;
         private float displayedWeight = float.NaN;
 
-        private void OnEnable()
+        public void Refresh(ItemInstance item, int quantity)
         {
-            hovered = false;
-            if (dropButton != null)
-                dropButton.onClick.AddListener(DropItem);
-        }
-
-        private void OnDisable()
-        {
-            if (dropButton != null)
-                dropButton.onClick.RemoveListener(DropItem);
-            hovered = false;
-        }
-
-        public void Refresh(ItemInstance item, int quantity, bool enabled)
-        {
-            occupied = item != null && quantity > 0;
-            edible = occupied && item.GetDefinition().IsEdible;
-            canInteract = enabled;
-            if (!canInteract || !occupied)
-                hovered = false;
+            bool occupied = item != null && quantity > 0;
+            if (itemIcon == null && Application.isPlaying)
+            {
+                GameObject iconObject = new GameObject("ItemIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                iconObject.transform.SetParent(transform, false);
+                itemIcon = iconObject.GetComponent<Image>();
+                itemIcon.raycastTarget = false;
+                itemIcon.preserveAspect = true;
+                itemIcon.rectTransform.anchoredPosition = new Vector2(0f, 3f);
+                itemIcon.rectTransform.sizeDelta = new Vector2(52f, 40f);
+                if (itemNameText != null)
+                {
+                    itemNameText.rectTransform.anchoredPosition = new Vector2(0f, -25f);
+                    itemNameText.rectTransform.sizeDelta = new Vector2(120f, 22f);
+                }
+            }
+            if (itemIcon != null)
+            {
+                itemIcon.sprite = occupied ? item.GetDefinition().Icon : null;
+                itemIcon.gameObject.SetActive(occupied && itemIcon.sprite != null);
+            }
 
             quantityText.gameObject.SetActive(occupied);
             weightText.gameObject.SetActive(occupied);
@@ -77,34 +72,7 @@ namespace StayClose.Game.UI
                 freshnessFill.rectTransform.anchorMax = new Vector2(1f, item.GetFreshness01());
             }
 
-            RefreshHover();
-        }
-
-        public void OnPointerEnter(PointerEventData eventData)
-        {
-            hovered = true;
-            RefreshHover();
-        }
-
-        public void OnPointerExit(PointerEventData eventData)
-        {
-            hovered = false;
-            RefreshHover();
-        }
-
-        public void OnPointerClick(PointerEventData eventData)
-        {
-            if (!canInteract) return;
-            GameObject clicked = eventData.pointerPressRaycast.gameObject;
-            if (clicked != null && clicked.transform.IsChildOf(dropButton.transform)) return;
-            panel.Select(slotIndex, storageSlot);
-            if (occupied && edible && eventData.button == PointerEventData.InputButton.Right)
-                panel.Eat(slotIndex, storageSlot);
-        }
-
-        public void DropItem()
-        {
-            if (canInteract && occupied) panel.SlotArrow(slotIndex, storageSlot);
+            RefreshSelection();
         }
 
         public void ApplyLayout(InventoryPanel owner, float x)
@@ -124,8 +92,8 @@ namespace StayClose.Game.UI
             SetBorder(borders[3], Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(owner.FrameWidth, 0f));
 
             float textWidth = Mathf.Max(1f, owner.SlotSize.x - owner.TextInset * 2f);
-            SetTopText(quantityText, owner, false, textWidth * 0.45f);
-            SetTopText(weightText, owner, true, textWidth * 0.55f);
+            SetTopText(quantityText, owner, true, textWidth * 0.45f);
+            SetTopText(weightText, owner, false, textWidth * 0.55f);
 
             freshnessRoot.anchorMin = new Vector2(0f, 1f);
             freshnessRoot.anchorMax = freshnessRoot.anchorMin;
@@ -140,23 +108,12 @@ namespace StayClose.Game.UI
             fillRect.offsetMin = Vector2.zero;
             fillRect.offsetMax = Vector2.zero;
 
-            RectTransform buttonRect = (RectTransform)dropButton.transform;
-            buttonRect.anchorMin = new Vector2(1f, 0f);
-            buttonRect.anchorMax = buttonRect.anchorMin;
-            buttonRect.pivot = new Vector2(1f, 0f);
-            buttonRect.anchoredPosition = new Vector2(-owner.DropButtonInset, owner.DropButtonInset);
-            buttonRect.sizeDelta = owner.DropButtonSize;
-            dropButton.image.color = owner.BackgroundColor;
-            dropLabel.color = owner.TextColor;
-            dropLabel.fontSize = owner.SlotFontSize;
-            RefreshHover();
+            RefreshSelection();
         }
 
-        private void RefreshHover()
+        private void RefreshSelection()
         {
-            bool highlighted = hovered && occupied && canInteract;
-            dropButton.gameObject.SetActive(highlighted);
-            Color color = highlighted || panel.IsSelected(slotIndex, storageSlot) ? panel.HoverFrameColor : panel.FrameColor;
+            Color color = panel.IsSelected(slotIndex, false) ? panel.HoverFrameColor : panel.FrameColor;
             for (int i = 0; i < borders.Length; i++)
                 borders[i].color = color;
         }

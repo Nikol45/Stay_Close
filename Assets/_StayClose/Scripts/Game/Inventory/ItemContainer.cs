@@ -140,6 +140,49 @@ namespace StayClose.Game.Inventory
             return true;
         }
 
+        public bool TryTransferItemsTo(ItemContainer target, IReadOnlyList<ItemInstance> items)
+        {
+            if (target == null || target == this || !target.CanAdd(items))
+                return false;
+
+            foreach (ItemInstance item in items)
+            {
+                if (!Contains(item))
+                    return false;
+            }
+
+            foreach (ItemInstance item in items)
+            {
+                RemoveUnchecked(item);
+                target.AddUnchecked(item);
+            }
+            NotifyChanged();
+            target.NotifyChanged();
+            return true;
+        }
+
+        public bool TryTransferItemsToSlot(ItemContainer target, int index, IReadOnlyList<ItemInstance> pieces)
+        {
+            if (target == null || index < 0 || index >= target.slots.Length || pieces == null || pieces.Count == 0) return false;
+            var destination = target.slots[index];
+            ItemData definition = pieces[0]?.GetDefinition();
+            if (definition == null || destination.Count + pieces.Count > definition.MaxStackSize
+                || (destination.Count > 0 && destination[0].GetDefinition() != definition)) return false;
+            var seen = new HashSet<ItemInstance>();
+            foreach (var piece in pieces)
+                if (piece == null || piece.IsSpoiled() || piece.GetDefinition() != definition
+                    || !seen.Add(piece) || !Contains(piece) || destination.Contains(piece)) return false;
+            foreach (var piece in pieces)
+            {
+                RemoveUnchecked(piece);
+                destination.Add(piece);
+                piece.Changed += target.NotifyChanged;
+            }
+            NotifyChanged();
+            if (target != this) target.NotifyChanged();
+            return true;
+        }
+
         public bool SetCapacity(int count)
         {
             if (count < 1) return false;

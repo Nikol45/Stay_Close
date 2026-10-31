@@ -16,6 +16,18 @@ namespace StayClose.Game.Data
 
         public int InventorySlotCount => Mathf.Max(1, inventorySlotCount);
 
+        // Horny hmotnostny strop vyplyva zo slotov a stohov, nie z dalsieho limitu.
+        public float MaximumInventoryWeight
+        {
+            get
+            {
+                float heaviestStack = 0f;
+                foreach (ItemData item in items)
+                    if (item != null) heaviestStack = Mathf.Max(heaviestStack, item.Weight * item.MaxStackSize);
+                return heaviestStack * InventorySlotCount;
+            }
+        }
+
         public ItemData FindItem(string id)
         {
             foreach (ItemData item in items)

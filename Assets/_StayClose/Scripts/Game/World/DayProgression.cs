@@ -46,8 +46,6 @@ namespace StayClose.Game.World
 
             currentDay++;
 
-            Debug.Log("Day " + currentDay + " has started.", this);
-
             return true;
         }
     }

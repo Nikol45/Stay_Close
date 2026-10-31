@@ -13,7 +13,7 @@ Stav implementácie pri aktualizácii
 Porovnané s commitom d7fe83e z 29. 10. 2026, ktorý bol pri kontrole aj na GitHub main. Základ prehľadu vychádza z tohto commitu; inventár, sklad a kazenie nižšie zohľadňujú aj nasledujúce lokálne úpravy FOX-10 / FOOX-24. Nasledujúci rozpis opisuje aj cieľové správanie.
 
 - Strom scén a skriptov zohľadňuje aktuálne usporiadanie. Assets/Tests a SourceAssets sú zatiaľ plánované priečinky.
-- Kamera podporuje prvú aj tretiu osobu a prepínanie cez V. Pravé tlačidlo myši nabíja lovecký skok, pustenie ho vykoná, ľavé tlačidlo prípravu zruší. Koliesko počas mierenia mení vzdialenosť dopadu, mimo mierenia zoom kamery. Pohyb používa Rigidbody a FixedUpdate.
+- Kamera podporuje prvú aj tretiu osobu a prepínanie cez V. Pravé tlačidlo myši nabíja lovecký skok, pustenie ho vykoná, ľavé tlačidlo prípravu zruší. Koliesko počas mierenia mení vzdialenosť dopadu, mimo mierenia prepina vsetky sloty papule vratane prazdnych. Pohyb používa Rigidbody a FixedUpdate.
 - Inventár má štyri sloty, stohuje iba rovnakú ItemData a podporuje zdvihnutie, jedenie, položenie a atomické presuny do skladu. HUD zobrazuje názov, množstvo, celkovú hmotnosť stohu a čerstvosť najstaršieho platného kusa. Nesená hmotnosť zvyšuje skutočné náklady staminy.
 - FoodDecay na GameSystems používa uplynuté herné sekundy GameClock pre inventár, sklad aj zem. Odstraňuje pokazené kusy, započítava spánok, rozlišuje čerstvosť kusov a chladenie skladu. Pri načítaní obnoví časový základ bez času mimo hry.
 - PlayerStats používa spoločnú StayClose.Game.Data.ItemData. Jedlo dopĺňa sýtosť, hydratáciu a staminu podľa assetu; dennú energiu jedlo neobnovuje.
@@ -29,7 +29,7 @@ Definície sú v Data/Items a sú registrované v zozname items v Data/Game/Game
 
 PlayerInteraction vyberá Interactable lúčom zo stredu aktuálnej kamery. Predmet musí zároveň zostať v dosahu hráča a pevná prekážka lúč zastaví. Výber sa obnovuje po pohybe kamery v LateUpdate. Pri zmene cieľa zapne alebo vypne jeho interakčné zvýraznenie. WorldItem používa obrys zo ScentTarget; stav čuchu a stav interakcie sú oddelené. TryPickup pridá ten istý ItemInstance do PlayerInventory a predmet zo sveta odstráni až po úspechu. Pri plnom inventári zostáva loot na zemi. PlayerInventory je na spoločnom prefabe Player; obsah v testovacej scéne zobrazuje existujúci InventoryPanel stále vrátane názvov predmetov. Tab zapína interakciu s HUD a kurzor, nie jeho viditeľnosť. GameController a panel sa prepájajú cez SceneReferences a príslušné tagy.
 
-Ovládanie: E zdvihne vybraný loot, Alt+E zje potravu priamo zo zeme aj pri plnej papuli. Klávesy 1–4 alebo ľavý klik v HUD vyberú slot; Q položí jeden kus z vybraného slotu papule. Pravý klik alebo tlačidlo Zjesť spotrebuje najskôr sa kaziaci platný kus. V brlohu E otvorí sklad. Šípka v slote alebo tlačidlá Presun 1 / Presun stoh presúvajú oboma smermi; pri odmietnutí sa nič nepresunie. UI tiež ponúka položenie, spánok a manuálne uloženie/načítanie. Herná logika overuje prístup do brloha pri presunoch, jedení zo skladu a manuálnom uložení/načítaní, nezávisle od viditeľnosti UI.
+Ovládanie: E zdvihne vybraný loot, Alt+E zje potravu priamo zo zeme aj pri plnej papuli. Klávesy 1–4 alebo ľavý klik v HUD vyberú slot; G položí jeden kus z vybraného slotu papule. Pravý klik alebo tlačidlo Zjesť spotrebuje najskôr sa kaziaci platný kus. V brlohu E otvorí sklad. Šípka v slote alebo tlačidlá Presun 1 / Presun stoh presúvajú oboma smermi; pri odmietnutí sa nič nepresunie. UI tiež ponúka položenie, spánok a manuálne uloženie/načítanie. Herná logika overuje prístup do brloha pri presunoch, jedení zo skladu a manuálnom uložení/načítaní, nezávisle od viditeľnosti UI.
 
 ItemContainer dopĺňa existujúce neplné stohy pred voľnými slotmi; ukladá pôvodné indexy slotov. WorldController na GameSystems eviduje aktívny loot a pripraví správne prefaby z registra GameConfig.itemPrefabs pred odobratím kusov pri položení. Polohu hľadá raycastom na vhodný voľný povrch. Pri neúspechu zostane obsah papule zachovaný. Všetky presuny prenášajú pôvodný ItemInstance, bez obnovy čerstvosti.
 
@@ -39,7 +39,7 @@ Nastaviteľné testovacie hodnoty: PlayerInventory na prefabe Player má stamina
 
 SaveManager rozširuje pôvodné ukladanie: checkpoint.json a manual.json v Application.persistentDataPath majú formát verzie 2 a cestu scény. Obsahujú sloty, ID a čerstvosť každého kusa, vybraný slot papule, sklad, vylepšenia a úplný zoznam aktívneho lootu. Pri obnove sa najprv overia údaje a pripravia prefaby; pôvodný aktívny loot sa nahradí uloženým zoznamom bez zdvojenia. Čas mimo hry sa nepočíta. Staré uloženia verzie 1 bez identity a stavu sveta sa automaticky nenačítajú; súbor sa pri samotnom odmietnutí nemaže. Nastavenie loadCheckpointOnStart v testovacej scéne zostáva zachované.
 
-Rozmiestnenie ôsmich skúšobných predmetov a kamera zostávajú zachované. SharedWorld ani NavMesh sa v tejto fáze neupravujú. Napojenie lootu na úspešný lov, crafting, ďalšie vylepšenia a zmeny pravidiel smrti zostávajú samostatnou prácou.
+Rozmiestnenie ôsmich skúšobných predmetov a kamera zostávajú zachované. SharedWorld ani NavMesh sa v tejto fáze neupravujú. Loot po uspesnom love pouziva PreyData.lootItem, WorldController a existujuci pickup. Crafting, dalsie vylepsenia a zmeny pravidiel smrti zostavaju samostatnou pracou.
 
 Strom projektu
 
@@ -235,7 +235,8 @@ Scripts
     │   └── WorldItem.cs
     ├── Den
     │   ├── DenController.cs
-    │   └── DenUpgrades.cs
+    │   ├── DenUpgrades.cs
+    │   └── DenStorageInteractable.cs
     ├── Interaction
     │   ├── Interactable.cs
     │   ├── PlayerInteraction.cs
@@ -270,6 +271,7 @@ Scripts
     ├── Presentation
     │   ├── ActorAnimation.cs
     │   ├── AudioController.cs
+    │   ├── FirstPersonLegs.cs
     │   ├── PounceIndicator.cs
     │   └── ScentTarget.cs
     └── UI
@@ -373,7 +375,7 @@ Aktuálne rozhranie:
     public bool CameraEnabled { get; }
     public static Vector2 ReadMovement()
     public static Vector2 ReadCameraLook()
-    public static float ReadCameraZoom()
+    public static float ReadInventoryScroll()
     public static float ReadPounceDistanceScroll()
     public static bool WasJumpPressed()
     public static bool WasToggleViewPressed()
@@ -394,7 +396,7 @@ Plánované rozšírenie podľa potreby sekvencií a držaných akcií:
     public bool WasReleased(GameAction action)
     public void SetSequenceInputEnabled(bool enabled)
 
-GameSettings.cs - Ukladá a aplikuje jednoduché nastavenia zvuku, citlivosti myši a titulkov. Nastavenia patria hráčovi a nemenia sa pri načítaní staršieho checkpointu. Herné pravidlá hluku nezávisia od nastavenej hlasitosti.
+GameSettings.cs - Aktuálne uchováva voľbu ShowControlHints cez PlayerPrefs. Nastavenia patria hráčovi a nemenia sa pri načítaní staršieho checkpointu. Zvuk, citlivosť myši a titulky zostávajú plánovaným rozšírením. Herné pravidlá hluku nezávisia od nastavenej hlasitosti.
 Priame prepojenia: AudioController.cs, PlayerCamera.cs, SubtitleController.cs, SaveData.cs
 Funkcie:
     public void LoadSettings()
@@ -466,7 +468,7 @@ Funkcie:
     private void ApplyGravity()
     private IEnumerator PerformPounce(Vector3 targetPosition, float range)
 
-PlayerCamera.cs - Riadi kameru z prvej aj tretej osoby s prepínaním cez V, voľné otáčanie myšou, zoom a odstup od prekážok. PlanarRotation poskytuje smer pre pohyb Player. Odovzdanie obrazu pripravenej kamere a kontrola viditeľnosti pre presun zaseknutého mláďaťa sú plánované rozšírenia.
+PlayerCamera.cs - Riadi kameru z prvej aj tretej osoby s prepínaním cez V, voľné otáčanie myšou, plynulu zmenu zaberu podla pohybu a odstup od prekážok. PlanarRotation poskytuje smer pre pohyb Player. Odovzdanie obrazu pripravenej kamere a kontrola viditeľnosti pre presun zaseknutého mláďaťa sú plánované rozšírenia.
 Priame prepojenia: GameInput.cs
 Funkcie:
     public void SetTarget(Transform target)
@@ -514,7 +516,7 @@ Funkcie:
     private void UpdateStamina(float elapsedTime)
     private void CheckDeath()
 
-PlayerHunt.cs - Vyberá korisť pri príprave skoku a vyhodnotí lovecký pokus podľa vzdialenosti, stavu koristi a okna pred odhalením. Skorý alebo neskorý pokus vyplaší korisť. Útok na sliepku vyvolá poplach aj pri neúspešnom ulovení. Po úspechu korisť vytvorí potravu, ktorú možno zdvihnúť alebo zjesť na mieste.
+PlayerHunt.cs - Vyberá korisť pri príprave skoku a vyhodnotí lovecký pokus podľa vzdialenosti, stavu koristi a okna pred odhalením. Skorý alebo neskorý pokus vyplaší korisť. Útok na sliepku vyvolá poplach aj pri neúspešnom ulovení. Po uspechu korist vytvori potravu a skusi ju pridat do papule cez existujuci pickup. Pri plnej papuli zostane na mieste ulovku, kde sa da zdvihnut alebo zjest.
 Držanie pravého tlačidla nabíja lovecký skok, pustenie ho vykoná a ľavé tlačidlo prípravu zruší. PounceIndicator zobrazuje miesto dopadu.
 Priame prepojenia: GameInput.cs, GameClock.cs, GameTypes.cs, GameConfig.cs, PlayerController.cs, PlayerCamera.cs, PreyController.cs, TutorialController.cs, DayProgression.cs, PounceIndicator.cs
 Funkcie:
@@ -698,7 +700,7 @@ Funkcie:
     public void RestoreState(WorldItemSaveData data, ItemData definition)
 
 DenController.cs - Spravuje jediný domovský brloh, sklad a prístup k jeho rozhraniu. Overuje prítomnosť Player pri spánku a manuálnom uložení. Pri spánku vykoná zmeny potrieb a času, posunie deň, aplikuje jeho obsah a až po dokončení vytvorí ranný checkpoint. Novú príbehovú sekvenciu spustí až potom. Pri smrti Cub počas zmien spánku checkpoint nevytvorí. Odpočinok s lôžkom rieši oddelene od spánku.
-Sklad používa samostatný ItemContainer so základnými štyrmi slotmi; väčší sklad ich zvýši na osem. Prístup a presuny overuje herná logika podľa prítomnosti Player v brlohu.
+Sklad používa samostatný ItemContainer so základnými štyrmi slotmi; väčší sklad ich zvýši na osem. Pristup a presuny overuje herna logika podla dosahu samostatneho DenStorageInteractable pri brlohu. Zona spanku sa na pristup do skladu nepouziva.
 Priame prepojenia: Interactable.cs, PlayerInteraction.cs, GameController.cs, GameClock.cs, GameConfig.cs, PlayerController.cs, PlayerStats.cs, CubController.cs, CubStats.cs, ItemContainer.cs, FoodDecay.cs, DenUpgrades.cs, DayProgression.cs, SaveManager.cs, DenPanel.cs, SaveData.cs, StoryController.cs
 Funkcie:
     public override bool CanInteract(PlayerInteraction player)
@@ -986,7 +988,7 @@ SaveData.cs - Serializovateľné dátové triedy pre celý uložený priebeh. Ob
 Priame prepojenia: GameTypes.cs
 Funkcie: žiadne; obsahuje iba definície alebo dátové typy.
 
-SaveManager.cs - Zapisuje a číta manuálne uloženie a posledné ranné checkpointy. Manuálne uloženie dovolí iba v brlohu. Pred zachytením stavu zosúladí čerstvosť. Nový save najprv bezpečne zapíše a overí, až potom nahradí cieľ alebo odstráni najstarší checkpoint. Pri načítaní zastaví simuláciu, obnoví deň a čas, vylepšenia a kapacitu skladu, potom zásoby, aktuálne štatistiky a svet. Po vytvorení objektov obnoví odkazy podľa ID, polohy, príkazy, úlohy a udalosti. Nakoniec obnoví časový základ kazenia a až potom dovolí hranie.
+SaveManager.cs - Zapisuje a číta manuálne uloženie a posledné ranné checkpointy. Manualne ulozenie dovoli iba v brlohu alebo pri jeho samostatnom sklade; Save/Load tlacidla su v malom menu brloha a pouzivaju CanSaveManually, ktore funguje aj pri zastavenom case. Pred zachytením stavu zosúladí čerstvosť. Nový save najprv bezpečne zapíše a overí, až potom nahradí cieľ alebo odstráni najstaršie manuálne uloženie. Pri načítaní zastaví simuláciu, obnoví deň a čas, vylepšenia a kapacitu skladu, potom zásoby, aktuálne štatistiky a svet. Po vytvorení objektov obnoví odkazy podľa ID, polohy, príkazy, úlohy a udalosti. Nakoniec obnoví časový základ kazenia a až potom dovolí hranie.
 Priame prepojenia: SaveData.cs, GameConfig.cs, GameController.cs, GameClock.cs, PlayerController.cs, PlayerStats.cs, PlayerInventory.cs, PlayerUpgrades.cs, CubController.cs, CubStats.cs, CubDistraction.cs, DenController.cs, DenUpgrades.cs, WorldController.cs, DayProgression.cs, StoryController.cs, TutorialController.cs, FoodDecay.cs
 Funkcie:
     public bool CanSaveManually()
@@ -1128,7 +1130,7 @@ Funkcie:
     private static void SetBorder(Image border, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
     private static void SetTopText(Text text, InventoryPanel owner, bool right, float width)
 
-DenPanel.cs - Rozhranie starostlivosti v brlohu: kojenie, kŕmenie z inventára alebo skladu, zásoby, recepty, vylepšenia Player, spánok a uloženie. Po sprístupnení výprav umožní zvoliť, či Cub ide s Player alebo zostane doma. Tlačidlá volajú hernú logiku a zobrazujú jej výsledok.
+DenPanel.cs - Aktualne male menu brloha so spankom a manualnym Save/Load. Dalsia starostlivost je planovana: kojenie, kŕmenie z inventára alebo skladu, zásoby, recepty, vylepšenia Player, spánok a uloženie. Po sprístupnení výprav umožní zvoliť, či Cub ide s Player alebo zostane doma. Tlačidlá volajú hernú logiku a zobrazujú jej výsledok.
 Priame prepojenia: GameController.cs, DenController.cs, DenUpgrades.cs, CubCare.cs, CubController.cs, PlayerInventory.cs, PlayerUpgrades.cs, UpgradeData.cs, InventoryPanel.cs
 Funkcie:
     public void Open()
@@ -1167,16 +1169,12 @@ Funkcie:
 
 MenuButtonEffect.cs - Zabezpečuje vizuálnu odozvu tlačidla pri prejdení myšou alebo výbere klávesnicou a vzhľad neaktívneho tlačidla. Neriadi prechody medzi obrazovkami.
 
-TutorialController.cs - Zobrazuje krátke vysvetlenie mechaniky pri prvom stretnutí alebo použití. Ukladá už zobrazené vysvetlenia, aby sa po načítaní neopakovali. Text vyberá podľa mechaniky a dostupného dňa, nie podľa náhodného poradového čísla obrazovky.
-Priame prepojenia: GameConfig.cs, DayProgression.cs, GameTypes.cs, SaveData.cs
+TutorialController.cs - Vpravo dole zobrazuje stabilny blok pomoci v dvoch stlpcoch po styroch riadkoch: WASD/Pohyb, mys/Rozhliadanie, Shift/Beh, Ctrl/Zakradanie a medzernik/Skok, V/Pohlad, Tab/Inventar, MB2/Pounce. Statie, chodza, beh, zakradanie ani skok blok neprepinaju. Pri miereni pounce ho docasne nahradia tri pokyny MB2/Pounce, MB1/Zrusit a koliesko/Vzdialenost. Tlacidla mysi sa oznacuju MB1 pre lave a MB2 pre prave, bez dodatku drzat. F/Zjest (iba jedlo) a G/Polozit sa po vybere alebo zmene obsahu vybraneho slotu ukazu na 4 sekundy v samostatnom riadku nad zakladnym blokom, bez posuvania ostatnych skratiek. Pri vybere prazdneho slotu sa cely riadok F/G okamzite skryje bez dobiehania fade. Samotne kazenie cas nepredlzuje; pocas mierenia je riadok predmetu skryty. V menu, inventari, sklade, pri smrti alebo strate fokusu je herna pomoc skryta a respektuje GameSettings.ShowControlHints. Pokyny otvorenych okien ostavaju v oknach a uplny prehlad je v pauze. Pri loote nepridava nazov ani text interakcie. Cas F/G, fade, odsadenie od rohu a vodorovny rozostup stlpcov (columnSpacing, aktualne 240) su na TutorialController v GameHUD.prefab. Rovnake odsadenie stlpcov pouziva aj samostatny riadok F/G. Jednorazovy uvod cez PlayerPrefs je odstraneny. GameHUD inicializuje komponent existujucim hracom a vstupmi, nedokoncena inicializacia sa pripadne zopakuje. Pribehovy tutorial a jeho SaveData ostavaju planovane.
+Priame prepojenia: GameHUD.cs, GameInput.cs, GameSettings.cs, PlayerInventory.cs, PlayerHunt.cs, InventoryPanel.cs, SceneReferences.cs
 Funkcie:
-    public bool TryShowTutorial(string tutorialId)
-    public bool HasSeenTutorial(string tutorialId)
-    public void DismissTutorial()
-    public TutorialSaveData CaptureState()
-    public void RestoreState(TutorialSaveData data)
-    private void OnGameEvent(GameEventData gameEvent)
-    private string GetTutorialText(string tutorialId)
+    public void Initialize(PlayerStats player, GameInput gameInput)
+
+ControlsPanel.cs - Prezentačný prehľad skutočne implementovaných skratiek v pauze. MenuController pridá položku Ovládanie a používa rovnaký návrat cez Esc alebo krížik ako pri nastaveniach; pauza, kurzor a kamera zostávajú pod GameController. Prepínač Zobrazovať pomoc ovláda GameSettings.ShowControlHints. Prehľad je dostupný aj pri vypnutej pomoci. InventoryWindow používa existujúci spodný riadok na stručné pokyny k presunu, množstvu a rozdeleniu stohu; správa chyby má prednosť a počet vybraných kusov zostáva viditeľný aj pri vypnutej pomoci.
 
 SubtitleController.cs - Zobrazuje slovenské titulky poľovníka nad inventárom a po uplynutí ich skryje. Rešpektuje nastavenie titulkov a vie text vyčistiť pri zmene obrazovky. Záverečný text spravuje EndingSequence cez svoje rozhranie, aby sa nestratil vypnutím titulkov.
 Priame prepojenia: DialogueData.cs
@@ -1198,6 +1196,8 @@ Funkcie:
 Editorové nástroje
 
 InventoryHudBuilder.cs - Editorový nástroj na vytvorenie a prepojenie inventárového HUD s podporou Undo. Vytvára sloty, texty a tlačidlá a nastavuje ich vzhľad. Rešpektuje pravidlá SceneReferences a nepridáva duplicitný inventár ani systémové objekty.
+
+FirstPersonBodyEditor.cs - Pridáva tlačidlo Náhľad prvej osoby do Inspectora FirstPersonBody a PlayerCamera. FirstPersonBody aj okno náhľadu používajú spoločný FirstPersonBonePicker s tlačidlami Skryť hlavu a Skryť aj krk. Tie priradia Head alebo Neck priamo z kostí aktuálneho Source Renderer cez SerializedObject s Undo, takže netreba presúvať kosť medzi kontextom scény a prefabu. Pri nejednoznačnej alebo chýbajúcej kosti je príslušné tlačidlo neaktívne. V Play Mode a pri výbere viacerých objektov tieto voľby nie sú dostupné. Pre spoločné nastavenia sa Player otvára v Prefab Mode a ako zdroj kamery sa vyberie Main Camera.prefab. Výber objektu zo scény upravuje danú scénovú inštanciu štandardným spôsobom, bez automatického Apply alebo prepísania ostatných nastavení.
 Funkcie:
     public static void CreateInventoryHud()
 
@@ -1228,6 +1228,98 @@ Nakoniec preveríme časované stavy pri pauze, odomykanie obsahu podľa dní a 
 
 Položený WorldItem má krátku vizuálnu animáciu pádu (dropHeight 0,25 m, dropDuration 0,35 s). Počas pádu sa nedá vybrať. Save aj kontrola obsadeného miesta používajú cieľovú polohu na zemi, takže načítanie nezachová predmet vo vzduchu. Pauza zastaví animáciu.
 
-PlayerCamera má showFirstPersonBody. V prvej osobe zobrazuje existujúce telo a jeho animované labky; pre tento záber dočasne zmenší kosť Head a potom obnoví jej mierku. Near clip sa zníži iba v prvej osobe. Nastavené vzdialenosti, citlivosť a ovládanie kamery zostávajú zachované. Umiestnenie labiek v zábere treba doladiť v Play Mode podľa konkrétneho modelu a nastavenia výšky kamery.
+PlayerCamera ma showFirstPersonLegs (kompatibilne s predchadzajucim showFirstPersonBody cez FormerlySerializedAs). V prvej osobe skryje plny model iba pre hernu kameru a zobrazi samostatny SkinnedMeshRenderer prednych noh z FirstPersonLegs. Ten pouziva rovnake kosti a materialy; hlava ani ine kosti sa nezmensuju. Near clip sa znizi iba v prvej osobe. Prva osoba ma vlastnu vysku, FOV a limity pohladu, tretia osoba zachovava svoje nastavenia. Prepnutie cez V kratko interpoluje polohu, rotaciu a FOV s kontrolou prekazok.
 
 MainMenu má panely v ľavej časti a komponent MenuBackdrop na pozadí. Jeho farba, holeCenter a holeRadius určujú jednofarebný panel s kruhovým otvorom napravo. Cez otvor priamo vidieť MenuCamera a geometriu scény. Pridaný podklad, svetlo a vizuál brloha používajú existujúce assety; brloh v menu nemá herné skripty. SharedWorld sa kvôli menu nenačítava ani neupravuje.
+
+Rozsirene rozhranie inventara a skladu
+
+InventoryWindow a InventoryDragTarget su prezentacne skripty napojene na existujuci InventoryPanel. Pri chodeni zostava maly HUD, po Tab vacsie okno; po interakcii so samostatnym skladom je papula vlavo a sklad vpravo. Okno sa sklada pri starte z jednotnych UI prvkov a prisposobi velkost ploche Canvas. Obsah nadalej vlastni ItemContainer.
+
+Klik na predmet v dvojpanelovom sklade presuva cely stoh. Koliesko nad predmetom meni pocet pre najblizsi klik; po opusteni predmetu alebo dokonceni presunu sa vyber vrati na cely stoh. Tahanie medzi panelmi ostava podporovane. Odlozit vsetko a Zobrat vsetko pouzivaju povodny atomicky presun bez ciastocnej mutacie. Automaticke odkladanie a Ponechat pri sebe boli odstranene aj z logiky. Ikony su pri obsadenych slotoch: vlavo smerova sipka presunu medzi papulou a skladom, vpravo tlama pre zjedenie jedneho jedleho kusa. Pravy klik uz neje, pri drzani stohu polozi jeden kus do konkretneho slotu. Zive kazenie priebezne obnovuje cerstvost a dostupnost akcii.
+
+Vyber lootu pocas hrania vzdy pouziva stred kamery. Systemovy kurzor je zamknuty a skryty; GameHUD zobrazuje maly kruzok, ktory sa pri platnom cieli rozjasni. Pri inventari, sklade, pauze a smrti sa kurzor uvolni a kruzok skryje. GameController obnovi zamknutie po zatvoreni panelov a pri navrate do hry. PlayerInteraction ma aimCircleSize 16 pixelov pri vyske 1080 a lootAimMultiplier 2. Viditelny kruzok je iba UI, skutocna neviditelna kruhova oblast vyberu lootu ma dvojnasobny priemer. GameHUD cita rovnaky priemer z PlayerInteraction a zohladni mierku Canvas. Tolerancia plati len v blizkosti smeru ukazovania, stale sa overuje dosah a vyhlad bez pevnej prekazky.
+
+Pohyb a prva osoba po uprave ovladania
+
+PlayerController nadalej pouziva Rigidbody s interpolaciou. Vstup sa cita v Update, kontakt so zemou a pohyb sa vyhodnocuju vo FixedUpdate. Vodorovna rychlost sa meni postupne cez acceleration/braking, pri prudkej zmene smeru sa postava najprv natoci a pribrzdi. Sprint je mozny do vsetkych smerov vratane cuvania, bocneho a diagonalneho pohybu, s rovnakou cielovou rychlostou. V prvej osobe sa spomalenie boku a cuvania pouzije iba pri chodzi, nie pri sprinte. Mierenie, prikrcenie, nedostatok staminy alebo zablokovany pohyb nadalej sprint nepovolia. Vo vzduchu je slabsia kontrola smeru a zachova sa rychlost odrazu. Stav zeme sa zistuje kratkym CapsuleCast pri spodku skutocneho collidera; ignoruje vlastne telo, korist a triggery. Podporuje limit svahu, kratku toleranciu po opusteni hrany a buffer skoku. Existujuci lovecky skok zostava samostatnou vetvou pohybu.
+
+Nastavenia spolocneho prefabu Player: stealthSpeed 1,1 m/s (samostatna rychlost zakradania nad Walk Speed v Inspectore, nezavisla od walkSpeed), walkSpeed 1,7 m/s, sprintSpeed 4,5 m/s, acceleration 18 m/s2, braking 28 m/s2, airAcceleration 4 m/s2, turnSpeed 480 stupnov/s, carefulTurnSpeed 180 stupnov/s, sidewaysMultiplier 0,6, backwardsMultiplier 0,55, groundProbeDistance 0,12 m, maximumSlope 50 stupnov. CoyoteTime je 0,08 s a jumpBuffer 0,12 s. Ide o vychodiskove hodnoty na doladenie v Play Mode.
+
+FirstPersonLegs.cs je prezentacny komponent na prefabe Player, so zachovanym GUID povodneho komponentu. Jednorazovo vyberie geometriu oboch prednych noh od hornej casti pri napojeni na hrud podla referencneho obrazka. Vrcholy povodneho meshu prevedie do lokalnych suradnic Player a normalizuje podla celeho modelu: legTopCutoff 0,765 urcuje hornu hranicu, innerLegCutoff 0,3 oddeli obe strany a forwardRange 0,655 az 0,775 vyberie prednu cast. Trojuholnik zostane iba vtedy, ak vsetky jeho vrcholy patria tej istej nohe. Vyber nezavisi od vah hlavy, krku alebo hrude, preto zachova aj horne casti noh vazene na Chest. Vysledna kopia meshu ponechava povodne UV, materialy, bind poses a vahy animacie; pocas pohybu sa uz neorezava. Hlava, krk, zvysok trupu, zadne nohy a chvost sa v prvej osobe nevykresluju. Editorovy nahlad FirstPersonPreviewWindow a FirstPersonBodyEditor aj ich meta subory boli odstranene, rovnako nastavenia Head Root a Minimum Head Weight. Hodnoty geometrickeho vyrezu patria do spolocneho Player.prefab a doladuju sa v beznom Inspectore pred Play Mode. Zdrojovy FBX, vahy aj kostra sa nemenia, importer fox.fbx ma Read/Write pre jednorazove precitanie meshu. Povodny model zostava pre tretiu osobu cely. Kamera prvej osoby je vo vyske 0,38 m nad pivotom, posunuta o 0,13 m dopredu podla tela, s FOV 70, vychodiskovym pohladom rovno a rozsahom -65 az 85 stupnov. Labky maju byt viditelne hlavne pri pohlade nadol. Prepnutie trva 0,15 s. Tretia osoba pri stati pouziva distance 1 m, cameraHeight 0,8 m, focusHeight 0,3 m a lookAhead 0,35 m. Pri skutocnom pohybe dopredu alebo do strany plynulo prejde za 1,2 s na movingDistance 0,65 m, movingCameraHeight 0,6 m, movingFocusHeight 0,45 m a movingLookAhead 0,45 m. Po zastaveni alebo pri spanku sa vrati. Cuvanie pouziva rovnaky pohybovy zaber ako chodza. Spanok prepne prvu osobu do tretej. Koliesko uz kameru nepriblizuje. Cast tela prirodzene vychadza pod obraz, model sa neorezava. Tretia osoba ma spolocny vertikalny rozsah 0 az 89 stupnov na kamerovom prefabe. Test_Svetlana nema vlastne prepisy tohto rozsahu. Citlivost a rozmiestnenie lootu zostavaju zachovane. Presny podiel viditelneho tela zavisi od natocenia, pohybu a prekazok a doladi sa v Play Mode.
+
+ActorAnimation pouziva skutocnu vodorovnu rychlost a kontakt so zemou, aby sa pri zastaveni o stenu alebo vo vzduchu neprehravala chodza. WalkDirection obsahuje smer aj nasobok tempa chodze, RunPlaybackSpeed riadi tempo behu. Referencne rychlosti 1,8 a 4,5 m/s a hranice prehravania 0,55 az 1,6 sa doladuju na Player. Prechod chôdza/beh ma hysterézu. AudioController na GameSystems prehrava tichy krok podla fazy prislusneho klipu; softGroundStep a hlasitost su nastavitelne na spolocnom prefabe. Pridany SoftGround.wav je jednoduchy docasny zvuk.
+
+Model obsahuje existujuce klipy chôdze, behu, státia, čuchania a spanku. Samostatne klipy bocnych krokov, otociek, skoku a dopadu stale treba dodat ako animacne assety. Uprava ich nenahradza fiktivnymi klipmi; vo vzduchu ostava dostupna kludova poza. Nie je pridane automaticke vystupovanie na schody ani foot IK. Zhoda krokov s povrchom a pohodlie kamery vyzaduju kratke overenie v Unity.
+
+
+Doladenie skokov, staminy a maleho HUD
+
+Obycajny skok ma jumpForce 3,535534 Ns namiesto 5 Ns. Pri hmotnosti Rigidbody 1 kg a gravitacii 9,81 m/s2 to zodpoveda polovici povodnej vysky: priblizne 0,637 m. Pounce ma pounceHeight 1,27421 m, teda povodnu vysku obycajneho skoku. Vyska rastie s nabitim (minPounceStrength 0,2 az 1), nezavisi od vzdialenosti kruhu. Plan a indikator pouzivaju rovnaku parabolu; vyssi ciel nesmie zvysit vrchol nad vysku povolenu nabitim. Prilis vysoky ciel je neplatny. minimumAimDistance 0,75 m je vychodiskova aj najblizsia vzdialenost kruhu pri zakladnom dosahu 6 m; asistencia nesmie priblizit dopad pod tento limit.
+
+SprintStaminaPerSecond je 25, jumpStaminaCost 7,5 a PlayerHunt.staminaCost 12,5. Obnova zostava 15 za sekundu. Pri prazdnej papuli je cisty ubytok pocas sprintu 10 za sekundu namiesto povodnych 20 (35 spotreba minus 15 obnova), teda polovicny. Pri neseni nadalej plati povodna hmotnostna penalizacia.
+
+InteractionPrompt je ukotveny v strede Canvas, jeho horny okraj 30 bodov pod stredom. Canvas nema stare prepisy polohy promptu. Maly InventoryPanel ma spodne ukotvenie a positionOffset.y 24; velke okno cez Tab sa nemeni. Koliesko v hernom rezime cyklicky prepina vsetky sloty papule vratane prazdnych. Pri prazdnom vybranom slote sa pomoc F/Zjest aj G/Polozit okamzite skryje. Pri pauze alebo otvorenom paneli sloty neprepina. PlayerHunt ma prednost aj v snimku pustenia alebo zrusenia nabijania.
+
+
+PlayerCamera umoznuje neobmedzene horizontalne otacanie v prvej aj tretej osobe, pri stati aj pohybe. Horizontalne limity a ich pomocna korekcia podla smeru tela boli odstranene. FramingTransitionTime je 1,2 s pre oba smery prechodu; cuvanie pouziva pohybovy zaber. Vertikalne limity ostavaju samostatne.
+
+Bezne informacne vypisy o vysledku pounce, pade, piti, spanku, smrti a zaciatku dna sa do Console nevypisuju. Diagnostika chyb, varovania a upozornenia na nedokoncene interakcie zostavaju.
+
+PlayerCamera pred zaciatkom zmeny zaberu pri rozbehu aj zastaveni pocka framingChangeDelay 0,5 s. Pocas cakania drzi aktualnu kompoziciu, potom pokracuje prechod rychlostou framingTransitionTime 1,2 s. Dalsia zmena pohyboveho stavu obnovi cakanie; kratke kroky preto nespustaju zbytocne presuvanie zaberu. Obzeranie mysou a ochrana pred prekazkami zostavaju aktivne, pauza zastavi aj cakanie.
+
+PlayerCamera podrzi automaticku kompoziciu aj uprostred presunu, ak PlayerInteraction prave zvyraznuje platny WorldItem. Pouziva existujuci ciel interakcie, nevytvara druhy vyber predmetov. Po strate ciela, zdvihnuti alebo opusteni dosahu zacne nove framingChangeDelay. Rozbehnuty prechod sa pri vybere lootu pozastavi na aktualnom mieste; po strate ciela a novom cakani pokracuje podla pohybu. Obzeranie, ochrana pred prekazkami a rucne V zostavaju funkcne; spanok ani otvorene rozhranie zvyrazneny loot neblokuje.
+
+Pri vertikalnom obzerani sa zohladnuje aj naklon automatickej kompozicie. Pohlad tak moze dosiahnut 89 stupnov nadol v pokojovom aj pohybovom zabere, nielen pri stati. Neviditelny kruh vyberu je sucast existujucej tolerancie v PlayerInteraction, nevytvara sa dalsi UI objekt, collider ani druhy system vyberu. Dosah, jeden aktualny ciel a kontrola prekazok ostavaju zachovane.
+
+
+Loot po uloveni koristi
+
+PreyData.lootItem je spolocna definicia ItemData pre jeden kus odmeny; MouseData, FrogData a RabbitData odkazuju na existujuce Mouse, Frog a Rabbit. PreyController.Catch deleguje na jedinu implementaciu TryCatch. WorldController.TrySpawnLoot vytvori zaregistrovany loot prefab na povrchu pod koristou, s povodnym ItemInstance, a zapoji ho do existujucej evidencie sveta/kazenia. Potom sa pouzije PlayerInventory.TryPickup. Pri plnej papuli alebo inom odmietnuti predmet zostane na zemi; pri uspechu existujuci pickup odstrani svetovy objekt. Korist sa odstrani az po uspesnom vytvoreni odmeny; caught zabranuje opakovanej odmene. Chybajuca definicia/prefab alebo povrch odmietne ulovenie s diagnostikou. Vytvaranie zivej sliepky nadalej caka na vlastny prefab a PreyData; pripraveny Chicken ItemData/loot sa daju priradit rovnakym sposobom.
+
+
+Samostatny spanok a sklad, minimalisticky inventar
+
+DenController cez E otvori male menu brloha cez DenPanel. DenStorageInteractable.cs je novy Interactable pre maly kvader vedla brloha. Cez SceneReferences najde jediny DenController a InventoryPanel, pripoji sa k vlastnikovi a otvori existujuci sklad. Nevytvara dalsi ItemContainer. IsInReach kontroluje dosah 1,8 m k jeho collideru aj pri kazdom presune, polozeni a pocas otvoreneho okna. DenController nadalej vlastni zasoby, vylepsenia a registraciu kazenia; samostatna sleepZone zostava iba na spanok. DenStorage.prefab ma vlastny vymenitelny Visual a ScentTarget obrys. Test_Svetlana ma jednu instanciu vedla brloha.
+
+InventoryWindow ma papulu vlavo a sklad vpravo, samostatny inventar je vycentrovany. Hore vlavo pri kazdom stohu je jeho celkova hmotnost v kg, hore vpravo pocet vo formate N ks. Papula ukazuje aktualne kg / teoreticke maximum zo slotov a najtazsieho povoleneho stohu. GameConfig.MaximumInventoryWeight dava pri sucasnych definiciach 8 kg; nepridava novy hmotnostny limit. Sklad ukazuje aktualne kg / symbol nekonecna kg, nema samostatny hmotnostny limit, ale nadalej ma 4 alebo 8 slotov. Ciselne pocitadlo slotov sa nezobrazuje.
+
+Pri sklade je vyrazna ikona kladiva pre buduce vylepsenia. Je klikatelna, zatial bez akcie, platby alebo receptov. Tlmena vlocka vedla nej ukazuje pri hovere neaktivne chladenie a normalnu rychlost kazenia. Pri zapnutom existujucom chladeni sa rozsvieti a zobrazi skutocny nasobok. InventoryHoverTip.cs iba deleguje hover popis ikony do spolocneho tooltipu okna. Jedenie ma ikonu otvorenej tlamy vpravo dole iba pri jedlom predmete. Vlavo dole je sipka presunu: doprava z papule, dolava zo skladu. V samostatnom inventari sa sipka bez druheho kontajnera nezobrazuje. Samostatne drop tlacidlo bolo odstranene, G nadalej poklada z papule. Uspesne presuny nedavaju textove hlasenia, iba kratky zvuk; text zostava na chyby.
+
+Save a Load su v DenPanel pri brlohu, pouzivaju povodny SaveManager; pauza ich neobsahuje. Manualne ulozenie a nacitanie zostavaju lokalne povolene iba pri brlohu/sklade, aj pri Time.timeScale 0. Pôvodny DenPanel a staticke duplicitne akcie/skladove sloty z Test_Svetlana boli odstranene. Maly InventorySlot je iba neinteraktivny HUD; skutocne akcie su vo velkom okne. Stare ulozenia verzie 2 mozu obsahovat uz nepouzivane retainedSlots, pri nacitani sa ignoruju; kusy, sloty a cerstvost zostavaju kompatibilne.
+
+
+Kompaktne okno a delenie stohov myskou
+
+InventoryWindow ma rozmery 1020x460 pri sklade a 540x460 pri samostatnej papuli, bez zvacsovania nad navrhnutu mierku. Slot ma 104x96, styri stlpce, nazov zostava viditelny pod slotom. Popisy na hover nad predmetmi boli odstranene, zostavaju iba vysvetlenia chladenia a upgradu. Nadpis Sklad je vycentrovany nezavisle od tychto ikon. E nad predmetom v sklade robi rovnaky presun ako jeho sipka.
+
+Pri tahaní stohu zostavaju povodne ItemInstance v zdrojovom kontajneri, UI si iba pamata referencie. Pravy klik polozi jeden z drzanych kusov do zvoleneho volneho alebo kompatibilneho slotu, zvysok zostava drzany. Pustenie laveho tlacidla polozí zvysok do konkretneho slotu; mimo platneho ciela sa nic nestrati. ItemContainer.TryTransferItemsToSlot overi definicie, stoh, identitu a kapacitu pred zmenou oboch stran, podporuje aj preusporiadanie v jednom kontajneri. Kazenie moze medzi klikmi odstranit kus, neplatne referencie sa vyradia. Cas ani cerstvost sa pri deleni neobnovuju.
+
+G pri otvorenom sklade hlada miesto v okoli samostatneho skladu; jeho collider sa nesmie pouzit ako podklad pre loot. Pri neuspesnom pokladani predmet zostava v inventari. MenuController hlada aj neaktivne texty tlacidiel (TMP aj klasicky Text), pri chybajucom texte nespadne. Ukoncenie hry uvolnuje pauzu iba cez GameController, MenuController pri vlastnom vypnuti neotvara ani nezatvara uz nicene panely.
+
+
+Zhutnenie inventara a skladu
+
+Okno prisposobuje vysku skutocnemu poctu riadkov: samostatna papula 540x260, zakladny sklad 1020x300, rozsireny sklad 1020x420. Hromadne Odlozit/Zobrat vsetko su tesne pod prislusnymi slotmi a nazvami. Miesto paticky s tlacidlom Zavriet je krizik vlavo hore; spodny jeden riadok sluzi iba pre mnozstvo presunu alebo pripadnu chybu. Presunove sipky v slotoch aj ich sprite boli uplne odstranene, presuny klikom/E a tahanim ostavaju. Ikony upgradu/chladenia maju plochu 48x44 s obrazkom 36x36, jedenie 36x32 s obrazkom 28x28.
+
+Pri otvorenom inventari cez Tab aj pri samostatnom sklade PlayerCamera podrzi aktualnu automaticku kompoziciu vratane rozbehnuteho prechodu. Stav cita z existujuceho InventoryPanel cez SceneReferences. Po zatvoreni okna zacne nove framingChangeDelay 0,5 s, potom pokracuje podla pohybu alebo zvyrazneneho lootu.
+
+WorldItem pri zamerani nevracia ziaden textovy prompt, nazov ani navod na E. Obrys, ciel a pickup cez E ostavaju. Koliesko alebo 1-4 vyberu slot papule a F pocas hrania zje jeden platny jedly kus z vybraneho slotu, ktory sa pokazi najskor. V rovnakom snimku sa najprv spracuje koliesko a potom F. Prazdny alebo materialovy slot sa nemenia. Pri pauze, otvorenom rozhrani alebo nabijani pounce sa F nespracuje, rozhranie pouziva svoju ikonu jedenia. Povodne Alt+E pre priame jedenie zo zeme ostava funkcne aj pri plnej papuli, bez textu nad lootom.
+
+
+Male menu pri mieste na spanok
+
+DenController vracia prompt E - Otvorit brloh a jeho Interact otvori DenPanel. Ten je opat skutocnym prezentacnym skriptom na spolocnom prefabe Den, s tromi polozkami v poradi Spanok, Ulozit hru, Nacitat hru a krizikom vlavo hore. Canvas a font najde cez existujuci InventoryPanel/SceneReferences, nevytvara novy save system. CanOpenMenu overuje pritomnost v sleepZone a platny stav hraca nezavisle od dostupnosti dalsieho dna, aby ulozenie zostalo mozne aj na posledny den. CanSleep(true) sluzi iba na zobrazenie dostupnosti spanku v otvorenom menu; samotny spanok najprv menu zavrie a zavola povodne TrySleep.
+
+GameController sleduje IsDenMenuOpen, blokuje herny vstup/kameru, uvolni kurzor a Esc zavrie menu pred pauzou. Tab menu zavrie; okna skladu, inventara a brloha sa neprekryvaju. Kamera podrzi automaticky zaber aj pocas DenPanel. Save/Load tlacidla, ich serializovane referencie a obsluha z MenuController/pauzy boli odstranene. SaveManager, kontrola pristupu, checkpointy a spravanie spanku ostavaju tie iste.
+
+
+Historia ukladania a bezpecne nacitanie v brlohu
+
+SaveManager pouziva povodny SaveData a validaciu. Ulozit hru je jeden klik: zapise novy manual-GUID.json a az po uspesnom overeni ponecha posledne tri platne manualne ulozenia. Povodny manual.json sa normalne objavi ako starsi zaznam, ak je kompatibilny s aktualnou scenou; nespravuje sa druhy save system ani samostatny index. SaveData ma volitelne savedAtUtcTicks pre datum ulozenia, starsie v2 subory bez tohto pola pouziju datum suboru. SaveEntry obsahuje iba metadata pre UI (ID suboru, druh, den, herny cas, realny cas), nie dalsiu kopiu herneho stavu.
+
+DenPanel ma zoznam Nacitat hru s najviac piatimi platnymi zaznamami: tri manualne, jeden aktualny ranný checkpoint a jeden before-load.json. Prazdne, poskodene alebo nekompatibilne zaznamy sa neponukaju. Pri kazdom zazname je herny den/cas a realny cas ulozenia. Klik zatial iba otvori potvrdenie, predvolene je vybrate Zrusit. Esc sa vracia z potvrdenia do zoznamu, potom do menu brloha; krizik zavrie cele menu bez nacitania.
+
+TryRestoreSelected prijima iba ID existujuceho zaznamu zo zoznamu a znova overi pristup aj data. Cielovy svetovy loot sa pripravi pred zapisom bezpecnostnej zalohy. Tesne pred nahradenim stavu sa aktualny stav overene zapise do before-load.json. Ak zaloha zlyha, pripravene objekty sa zrusia a nacitanie sa nevykona. Pri nacitani samotnej zalohy sa ciel najprv precita do pamate, potom sa zaloha nahradi aktualnym stavom, takze sa nestrati povodny ciel nacitania. Manualna historia sa nacitanim nemeni. Automaticke nacitanie checkpointu pri starte a respawn pouzivaju povodne API bez vytvarania tejto manualnej bezpecnostnej zalohy.
+
+Rozsah SaveData o zvierata a dalsie komplexne stavy sveta sa touto upravou nerozsiruje. Zoznam a ochrana pred omylom pracuju iba s aktualne podporovanym hernym stavom.

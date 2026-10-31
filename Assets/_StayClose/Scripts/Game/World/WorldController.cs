@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Data;
+using StayClose.Game.Den;
 using StayClose.Game.Inventory;
 using StayClose.Game.Save;
 using UnityEngine;
@@ -53,7 +54,53 @@ namespace StayClose.Game.World
             items.Remove(item);
         }
 
-        public bool TryDrop(ItemContainer source, int slot, int quantity, Transform player)
+        public bool TrySpawnLoot(ItemInstance piece, Transform prey, out WorldItem loot)
+        {
+            loot = null;
+            UpdateFreshness();
+            if (piece == null || piece.IsSpoiled() || prey == null || config == null)
+                return false;
+            WorldItem prefab = config.FindItemPrefab(piece.GetDefinition().Id);
+            if (prefab == null || prefab.Shape == null)
+            {
+                Debug.LogWarning("Loot nema zaregistrovany prefab v GameConfig.", this);
+                return false;
+            }
+
+            RaycastHit[] hits = Physics.RaycastAll(prey.position + Vector3.up * 1.5f,
+                Vector3.down, 4.5f, groundLayers, QueryTriggerInteraction.Ignore);
+            Array.Sort(hits, (first, second) => first.distance.CompareTo(second.distance));
+            foreach (RaycastHit hit in hits)
+            {
+                if (hit.collider.transform.IsChildOf(prey) || hit.normal.y < 0.5f
+                    || hit.collider.GetComponentInParent<WorldItem>() != null)
+                    continue;
+
+                Quaternion rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+                Vector3 scale = prefab.transform.localScale;
+                Vector3 half = Vector3.Scale(prefab.Shape.size * 0.5f, scale);
+                Vector3 center = Vector3.Scale(prefab.Shape.center, scale);
+                Vector3 position = hit.point + rotation * (Vector3.up * half.y - center);
+                try
+                {
+                    loot = Instantiate(prefab, position, rotation, LootRoot);
+                    loot.Initialize(piece, Guid.NewGuid().ToString("N"));
+                    RegisterItem(loot);
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    if (loot != null) loot.RemoveFromWorld();
+                    loot = null;
+                    Debug.LogWarning("Loot could not be created: " + exception.Message, this);
+                    return false;
+                }
+            }
+            Debug.LogWarning("Pod koristou sa nenasiel povrch pre loot.", this);
+            return false;
+        }
+
+        public bool TryDrop(ItemContainer source, int slot, int quantity, Transform player, Transform dropOrigin = null)
         {
             UpdateFreshness();
             if (source == null || player == null || config == null) return false;
@@ -65,7 +112,7 @@ namespace StayClose.Game.World
                 foreach (ItemInstance item in selection)
                 {
                     WorldItem prefab = config.FindItemPrefab(item.GetDefinition().Id);
-                    if (prefab == null || !FindDropPosition(prefab, player, pending, out Vector3 position))
+                    if (prefab == null || !FindDropPosition(prefab, player, dropOrigin, pending, out Vector3 position))
                     { DiscardPrepared(pending); return false; }
                     WorldItem dropped = Instantiate(prefab, position, Quaternion.identity, LootRoot);
                     dropped.gameObject.SetActive(false);
@@ -90,7 +137,7 @@ namespace StayClose.Game.World
             return true;
         }
 
-        private bool FindDropPosition(WorldItem prefab, Transform player, List<WorldItem> pending, out Vector3 position)
+        private bool FindDropPosition(WorldItem prefab, Transform player, Transform dropOrigin, List<WorldItem> pending, out Vector3 position)
         {
             position = default;
             BoxCollider shape = prefab.Shape;
@@ -102,9 +149,10 @@ namespace StayClose.Game.World
             for (int attempt = 0; attempt < 24; attempt++)
             {
                 Vector3 direction = Quaternion.Euler(0f, (attempt % 8) * 45f, 0f) * forward;
-                Vector3 origin = player.position + direction * (dropDistance + (attempt / 8) * 0.5f) + Vector3.up * 1.5f;
+                Vector3 origin = (dropOrigin != null ? dropOrigin.position : player.position) + direction * (dropDistance + (attempt / 8) * 0.5f) + Vector3.up * 1.5f;
                 if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 3f, groundLayers, QueryTriggerInteraction.Ignore)
-                    || hit.normal.y < 0.85f || hit.collider.transform.IsChildOf(player)) continue;
+                    || hit.normal.y < 0.85f || hit.collider.transform.IsChildOf(player)
+                    || hit.collider.GetComponentInParent<DenStorageInteractable>() != null) continue;
                 Vector3 candidate = hit.point + Vector3.up * (half.y - center.y);
                 Bounds bounds = new Bounds(candidate + center, half * 2f);
                 // Mala tolerancia odstrani dotyk s podlahou, nie skutocne prekazky.

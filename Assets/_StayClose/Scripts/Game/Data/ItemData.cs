@@ -9,6 +9,8 @@ namespace StayClose.Game.Data
     public class ItemData : ScriptableObject
     {
         [SerializeField] private string displayName;
+        [SerializeField] private Sprite icon;
+        public Sprite Icon => icon;
         [SerializeField] private ItemType type = ItemType.Material;
         [Tooltip("Hmotnost jedneho kusa v kilogramoch.")]
         [SerializeField, Min(0f)] private float weight;

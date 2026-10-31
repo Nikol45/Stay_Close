@@ -24,7 +24,9 @@ namespace StayClose.Game.Save
         private WorldController world;
         private DenController den;
         private InventoryPanel panel;
-        private static string ManualPath => Path.Combine(Application.persistentDataPath, "manual.json");
+        private const int ManualHistoryCount = 3;
+        private const string RecoveryFileName = "before-load.json";
+        private static string RecoveryPath => Path.Combine(Application.persistentDataPath, RecoveryFileName);
 
         [Tooltip("Pri spusteni sceny pokracuje z posledneho ulozeneho checkpointu.")]
         [SerializeField] private bool loadCheckpointOnStart = true;
@@ -102,6 +104,7 @@ namespace StayClose.Game.Save
             if (decay != null) decay.UpdateFreshness();
             SaveData data = new SaveData
             {
+                savedAtUtcTicks = DateTime.UtcNow.Ticks,
                 scenePath = gameObject.scene.path,
                 selectedInventorySlot = playerInventory != null ? playerInventory.SelectedSlot : 0,
                 hasDen = den != null,
@@ -131,11 +134,19 @@ namespace StayClose.Game.Save
             if (!TryRestoreGame(data)) Debug.LogWarning("Ulozenie nebolo obnovene: neplatne alebo nekompatibilne data.", this);
         }
 
-        public bool TryRestoreGame(SaveData data)
+        public bool TryRestoreGame(SaveData data) => TryRestoreGame(data, false);
+
+        private bool TryRestoreGame(SaveData data, bool backupBeforeRestore)
         {
             if (!ValidateState(data)) return false;
             List<WorldItem> prepared = null;
             if (data.hasWorldItems && !world.TryPrepareRestore(data.world, out prepared)) return false;
+            // Ciel je uz overeny a pripraveny. Bez uspesnej zalohy nic nenacitame.
+            if (backupBeforeRestore && !WriteSave(RecoveryPath, CreateSaveData()))
+            {
+                if (prepared != null) WorldController.DiscardPrepared(prepared);
+                return false;
+            }
             // Vsetky data aj prefaby su overene pred zmenou ziveho stavu.
             if (panel != null) panel.Close();
             if (decay != null) decay.BeginRestore();
@@ -172,12 +183,70 @@ namespace StayClose.Game.Save
 
         public bool TrySaveManual()
         {
-            return isActiveAndEnabled && den != null && den.CanAccessStorage() && WriteSave(ManualPath, CreateSaveData());
+            if (!isActiveAndEnabled || den == null || !den.CanSaveManually()) return false;
+            var previous = GetManualHistory();
+            SaveData data = CreateSaveData();
+            if (previous.Count > 0) data.savedAtUtcTicks = Math.Max(data.savedAtUtcTicks, previous[0].SavedAtUtcTicks + 1);
+            string path = Path.Combine(Application.persistentDataPath, "manual-" + Guid.NewGuid().ToString("N") + ".json");
+            if (!WriteSave(path, data)) return false;
+            // Historia sa skrati az po bezpecnom zapisani a overeni noveho ulozenia.
+            var history = GetManualHistory();
+            for (int i = ManualHistoryCount; i < history.Count; i++)
+            {
+                try { File.Delete(Path.Combine(Application.persistentDataPath, history[i].Id)); }
+                catch (Exception exception) { Debug.LogWarning("Stare ulozenie sa nepodarilo odstranit: " + exception.Message, this); }
+            }
+            return true;
         }
-        public bool TryRestoreManual()
+
+        public List<SaveEntry> GetLoadEntries()
         {
-            return isActiveAndEnabled && den != null && den.CanAccessStorage()
-                && TryReadSave(ManualPath, out SaveData data) && TryRestoreGame(data);
+            var history = GetManualHistory();
+            if (history.Count > ManualHistoryCount) history.RemoveRange(ManualHistoryCount, history.Count - ManualHistoryCount);
+            AddEntry(history, CheckpointPath, SaveKind.Morning);
+            AddEntry(history, RecoveryPath, SaveKind.Recovery);
+            return history;
+        }
+
+        public bool TryRestoreSelected(string id)
+        {
+            if (!isActiveAndEnabled || den == null || !den.CanSaveManually()) return false;
+            // Prijimame iba konkretny zaznam zo zoznamu, nie lubovolnu cestu.
+            SaveEntry selected = GetLoadEntries().Find(entry => entry.Id == id);
+            return selected != null && TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data)
+                && TryRestoreGame(data, true);
+        }
+
+        private List<SaveEntry> GetManualHistory()
+        {
+            var history = new List<SaveEntry>();
+            try
+            {
+                if (Directory.Exists(Application.persistentDataPath))
+                    foreach (string path in Directory.GetFiles(Application.persistentDataPath, "manual-*.json"))
+                        AddEntry(history, path, SaveKind.Manual);
+                // Povodny manual.json je platny starsi zaznam, nemigrujeme ho naslepo.
+                AddEntry(history, Path.Combine(Application.persistentDataPath, "manual.json"), SaveKind.Manual);
+            }
+            catch (Exception exception) { Debug.LogWarning("Zoznam ulozeni nie je dostupny: " + exception.Message, this); }
+            history.Sort((first, second) =>
+            {
+                int order = second.SavedAtUtcTicks.CompareTo(first.SavedAtUtcTicks);
+                return order != 0 ? order : string.CompareOrdinal(first.Id, second.Id);
+            });
+            return history;
+        }
+
+        private void AddEntry(List<SaveEntry> entries, string path, SaveKind kind)
+        {
+            if (!TryReadSave(path, out SaveData data) || !ValidateState(data)) return;
+            long ticks = data.savedAtUtcTicks;
+            if (ticks == 0)
+            {
+                try { ticks = File.GetLastWriteTimeUtc(path).Ticks; }
+                catch (Exception) { return; }
+            }
+            entries.Add(new SaveEntry(Path.GetFileName(path), kind, data.progress.currentDay, data.clock.timeOfDay, ticks));
         }
 
         private bool ValidateState(SaveData data)
@@ -240,7 +309,7 @@ namespace StayClose.Game.Save
                 File.WriteAllText(tempPath, JsonUtility.ToJson(data, true));
 
                 // stary checkpoint nahradime az po overeni noveho suboru
-                if (!TryReadSave(tempPath, out _))
+                if (!TryReadSave(tempPath, out SaveData verified) || !ValidateState(verified))
                     return false;
 
                 if (File.Exists(path))
@@ -282,6 +351,7 @@ namespace StayClose.Game.Save
             return data != null && data.version == SaveData.CurrentVersion
                 && data.progress != null && data.clock != null
                 && data.playerStats != null && data.playerMovement != null
+                && data.savedAtUtcTicks >= 0 && data.savedAtUtcTicks < DateTime.MaxValue.Ticks
                 && data.progress.currentDay >= 1
                 && WorldController.Finite(data.clock.elapsedTime) && data.clock.elapsedTime >= 0f
                 && WorldController.Finite(data.clock.timeOfDay)

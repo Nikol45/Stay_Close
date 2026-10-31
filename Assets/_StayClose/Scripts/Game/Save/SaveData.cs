@@ -12,6 +12,7 @@ namespace StayClose.Game.Save
         public const int CurrentVersion = 2;
 
         public int version = CurrentVersion;
+        public long savedAtUtcTicks;
         public ProgressSaveData progress;
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
@@ -28,9 +29,18 @@ namespace StayClose.Game.Save
         public WorldSaveData world;
     }
 
-    [Serializable]
-    public class CheckpointInfo
+    public enum SaveKind { Manual, Morning, Recovery }
+
+    // Udaje zo save suboru pre zoznam. Herny stav ostava iba v SaveData.
+    public sealed class SaveEntry
     {
+        public string Id { get; }
+        public SaveKind Kind { get; }
+        public int Day { get; }
+        public float GameHour { get; }
+        public long SavedAtUtcTicks { get; }
+        public SaveEntry(string id, SaveKind kind, int day, float hour, long ticks)
+        { Id = id; Kind = kind; Day = day; GameHour = hour; SavedAtUtcTicks = ticks; }
     }
 
     [Serializable]

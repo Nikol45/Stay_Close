@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5f3da342ba65396489d938d97a05fdf9, type: 3}
   m_Name: FrogData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
+  lootItem: {fileID: 11400000, guid: 9cee9073013c5b2087f35e954ad52091, type: 2}
   walkSpeed: 1.5
   fleeSpeed: 4
   wanderRadius: 10

@@ -21,7 +21,8 @@ namespace StayClose.Game.UI
             Hidden,
             Home,
             Continue,
-            Settings
+            Settings,
+            Controls
         }
 
         [Header("Menu")]
@@ -41,6 +42,7 @@ namespace StayClose.Game.UI
         private GameController gameController;
         private Panel currentPanel;
         private GameObject previousSelection;
+        private ControlsPanel controls;
 
         public MenuMode Mode => mode;
 
@@ -54,6 +56,39 @@ namespace StayClose.Game.UI
             {
                 Debug.LogError("Menu nema priradeny GameController alebo povinne panely.", this);
                 enabled = false;
+                return;
+            }
+            if (mode == MenuMode.PauseMenu) CreateControlsMenu();
+        }
+
+        private void CreateControlsMenu()
+        {
+            if (homeSelection == null) return;
+            Text template = homeSelection.GetComponentInChildren<Text>(true);
+            if (template == null || template.font == null) return;
+            controls = gameObject.AddComponent<ControlsPanel>();
+            controls.Initialize(menuRoot.transform, template.font, Back);
+            Button button = Instantiate(homeSelection, homeSelection.transform.parent);
+            button.name = "Controls";
+            button.transform.SetSiblingIndex(homeSelection.transform.GetSiblingIndex() + 1);
+            button.GetComponentInChildren<Text>(true).text = "Ovládanie";
+            // Kopia nesmie ponechat povodny serializovany callback Pokracovat.
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(ShowControls);
+            Navigation original = homeSelection.navigation;
+            Navigation navigation = original;
+            navigation.selectOnUp = homeSelection;
+            button.navigation = navigation;
+            if (original.mode == Navigation.Mode.Explicit)
+            {
+                if (original.selectOnDown != null)
+                {
+                    Navigation next = original.selectOnDown.navigation;
+                    next.selectOnUp = button;
+                    original.selectOnDown.navigation = next;
+                }
+                original.selectOnDown = button;
+                homeSelection.navigation = original;
             }
         }
 
@@ -99,6 +134,12 @@ namespace StayClose.Game.UI
                 ShowPanel(Panel.Settings);
         }
 
+        public void ShowControls()
+        {
+            if (currentPanel == Panel.Home && controls != null)
+                ShowPanel(Panel.Controls);
+        }
+
         public void ResumeGame()
         {
             gameController.ResumeGame();
@@ -135,6 +176,7 @@ namespace StayClose.Game.UI
                     break;
                 case Panel.Continue:
                 case Panel.Settings:
+                case Panel.Controls:
                     ShowPanel(Panel.Home);
                     break;
             }
@@ -142,6 +184,7 @@ namespace StayClose.Game.UI
 
         private void ShowPanel(Panel panel)
         {
+            if (menuRoot == null || homePanel == null || settingsPanel == null) return;
             if (eventSystem != null)
             {
                 GameObject selected = eventSystem.currentSelectedGameObject;
@@ -156,6 +199,8 @@ namespace StayClose.Game.UI
             if (continuePanel != null)
                 continuePanel.SetActive(panel == Panel.Continue);
             settingsPanel.SetActive(panel == Panel.Settings);
+            if (controls != null && controls.Root != null)
+                controls.Root.SetActive(panel == Panel.Controls);
             menuRoot.SetActive(panel != Panel.Hidden);
 
             if (panel == Panel.Hidden || eventSystem == null)
@@ -183,15 +228,12 @@ namespace StayClose.Game.UI
                     return continueSelection;
                 case Panel.Settings:
                     return settingsSelection;
+                case Panel.Controls:
+                    return controls != null ? controls.CloseButton : null;
                 default:
                     return null;
             }
         }
 
-        private void OnDisable()
-        {
-            if (gameController != null && gameController.IsPaused)
-                gameController.ResumeGame();
-        }
     }
 }

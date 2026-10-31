@@ -150,25 +150,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4b9199114a4b1040904f9c3bd291307, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerCamera
-  target: {fileID: 0}
   focusHeight: 0.3
   lookAhead: 0.35
   cameraHeight: 0.8
   verticalSensitivity: 2
-  minPitch: -50
-  maxPitch: 75
+  minPitch: 0
+  maxPitch: 89
   horizontalSensitivity: 1
   firstPerson: 0
   firstPersonHeight: 0.38
-  firstPersonForward: 0.25
+  firstPersonForward: 0.13
+  firstPersonMinPitch: -65
+  firstPersonMaxPitch: 85
+  viewSwitchDuration: 0.15
+  firstPersonFieldOfView: 70
   distance: 1
-  minZoomDistance: 0.5
-  maxZoomDistance: 2
-  zoomSpeed: 2
-  zoomSmoothTime: 0.1
+  movingDistance: 0.65
+  movingFocusHeight: 0.45
+  movingLookAhead: 0.45
+  movingCameraHeight: 0.6
+  framingChangeDelay: 0.5
+  framingTransitionTime: 1.2
   obstacleMask:
     serializedVersion: 2
     m_Bits: 55
   cameraRadius: 0.2
   collisionPadding: 0.05
   collisionReturnTime: 0.1
+  showFirstPersonLegs: 1

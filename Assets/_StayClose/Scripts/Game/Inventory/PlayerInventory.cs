@@ -22,6 +22,8 @@ namespace StayClose.Game.Inventory
         [SerializeField, Min(0)] private int selectedSlot;
 
         private ItemContainer container;
+        private PlayerHunt hunt;
+        private float slotScroll;
         private PlayerStats stats;
         private PlayerController movement;
         private ActorAnimation animationState;
@@ -29,12 +31,14 @@ namespace StayClose.Game.Inventory
         private GameController controller;
         private WorldController world;
         private FoodDecay decay;
+        private StayClose.Game.UI.InventoryPanel panel;
         public int SelectedSlot => selectedSlot;
         public event Action SelectionChanged;
         public GameConfig Config => gameConfig;
 
         private void Awake()
         {
+            hunt = GetComponent<PlayerHunt>();
             stats = GetComponent<PlayerStats>();
             movement = GetComponent<PlayerController>();
             animationState = GetComponent<ActorAnimation>();
@@ -47,6 +51,7 @@ namespace StayClose.Game.Inventory
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out controller, false);
+            SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
             if (decay != null) decay.RegisterContainer(GetContainer(), 1f);
         }
 
@@ -56,6 +61,31 @@ namespace StayClose.Game.Inventory
             for (int i = 0; i < GetContainer().GetCapacity(); i++)
                 if (GameInput.WasSlotPressed(i)) SelectSlot(i);
             if (GameInput.WasDropPressed()) TryDrop(selectedSlot, 1);
+        }
+
+        private void LateUpdate()
+        {
+            // Lov ma prednost aj v snimku, v ktorom sa tlacidlo pusti.
+            if (!CanUseItems() || container == null || input == null || !input.GameplayEnabled
+                || (hunt != null && hunt.UsesPounceScroll))
+            {
+                slotScroll = 0f;
+                return;
+            }
+            slotScroll += GameInput.ReadInventoryScroll() * 10f;
+            int steps = (int)slotScroll;
+            slotScroll -= steps;
+            int direction = steps > 0 ? -1 : 1;
+            for (int step = 0; step < Mathf.Min(Mathf.Abs(steps), container.GetCapacity()); step++)
+                SelectNextSlot(direction);
+            if (GameInput.WasEatPressed()) TryEat(selectedSlot);
+        }
+
+        private void SelectNextSlot(int direction)
+        {
+            int capacity = container.GetCapacity();
+            int index = (selectedSlot + direction + capacity) % capacity;
+            SelectSlot(index);
         }
 
         private void OnDestroy()
@@ -112,11 +142,25 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems() || GetContainer() == null || world == null) return false;
             if (decay != null) decay.UpdateFreshness();
-            return world.TryDrop(container, slotIndex, quantity, transform);
+            return world.TryDrop(container, slotIndex, quantity, transform, panel != null && panel.CurrentDen != null ? panel.CurrentDen.DropOrigin : null);
         }
 
-        public ContainerSaveData CaptureState() => GetContainer() != null ? container.CaptureState() : new ContainerSaveData();
-        public bool TryRestoreState(ContainerSaveData data) => GetContainer() != null && container.TryRestoreState(data, gameConfig.FindItem);
+        public bool TryMoveToSlot(System.Collections.Generic.IReadOnlyList<ItemInstance> pieces, int index)
+        {
+            if (!CanUseItems()) return false;
+            if (decay != null) decay.UpdateFreshness();
+            return GetContainer().TryTransferItemsToSlot(GetContainer(), index, pieces);
+        }
+
+        public ContainerSaveData CaptureState() => GetContainer().CaptureState();
+        public bool TryRestoreState(ContainerSaveData data)
+        {
+            if (GetContainer() == null || !container.TryRestoreState(data, gameConfig.FindItem))
+                return false;
+
+            SelectionChanged?.Invoke();
+            return true;
+        }
         public void RestoreState(ContainerSaveData data)
         {
             if (!TryRestoreState(data)) Debug.LogError("Inventar sa nepodarilo obnovit; povodny obsah bol zachovany.", this);

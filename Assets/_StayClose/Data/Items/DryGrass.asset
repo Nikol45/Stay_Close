@@ -17,3 +17,4 @@ MonoBehaviour:
   weight: 0.03
   maxStackSize: 10
   freshnessDuration: 0
+  icon: {fileID: 21300000, guid: e7312c2794014cba9f6e9d9f5eb37aec, type: 3}
