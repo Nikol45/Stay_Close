@@ -9,6 +9,9 @@ namespace StayClose.Game.Data
     [CreateAssetMenu(fileName = "PreyData", menuName = "Stay Close/Data/Prey Data")]
     public class PreyData : ScriptableObject
     {
+        [Header("Loot")]
+        public ItemData lootItem;
+
         [Header("Movement")]
         [Min(0.1f)] public float walkSpeed = 1f;
         [Min(0.1f)] public float fleeSpeed = 3f;

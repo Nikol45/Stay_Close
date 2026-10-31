@@ -2,6 +2,7 @@
 
 using StayClose.Game.Save;
 using StayClose.Game.UI;
+using StayClose.Game.Player;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,17 +16,18 @@ namespace StayClose.Game.Core
         [SerializeField] private string worldScene = "World";
 
         private InventoryPanel inventoryPanel;
+        private DenPanel denPanel;
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
         private float previousTimeScale;
-        private bool previousCursorVisible;
-        private CursorLockMode previousCursorLock;
-        private bool inventoryCursorActive;
-        private bool inventoryCursorVisible;
-        private CursorLockMode inventoryCursorLock;
 
+        private PlayerStats playerStats;
+        private bool playerWasAlive;
+
+        public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
+        public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
 
         private void Awake()
         {
@@ -34,7 +36,11 @@ namespace StayClose.Game.Core
 
             // inventar existuje iba v hernej scene, hlavne menu ho nema
             if (menuController.Mode == MenuController.MenuMode.PauseMenu)
+            {
                 SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel);
+                SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats, false);
+                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denPanel, false);
+            }
         }
 
         private void OnEnable()
@@ -58,6 +64,7 @@ namespace StayClose.Game.Core
             {
                 menuController.HideMenu();
             }
+            RefreshInputState();
         }
 
         private void Update()
@@ -65,9 +72,18 @@ namespace StayClose.Game.Core
             if (!menuController.isActiveAndEnabled)
                 return;
 
+            bool alive = playerStats == null || playerStats.IsAlive();
+            if (alive != playerWasAlive)
+            {
+                playerWasAlive = alive;
+                RefreshInputState();
+            }
+
             if (gameInput.WasPausePressed())
             {
-                if (!paused && inventoryPanel != null && inventoryPanel.IsOpen())
+                if (!paused && IsDenMenuOpen)
+                    denPanel.Back();
+                else if (!paused && inventoryPanel != null && inventoryPanel.IsOpen())
                     inventoryPanel.Close();
                 else
                     menuController.Back();
@@ -94,9 +110,8 @@ namespace StayClose.Game.Core
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
+            if (denPanel != null) denPanel.Close();
             previousTimeScale = Time.timeScale;
-            previousCursorVisible = Cursor.visible;
-            previousCursorLock = Cursor.lockState;
             paused = true;
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
@@ -112,9 +127,7 @@ namespace StayClose.Game.Core
 
             paused = false;
             Time.timeScale = previousTimeScale;
-            Cursor.lockState = previousCursorLock;
-            Cursor.visible = previousCursorVisible;
-            menuController.HideMenu();
+            if (menuController != null && menuController.isActiveAndEnabled) menuController.HideMenu();
             RefreshInputState();
         }
 
@@ -123,6 +136,7 @@ namespace StayClose.Game.Core
             if (paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null)
                 return;
 
+            if (IsDenMenuOpen) { denPanel.Close(); return; }
             if (inventoryPanel.IsOpen())
                 inventoryPanel.Close();
             else
@@ -135,27 +149,24 @@ namespace StayClose.Game.Core
                 return;
 
             bool inventoryOpen = isActiveAndEnabled && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
-            if (inventoryOpen && !inventoryCursorActive)
-            {
-                inventoryCursorVisible = Cursor.visible;
-                inventoryCursorLock = Cursor.lockState;
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
-            else if (!inventoryOpen && inventoryCursorActive)
-            {
-                Cursor.lockState = inventoryCursorLock;
-                Cursor.visible = inventoryCursorVisible;
-            }
-
-            inventoryCursorActive = inventoryOpen;
             if (inventoryPanel != null)
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !paused && !inventoryOpen;
-            gameInput.SetGameplayEnabled(gameplayEnabled);
-            gameInput.SetCameraEnabled(gameplayEnabled);
+                && !paused && !inventoryOpen && !IsDenMenuOpen && (playerStats == null || playerStats.IsAlive());
+            foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
+            {
+                sceneInput.SetGameplayEnabled(gameplayEnabled);
+                sceneInput.SetCameraEnabled(gameplayEnabled);
+            }
+            Cursor.lockState = gameplayEnabled ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !gameplayEnabled;
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused)
+                RefreshInputState();
         }
 
         public void ReturnToMenu()
@@ -178,6 +189,7 @@ namespace StayClose.Game.Core
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = mainMenu;
+            if (denPanel != null) denPanel.Close();
             SceneManager.LoadScene(sceneName);
         }
 
@@ -187,6 +199,7 @@ namespace StayClose.Game.Core
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
+            if (denPanel != null) denPanel.Close();
             ResumeGame();
             RefreshInputState();
         }

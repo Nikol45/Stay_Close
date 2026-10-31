@@ -11,6 +11,7 @@ namespace StayClose.Game.Inventory
     {
         private readonly ItemData definition;
         private float remainingFreshness;
+        private string instanceId = Guid.NewGuid().ToString("N");
 
         public event Action Changed;
 
@@ -26,13 +27,14 @@ namespace StayClose.Game.Inventory
         public static ItemInstance FromSaveData(ItemSaveData data, ItemData definition)
         {
             ItemInstance item = new ItemInstance(definition);
+            if (!string.IsNullOrEmpty(data.instanceId)) item.instanceId = data.instanceId;
             item.remainingFreshness = Mathf.Clamp(data.remainingFreshness, 0f, definition.FreshnessDuration);
             return item;
         }
 
         public ItemSaveData CaptureState()
         {
-            return new ItemSaveData { itemId = definition.Id, remainingFreshness = remainingFreshness };
+            return new ItemSaveData { instanceId = instanceId, itemId = definition.Id, remainingFreshness = remainingFreshness };
         }
 
         public ItemData GetDefinition()

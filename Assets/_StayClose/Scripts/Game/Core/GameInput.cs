@@ -32,11 +32,15 @@ namespace StayClose.Game.Core
             return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
         }
 
-        public static float ReadCameraZoom() => Input.GetAxis("Mouse ScrollWheel");
-        public static float ReadPounceDistanceScroll() => ReadCameraZoom();
+        public static float ReadInventoryScroll() => Input.GetAxis("Mouse ScrollWheel");
+        public static float ReadPounceDistanceScroll() => ReadInventoryScroll();
         public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
         public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
         public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
+        public static bool IsEatModifierHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+        public static bool WasEatPressed() => Input.GetKeyDown(KeyCode.F);
+        public static bool WasDropPressed() => Input.GetKeyDown(KeyCode.G);
+        public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + index));
         public static bool WasScentPressed() => Input.GetKeyDown(KeyCode.C);
         public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);

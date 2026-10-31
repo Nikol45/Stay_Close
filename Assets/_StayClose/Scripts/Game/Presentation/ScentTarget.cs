@@ -1,6 +1,7 @@
 // Allows an object to be highlighted by scent.
 
 using UnityEngine;
+using UnityEngine.Rendering;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
@@ -18,9 +19,20 @@ namespace StayClose.Game.Presentation
         [SerializeField] private Color highlightColor = Color.green;
         [SerializeField] private ScentKind scentKind = ScentKind.Prey;
 
+        [Header("Obrys predmetu")]
+        [SerializeField] private BoxCollider outlineBounds;
+        [SerializeField] private Material outlineMaterial;
+        [SerializeField] private Color interactionColor = new Color(1f, 0.95f, 0.7f, 1f);
+        [SerializeField, Min(0.001f)] private float outlineWidth = 0.006f;
+
+        private LineRenderer interactionOutline;
+        private readonly Vector3[] outlinePoints = new Vector3[16];
+        // Hrany kvadra v jednom tahu; opakovane zvisle hrany spajaju jednotlive steny.
+        private static readonly int[] EdgePath = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
+
         [Header("Scent Outline")]
         [SerializeField] private Color outlineColor = new Color(1f, 0.98f, 0.85f, 1f);
-        [SerializeField, Min(0.001f)] private float outlineWidth = 0.025f;
+        [SerializeField, Min(0.001f)] private float scentOutlineWidth = 0.025f;
 
         [Header("Prey Tracks")]
         [SerializeField] private PreyTrackStyle trackStyle = PreyTrackStyle.Mouse;
@@ -36,6 +48,7 @@ namespace StayClose.Game.Presentation
         private ScentOutline outline;
         private ScentHuntTint huntTint;
         private readonly RaycastHit[] groundHits = new RaycastHit[24];
+        private bool interactionHighlighted;
         private bool huntHighlighted;
         private bool scentVisible;
         private bool hasStarted;
@@ -69,7 +82,7 @@ namespace StayClose.Game.Presentation
         public bool CanRevealOutline => isActiveAndEnabled &&
             scentKind != ScentKind.Prey && scentKind != ScentKind.Neutral && HasVisibleRenderer();
 
-        public bool IsHighlighted() { return huntHighlighted || scentVisible; }
+        public bool IsHighlighted() { return huntHighlighted || scentVisible || interactionHighlighted; }
 
         private void Awake()
         {
@@ -151,13 +164,16 @@ namespace StayClose.Game.Presentation
             
             huntHighlighted = true;
             
-            if (huntTint != null)
+            if (outlineBounds != null)
+                RefreshInteractionOutline();
+            else if (huntTint != null)
                 huntTint.Show(highlightColor);
         }
 
         public void HideHighlight()
         {
             huntHighlighted = false;
+            RefreshInteractionOutline();
             
             if (huntTint != null)
                 huntTint.Hide();
@@ -171,11 +187,64 @@ namespace StayClose.Game.Presentation
                 outline = new ScentOutline(sourceRenderers, material);
             
             if (outline != null)
-                outline.Update(scentVisible, outlineColor, outlineWidth, alpha);
+                outline.Update(scentVisible, outlineColor, scentOutlineWidth, alpha);
+        }
+
+        public void SetInteractionHighlight(bool highlighted) {
+            interactionHighlighted = highlighted;
+            RefreshInteractionOutline();
+        }
+
+        private void RefreshInteractionOutline() {
+            if (outlineBounds == null)
+                return;
+
+            bool visible = isActiveAndEnabled && (interactionHighlighted || huntHighlighted);
+            if (visible && interactionOutline == null) {
+                if (outlineMaterial == null) {
+                    Debug.LogError("ScentTarget nema priradeny material obrysu.", this);
+                    return;
+                }
+
+                GameObject visual = new GameObject("Loot Outline");
+                visual.transform.SetParent(transform, false);
+                visual.layer = 2; // Ignore Raycast; obrys nie je dalsim cielom interakcie.
+                interactionOutline = visual.AddComponent<LineRenderer>();
+                interactionOutline.sharedMaterial = outlineMaterial;
+                interactionOutline.useWorldSpace = true;
+                interactionOutline.positionCount = outlinePoints.Length;
+                interactionOutline.shadowCastingMode = ShadowCastingMode.Off;
+                interactionOutline.receiveShadows = false;
+                interactionOutline.lightProbeUsage = LightProbeUsage.Off;
+                interactionOutline.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+
+            if (interactionOutline == null)
+                return;
+
+            interactionOutline.enabled = visible;
+            if (!visible)
+                return;
+
+            Color color = interactionHighlighted ? interactionColor : highlightColor;
+            interactionOutline.startColor = interactionOutline.endColor = color;
+            interactionOutline.startWidth = interactionOutline.endWidth = outlineWidth;
+            Vector3 half = outlineBounds.size * 0.5f + Vector3.one * 0.002f;
+            for (int i = 0; i < EdgePath.Length; i++) {
+                int corner = EdgePath[i];
+                Vector3 offset = new Vector3((corner & 1) == 0 ? -half.x : half.x,
+                    (corner & 4) == 0 ? -half.y : half.y,
+                    (corner & 2) == 0 ? -half.z : half.z);
+                outlinePoints[i] = outlineBounds.transform.TransformPoint(outlineBounds.center + offset);
+            }
+            interactionOutline.SetPositions(outlinePoints);
         }
 
         private void LateUpdate()
         {
+            if (interactionOutline != null && interactionOutline.enabled)
+                RefreshInteractionOutline();
+
             bool emerging = prey != null && prey.IsEmerging;
             
             if (emerging != wasEmerging)
@@ -293,6 +362,7 @@ namespace StayClose.Game.Presentation
 
         private void OnDisable()
         {
+            interactionHighlighted = false;
             HideHighlight();
             SetScentVisible(false, null, 0f);
             

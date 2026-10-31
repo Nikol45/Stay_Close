@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5f3da342ba65396489d938d97a05fdf9, type: 3}
   m_Name: RabbitData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
+  lootItem: {fileID: 11400000, guid: 5b246c250e7359c59e8abf3f2a9f427d, type: 2}
   walkSpeed: 1.5
   fleeSpeed: 8
   wanderRadius: 30

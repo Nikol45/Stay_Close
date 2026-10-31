@@ -9,9 +9,10 @@ namespace StayClose.Game.Save
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         public int version = CurrentVersion;
+        public long savedAtUtcTicks;
         public ProgressSaveData progress;
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
@@ -19,11 +20,27 @@ namespace StayClose.Game.Save
         // inventar je volitelny, scena ho nemusi obsahovat
         public bool hasInventory;
         public ContainerSaveData inventory;
+        public string scenePath;
+        public int selectedInventorySlot;
+        public bool hasDen;
+        public ContainerSaveData storage;
+        public DenUpgradesSaveData denUpgrades;
+        public bool hasWorldItems;
+        public WorldSaveData world;
     }
 
-    [Serializable]
-    public class CheckpointInfo
+    public enum SaveKind { Manual, Morning, Recovery }
+
+    // Udaje zo save suboru pre zoznam. Herny stav ostava iba v SaveData.
+    public sealed class SaveEntry
     {
+        public string Id { get; }
+        public SaveKind Kind { get; }
+        public int Day { get; }
+        public float GameHour { get; }
+        public long SavedAtUtcTicks { get; }
+        public SaveEntry(string id, SaveKind kind, int day, float hour, long ticks)
+        { Id = id; Kind = kind; Day = day; GameHour = hour; SavedAtUtcTicks = ticks; }
     }
 
     [Serializable]
@@ -73,11 +90,14 @@ namespace StayClose.Game.Save
     [Serializable]
     public class DenUpgradesSaveData
     {
+        public bool expandedStorage;
+        public bool cooledStorage;
     }
 
     [Serializable]
     public class ItemSaveData
     {
+        public string instanceId;
         public string itemId;
         public float remainingFreshness;
     }
@@ -85,17 +105,33 @@ namespace StayClose.Game.Save
     [Serializable]
     public class ContainerSaveData
     {
+        public int capacity;
+        public List<SlotSaveData> slots = new List<SlotSaveData>();
+        // Stare ulozenia verzie 1 mali iba plochy zoznam.
+        public List<ItemSaveData> items = new List<ItemSaveData>();
+    }
+
+    [Serializable]
+    public class SlotSaveData
+    {
+        public int index;
         public List<ItemSaveData> items = new List<ItemSaveData>();
     }
 
     [Serializable]
     public class WorldItemSaveData
     {
+        public string objectId;
+        public ItemSaveData item;
+        public Vector3 position;
+        public Quaternion rotation;
+        public Vector3 scale;
     }
 
     [Serializable]
     public class WorldSaveData
     {
+        public List<WorldItemSaveData> items = new List<WorldItemSaveData>();
     }
 
     [Serializable]

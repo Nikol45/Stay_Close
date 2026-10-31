@@ -104,7 +104,7 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 0.14955425
-  m_Speed: 3.5
+  m_Speed: 3
   m_Acceleration: 8
   avoidancePriority: 50
   m_AngularSpeed: 120
@@ -129,7 +129,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
   data: {fileID: 11400000, guid: 33a15a37de1fdf8449f4feefc5e3775a, type: 2}
-  burrowDangerRadius: 5
+  burrowDangerRadius: 4
   fallbackFleeDistance: 4
   threatAvoidanceRadius: 1.5
   modelYawOffset: 180
@@ -148,9 +148,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ScentTarget
   targetRenderer: {fileID: 8354049178158603059}
   highlightColor: {r: 0, g: 1, b: 0, a: 1}
+  outlineBounds: {fileID: 0}
+  outlineMaterial: {fileID: 0}
+  interactionColor: {r: 1, g: 0.95, b: 0.7, a: 1}
+  outlineWidth: 0.006
   scentKind: 0
   outlineColor: {r: 1, g: 0.98, b: 0.85, a: 1}
-  outlineWidth: 0.025
+  scentOutlineWidth: 0.025
   trackStyle: 0
   trackSpacing: 0.45
   trackSize: 0.12

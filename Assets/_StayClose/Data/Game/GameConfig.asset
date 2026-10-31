@@ -13,3 +13,21 @@ MonoBehaviour:
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.GameConfig
   inventorySlotCount: 4
+  items:
+  - {fileID: 11400000, guid: 2a2483610f2858e8a2c6c66251ae58d0, type: 2}
+  - {fileID: 11400000, guid: 9cee9073013c5b2087f35e954ad52091, type: 2}
+  - {fileID: 11400000, guid: 5b246c250e7359c59e8abf3f2a9f427d, type: 2}
+  - {fileID: 11400000, guid: 2cfcc53a8c9d574b93b620b1536e4633, type: 2}
+  - {fileID: 11400000, guid: eecaaa8a6a74542ebec74bd0f1a5ae8c, type: 2}
+  - {fileID: 11400000, guid: 5d1b7553a9a75af3bd609ed37ec15c43, type: 2}
+  - {fileID: 11400000, guid: fc86e71f1b265f778ac893256baae97f, type: 2}
+  - {fileID: 11400000, guid: 8b800d03ee2d54719e1081975d6e5079, type: 2}
+  itemPrefabs:
+  - {fileID: 100000, guid: 06f3742ac51a5691b9f10d3de8777c25, type: 3}
+  - {fileID: 100000, guid: 945fae4af975531e888edafdcd207d4f, type: 3}
+  - {fileID: 100000, guid: 15e458ba9ff659e6b66efce0126b5c8c, type: 3}
+  - {fileID: 100000, guid: 6dbed5f9212d5a33b6c4cbbf134d214f, type: 3}
+  - {fileID: 100000, guid: 961bafc942d45a149a66aea6c6f7340e, type: 3}
+  - {fileID: 100000, guid: 366bac7965b25aaa93c2da10c1a7f2a1, type: 3}
+  - {fileID: 100000, guid: b4503ffd3e6b512f9cd41b69a989f883, type: 3}
+  - {fileID: 100000, guid: 0fed8a5b66af55c19fed980136fefa3c, type: 3}

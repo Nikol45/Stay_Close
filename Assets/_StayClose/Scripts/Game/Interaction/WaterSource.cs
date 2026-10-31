@@ -22,7 +22,6 @@ namespace StayClose.Game.Interaction
         public override void Interact(PlayerInteraction player) {
             PlayerStats stats = player.GetPlayerStats();
             stats.Drink(stats.GetMaximumHydration());
-            Debug.Log($"Drank water from {sourceId}");
         }
 
         public string GetSourceId() => sourceId;
