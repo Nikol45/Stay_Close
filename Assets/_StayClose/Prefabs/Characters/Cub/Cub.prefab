@@ -1259,6 +1259,8 @@ GameObject:
   - component: {fileID: 6772214078357171922}
   - component: {fileID: 6952369700850780353}
   - component: {fileID: -8116665786500056457}
+  - component: {fileID: 7901000000001}
+  - component: {fileID: 7901000000002}
   m_Layer: 0
   m_Name: Cub
   m_TagString: Cub
@@ -1403,3 +1405,38 @@ Transform:
   - {fileID: 1698973519956075994}
   m_Father: {fileID: 6966402593002122281}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+
+--- !u!114 &7901000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8127241139821954604}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bfbbb30afe100254a88b2b75276f12a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubStats
+  health: 100
+  satiety: 100
+  hydration: 100
+  maxHealth: 100
+  maxSatiety: 100
+  maxHydration: 100
+  satietyDrainPerGameHour: 5.3333335
+  hydrationDrainPerGameHour: 8
+  healthDamagePerGameHour: 15
+--- !u!114 &7901000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8127241139821954604}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c122b9f8ed08424fa51fa4b95c3c71e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubController
+  stage: 0

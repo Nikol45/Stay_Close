@@ -6,6 +6,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Player;
 using System.Collections;
 using StayClose.Game.Interaction;
+using StayClose.Game.Cub;
 
 namespace StayClose.Game.UI
 {
@@ -19,6 +20,12 @@ namespace StayClose.Game.UI
         [SerializeField] private Image satietyRing;
         [SerializeField] private Image hydrationRing;
         [SerializeField] private Image energyRing;
+
+        [Header("Cub Needs")]
+        [SerializeField] private GameObject cubNeeds;
+        [SerializeField] private Slider cubHealthSlider;
+        [SerializeField] private Image cubSatietyRing;
+        [SerializeField] private Image cubHydrationRing;
 
         [Header("Cinematics")]
         [SerializeField] private Image fadeScreen;
@@ -39,6 +46,9 @@ namespace StayClose.Game.UI
         private GameInput gameInput;
         private PlayerInteraction interaction;
         private PlayerStats playerStats;
+        private CubStats cubStats;
+        private Image cubHealthFill;
+        private Color origCubHealth, origCubSatiety, origCubHydration;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
         private Image healthFill, staminaFill;
@@ -46,6 +56,8 @@ namespace StayClose.Game.UI
         private void Start() 
         {
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats);
+            SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
+            if (cubNeeds != null) cubNeeds.SetActive(cubStats != null);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
             if (playerStats != null)
                 interaction = playerStats.GetComponent<PlayerInteraction>();
@@ -65,6 +77,13 @@ namespace StayClose.Game.UI
             if (satietyRing != null) origSatiety = satietyRing.color;
             if (hydrationRing != null) origHydration = hydrationRing.color;
             if (energyRing != null) origEnergy = energyRing.color;
+            if (cubHealthSlider != null)
+            {
+                cubHealthFill = cubHealthSlider.fillRect.GetComponent<Image>();
+                origCubHealth = cubHealthFill.color;
+            }
+            if (cubSatietyRing != null) origCubSatiety = cubSatietyRing.color;
+            if (cubHydrationRing != null) origCubHydration = cubHydrationRing.color;
 
             if (bloodVignette != null)
             {
@@ -75,8 +94,8 @@ namespace StayClose.Game.UI
 
         private void Update() 
         {
-            if (playerStats == null) return;
-            RefreshPlayerStats();
+            if (playerStats != null) RefreshPlayerStats();
+            if (cubStats != null) RefreshCubStats();
         }
 
         private void CreateAimCircle()
@@ -143,11 +162,11 @@ namespace StayClose.Game.UI
 
         private void RefreshPlayerStats()
         {
-            float hPct = playerStats.GetHealth() / 100f;
-            float sPct = playerStats.GetSatiety() / 100f;
-            float hyPct = playerStats.GetHydration() / 100f;
-            float ePct = playerStats.GetDailyEnergy() / playerStats.GetMaximumDailyEnergy();
-            float stPct = playerStats.GetStamina() / 100f;
+            float hPct = GetPercentage(playerStats.GetHealth(), playerStats.GetMaximumHealth());
+            float sPct = GetPercentage(playerStats.GetSatiety(), playerStats.GetMaximumSatiety());
+            float hyPct = GetPercentage(playerStats.GetHydration(), playerStats.GetMaximumHydration());
+            float ePct = GetPercentage(playerStats.GetDailyEnergy(), playerStats.GetMaximumDailyEnergy());
+            float stPct = GetPercentage(playerStats.GetStamina(), playerStats.GetMaximumStamina());
 
             // Update horizontal bars and apply pulsing
             if (healthSlider != null) { healthSlider.value = hPct; UpdateFillColor(healthFill, origHealth, hPct); }
@@ -173,6 +192,20 @@ namespace StayClose.Game.UI
                 bloodVignette.color = vColor;
             }
         }
+
+        private void RefreshCubStats()
+        {
+            float hPct = GetPercentage(cubStats.GetHealth(), cubStats.GetMaximumHealth());
+            float sPct = GetPercentage(cubStats.GetSatiety(), cubStats.GetMaximumSatiety());
+            float hyPct = GetPercentage(cubStats.GetHydration(), cubStats.GetMaximumHydration());
+
+            if (cubHealthSlider != null) { cubHealthSlider.value = hPct; UpdateFillColor(cubHealthFill, origCubHealth, hPct); }
+            if (cubSatietyRing != null) { cubSatietyRing.fillAmount = sPct; UpdateFillColor(cubSatietyRing, origCubSatiety, sPct); }
+            if (cubHydrationRing != null) { cubHydrationRing.fillAmount = hyPct; UpdateFillColor(cubHydrationRing, origCubHydration, hyPct); }
+        }
+
+        private static float GetPercentage(float value, float maximum) =>
+            maximum > 0f ? Mathf.Clamp01(value / maximum) : 0f;
 
         private void UpdateFillColor(Image fill, Color origColor, float percentage)
         {

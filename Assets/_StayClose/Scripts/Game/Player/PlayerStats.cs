@@ -32,7 +32,7 @@ namespace StayClose.Game.Player
         [SerializeField] private float staminaRecoveryRate = 15f;
         [SerializeField] private float sprintRecoveryThreshold = 30f;
         [SerializeField, Min(0f)] private float energyUsePerGameHour = 8f;
-        [SerializeField] private float satietyDrain = 0.3f;
+        [SerializeField] private float satietyDrain = 0.26666668f;
         [SerializeField] private float hydrationDrain = 0.4f;
         [Tooltip("Pod touto hodnotou je potreba povazovana za nizku.")]
         [SerializeField, Min(0f)] private float lowStatThreshold = 20f;
@@ -101,10 +101,11 @@ namespace StayClose.Game.Player
             satiety = Mathf.Max(0, satiety - satietyDrain * elapsedTime);
             hydration = Mathf.Max(0, hydration - hydrationDrain * elapsedTime);
 
-            // Severe starvation/dehydration damages health
+            // One empty need causes 20% damage, both empty needs cause full damage.
             if (satiety == 0 || hydration == 0)
             {
-                TakeDamage(2f * elapsedTime);
+                float damageMultiplier = satiety == 0 && hydration == 0 ? 1f : 0.2f;
+                TakeDamage(2f * damageMultiplier * elapsedTime);
             }
         }
 
@@ -280,7 +281,9 @@ namespace StayClose.Game.Player
 
         public bool IsAlive() => !isDead;
         public float GetHealth() => health;
+        public float GetMaximumHealth() => maxHealth;
         public float GetSatiety() => satiety;
+        public float GetMaximumSatiety() => maxSatiety;
         public float GetHydration() => hydration;
         public float GetMaximumHydration() => maxHydration;
         public float GetStamina() => stamina;

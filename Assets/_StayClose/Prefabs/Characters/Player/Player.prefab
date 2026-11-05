@@ -396,7 +396,7 @@ MonoBehaviour:
   staminaRecoveryRate: 15
   sprintRecoveryThreshold: 30
   energyUsePerGameHour: 8
-  satietyDrain: 0.3
+  satietyDrain: 0.26666668
   hydrationDrain: 0.4
   lowStatThreshold: 20
   starvingEnergyMultiplier: 2

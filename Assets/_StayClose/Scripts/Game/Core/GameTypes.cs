@@ -16,6 +16,10 @@ namespace StayClose.Game.Core
 
     public enum CubStage
     {
+        Newborn = 0,
+        Weaning = 1,
+        WaterTrips = 2,
+        Companion = 3
     }
 
     public enum CubMode
