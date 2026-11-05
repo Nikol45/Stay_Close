@@ -80,7 +80,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3714e8a8b0519d64f80f7724c982666f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Save.SaveManager
-  loadCheckpointOnStart: 1
+  loadCheckpointOnStart: 0
   gameConfig: {fileID: 11400000, guid: 1ade711ae78c1de45956223b16323ca4, type: 2}
 --- !u!114 &8000000000000000001
 MonoBehaviour:

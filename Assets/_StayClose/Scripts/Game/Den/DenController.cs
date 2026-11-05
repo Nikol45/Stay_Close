@@ -15,6 +15,7 @@ namespace StayClose.Game.Den
     [DisallowMultipleComponent]
     public class DenController : Interactable
     {
+        private const float SleepGameHours = 10f;
         // Reference to the BoxCollider that defines the sleep zone within the den.
         [SerializeField] private BoxCollider sleepZone;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
@@ -292,10 +293,10 @@ namespace StayClose.Game.Den
         private void CompleteSleep()
         {
             if (!CanContinueSleep()) return;
-            clock.AdvanceToMorning();
+            clock.AdvanceHours(SleepGameHours);
             UpdateFreshness();
             dayProgression.StartNextDay();
-            // Ranny checkpoint vznika az po dokonceni vsetkych zmien spanku.
+            // Checkpoint vznika az po dokonceni vsetkych zmien spanku.
             saveManager.TryCreateCheckpoint();
         }
 

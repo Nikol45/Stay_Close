@@ -30,7 +30,7 @@ namespace StayClose.Game.Save
         private static string RecoveryPath => Path.Combine(Application.persistentDataPath, RecoveryFileName);
 
         [Tooltip("Pri spusteni sceny pokracuje z posledneho ulozeneho checkpointu.")]
-        [SerializeField] private bool loadCheckpointOnStart = true;
+        [SerializeField] private bool loadCheckpointOnStart = false;
 
         private GameClock clock;
         private DayProgression dayProgression;
