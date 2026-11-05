@@ -321,6 +321,14 @@ namespace StayClose.Game.Player
             ResetFollow();
         }
 
+        public void RefreshAfterRestore()
+        {
+            ResetFollow();
+            if (target == null) return;
+            if (firstPerson) FollowFirstPerson();
+            else FollowTarget(0f);
+        }
+
         private void ResetFollow()
         {
             movement = target != null ? target.GetComponentInParent<PlayerController>() : null;

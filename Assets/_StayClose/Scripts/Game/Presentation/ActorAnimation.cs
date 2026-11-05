@@ -147,7 +147,7 @@ namespace StayClose.Game.Presentation
                 playerController.SetMovementLocked(false);
         }
 
-        private void OnDisable()
+        public void CancelAction()
         {
             if (!IsBusy)
                 return;
@@ -161,5 +161,7 @@ namespace StayClose.Game.Presentation
 
             EndAction();
         }
+
+        private void OnDisable() => CancelAction();
     }
 }

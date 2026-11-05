@@ -2,6 +2,7 @@
 
 using UnityEngine;
 using StayClose.Game.Core;
+using StayClose.Game.Save;
 
 namespace StayClose.Game.Cub
 {
@@ -45,5 +46,27 @@ namespace StayClose.Game.Cub
 
         public CubStage GetStage() => stage;
         public CubStats GetStats() => stats;
+
+        public CubMovementSaveData CaptureState() => new CubMovementSaveData
+        {
+            stage = stage,
+            position = transform.position,
+            rotation = transform.rotation
+        };
+
+        public void RestoreState(CubMovementSaveData data)
+        {
+            stage = data.stage;
+            transform.SetPositionAndRotation(data.position, data.rotation);
+            var body = GetComponent<Rigidbody>();
+            if (body == null) return;
+            body.position = data.position;
+            body.rotation = data.rotation;
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+        }
     }
 }

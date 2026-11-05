@@ -66,6 +66,7 @@ namespace StayClose.Game.Player
         private GameClock clock;
         private DayProgression dayProgression;
         private SaveManager saveManager;
+        private GameController gameController;
         private PlayerInventory inventory;
         private PlayerController movement;
         private int staminaSpentFrame = -1;
@@ -87,6 +88,7 @@ namespace StayClose.Game.Player
 
         private void Start()
         {
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock) ||
                 !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression) ||
                 !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager))
@@ -187,6 +189,7 @@ namespace StayClose.Game.Player
 
         private void CheckDeath()
         {
+            if (gameController != null && gameController.HasFailed) return;
             if (health <= 0 && !isDead)
             {
                 isDead = true;
@@ -216,8 +219,12 @@ namespace StayClose.Game.Player
 
         public void TriggerRespawn()
         {
+            if (gameController != null && gameController.HasFailed) return;
             StartCoroutine(RespawnSequence());
         }
+
+        // Zlyhanie po smrti mladata ma prednost pred rozbehnutou obrazovkou smrti matky.
+        public void CancelDeathPresentation() => StopAllCoroutines();
 
         private IEnumerator RespawnSequence()
         {
@@ -396,7 +403,8 @@ namespace StayClose.Game.Player
                 satiety = satiety,
                 hydration = hydration,
                 stamina = stamina,
-                dailyEnergy = dailyEnergy
+                dailyEnergy = dailyEnergy,
+                isExhausted = isExhausted
             };
         }
 
@@ -408,7 +416,9 @@ namespace StayClose.Game.Player
             stamina = Mathf.Clamp(data.stamina, 0f, absoluteMaxStamina);
             dailyEnergy = Mathf.Clamp(data.dailyEnergy, 0f, maximumDailyEnergy);
             isDead = false;
-            isExhausted = false;
+            isExhausted = stamina <= 0.5f || (data.isExhausted
+                && stamina < Mathf.Min(sprintRecoveryThreshold, GetMaximumStamina()));
+            staminaSpentFrame = -1;
         }
     }
 

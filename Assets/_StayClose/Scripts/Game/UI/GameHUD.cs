@@ -7,6 +7,7 @@ using StayClose.Game.Player;
 using System.Collections;
 using StayClose.Game.Interaction;
 using StayClose.Game.Cub;
+using UnityEngine.EventSystems;
 
 namespace StayClose.Game.UI
 {
@@ -33,6 +34,7 @@ namespace StayClose.Game.UI
 
         [Header("Death Menu")]
         [SerializeField] private GameObject deathPanel;
+        [SerializeField] private Text deathTitle;
         [SerializeField] private Text restartText;
         [SerializeField] private Button restartButton;
         [SerializeField] private Button menuButton;
@@ -52,11 +54,20 @@ namespace StayClose.Game.UI
         private Text careText;
         private GameObject nursingBar;
         private RectTransform messageLayer;
+        private RectTransform deathLayer;
+        private Text deathMessage;
+        private string playerDeathTitle;
+        public bool FailureMenuReady { get; private set; }
         private Image cubHealthFill;
         private Color origCubHealth, origCubSatiety, origCubHydration;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
         private Image healthFill, staminaFill;
+
+        private void Awake()
+        {
+            if (deathTitle != null) playerDeathTitle = deathTitle.text;
+        }
 
         private void Start() 
         {
@@ -175,6 +186,7 @@ namespace StayClose.Game.UI
         private void OnDestroy()
         {
             if (messageLayer != null) Destroy(messageLayer.gameObject);
+            if (deathLayer != null) Destroy(deathLayer.gameObject);
             if (aimSprite != null)
                 Destroy(aimSprite);
             if (aimTexture != null)
@@ -319,27 +331,28 @@ namespace StayClose.Game.UI
             gameObject.SetActive(visible);
         }
 
-        public IEnumerator FadeOut(float duration)
+        public IEnumerator FadeOut(float duration, bool unscaled = false)
         {
             if (fadeScreen == null) yield break;
             fadeScreen.gameObject.SetActive(true);
+            float startAlpha = fadeScreen.color.a;
             float elapsed = 0f;
             while (elapsed < duration)
             {
-                elapsed += Time.deltaTime;
-                fadeScreen.color = new Color(0, 0, 0, elapsed / duration);
+                elapsed += unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
+                fadeScreen.color = new Color(0, 0, 0, Mathf.Lerp(startAlpha, 1f, elapsed / duration));
                 yield return null;
             }
             fadeScreen.color = new Color(0, 0, 0, 1);
         }
 
-        public IEnumerator FadeIn(float duration)
+        public IEnumerator FadeIn(float duration, bool unscaled = false)
         {
             if (fadeScreen == null) yield break;
             float elapsed = 0f;
             while (elapsed < duration)
             {
-                elapsed += Time.deltaTime;
+                elapsed += unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
                 fadeScreen.color = new Color(0, 0, 0, 1f - (elapsed / duration));
                 yield return null;
             }
@@ -349,6 +362,12 @@ namespace StayClose.Game.UI
 
         public void ShowDeathMenu(int currentDay, PlayerStats stats)
         {
+            FailureMenuReady = false;
+            if (deathTitle != null) deathTitle.text = playerDeathTitle;
+            if (deathMessage != null) deathMessage.gameObject.SetActive(false);
+            SetDeathMenuInteraction(true);
+            if (restartButton != null) restartButton.interactable = true;
+            if (menuButton != null) menuButton.interactable = true;
             if (deathPanel != null) deathPanel.SetActive(true);
             if (restartText != null) restartText.text = $"Restart from day {currentDay}";
             
@@ -367,7 +386,107 @@ namespace StayClose.Game.UI
 
         public void HideDeathMenu()
         {
+            FailureMenuReady = false;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             if (deathPanel != null) deathPanel.SetActive(false);
+        }
+
+        public void PrepareCubFailure()
+        {
+            if (deathLayer == null)
+            {
+                Canvas canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                deathLayer = new GameObject("DeathScreen", typeof(RectTransform), typeof(Canvas),
+                    typeof(GraphicRaycaster)).GetComponent<RectTransform>();
+                deathLayer.SetParent(canvas.rootCanvas.transform, false);
+                StretchToScreen(deathLayer);
+                Canvas overlay = deathLayer.GetComponent<Canvas>();
+                overlay.overrideSorting = true;
+                overlay.sortingOrder = 200;
+                // Existujuce vizualy presunieme mimo malej skupiny potrieb, aby zakryli cely obraz.
+                if (fadeScreen != null)
+                {
+                    fadeScreen.transform.SetParent(deathLayer, false);
+                    StretchToScreen(fadeScreen.rectTransform);
+                    fadeScreen.raycastTarget = true;
+                }
+                if (deathPanel != null)
+                {
+                    deathPanel.transform.SetParent(deathLayer, false);
+                    StretchToScreen((RectTransform)deathPanel.transform);
+                }
+            }
+            HideDeathMenu();
+        }
+
+        private static void StretchToScreen(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        private void SetDeathMenuInteraction(bool enabled)
+        {
+            if (deathPanel == null) return;
+            CanvasGroup group = deathPanel.GetComponent<CanvasGroup>();
+            if (group == null) group = deathPanel.AddComponent<CanvasGroup>();
+            group.interactable = enabled;
+            group.blocksRaycasts = true;
+        }
+
+        public IEnumerator ShowCubFailureMenu(GameController controller, int checkpointDay, string error)
+        {
+            FailureMenuReady = false;
+            SetDeathMenuInteraction(false);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            if (deathTitle != null) deathTitle.text = "Mláďa neprežilo";
+            if (deathPanel != null) deathPanel.SetActive(true);
+            if (restartText != null) restartText.text = checkpointDay > 0
+                ? $"Skúsiť znova\n<size=16>Checkpoint: deň {checkpointDay}</size>" : "Skúsiť znova";
+            if (restartButton != null)
+            {
+                restartButton.interactable = false;
+                restartButton.onClick = new Button.ButtonClickedEvent();
+                restartButton.onClick.AddListener(controller.RetryAfterCubDeath);
+            }
+            if (menuButton != null)
+            {
+                menuButton.interactable = false;
+                Text label = menuButton.GetComponentInChildren<Text>(true);
+                if (label != null) label.text = "Hlavné menu";
+                menuButton.onClick = new Button.ButtonClickedEvent();
+                menuButton.onClick.AddListener(controller.ReturnToMenuAfterCubDeath);
+            }
+            if (deathMessage == null && deathTitle != null)
+            {
+                deathMessage = Instantiate(deathTitle, deathPanel.transform);
+                deathMessage.name = "FailureMessage";
+                deathMessage.fontSize = 20;
+                deathMessage.rectTransform.anchoredPosition = new Vector2(0, -180);
+                deathMessage.rectTransform.sizeDelta = new Vector2(800, 70);
+            }
+            if (deathMessage != null)
+            {
+                deathMessage.text = !string.IsNullOrEmpty(error) ? error
+                    : checkpointDay > 0 ? string.Empty : "Nie je dostupný platný checkpoint.";
+                deathMessage.gameObject.SetActive(true);
+            }
+            // Drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie.
+            float readyAt = Time.unscaledTime + 0.2f;
+            do
+            {
+                if (GameInput.IsMenuActivationHeld()) readyAt = Time.unscaledTime + 0.2f;
+                yield return null;
+            } while (Time.unscaledTime < readyAt || GameInput.IsMenuActivationHeld());
+            if (restartButton != null) restartButton.interactable = checkpointDay > 0;
+            if (menuButton != null) menuButton.interactable = true;
+            SetDeathMenuInteraction(true);
+            FailureMenuReady = true;
+            Button selection = checkpointDay > 0 ? restartButton : menuButton;
+            if (EventSystem.current != null && selection != null)
+                EventSystem.current.SetSelectedGameObject(selection.gameObject);
         }
     }
 }

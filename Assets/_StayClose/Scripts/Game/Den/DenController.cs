@@ -42,7 +42,7 @@ namespace StayClose.Game.Den
         public bool CanAccessStorage() => isActiveAndEnabled && !isSleeping && Time.timeScale > 0f
             && inventory != null && inventory.CanUseItems() && storageAccess != null && storageAccess.IsInReach(inventory);
 
-        public bool CanSaveManually() => isActiveAndEnabled && !isSleeping && inventory != null
+        public bool CanSaveManually() => isActiveAndEnabled && !HasFailed && !isSleeping && inventory != null
             && playerStats != null && playerStats.IsAlive()
             && (playerController == null || (!playerController.IsMovementLocked && !playerController.IsPouncing()))
             && (playerAnimation == null || !playerAnimation.IsBusy)
@@ -111,8 +111,11 @@ namespace StayClose.Game.Den
         private PlayerController playerController;
         private ActorAnimation playerAnimation;
         private GameInput gameInput;
+        private GameController gameController;
         private bool isSleeping;
         private bool clockWasRunning;
+        public bool IsSleeping => isSleeping;
+        private bool HasFailed => gameController != null && gameController.HasFailed;
 
         private int lastSleepFrame = -1;
 
@@ -148,6 +151,7 @@ namespace StayClose.Game.Den
             playerController = playerStats.GetComponent<PlayerController>();
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
             inventory = playerStats.GetComponent<PlayerInventory>();
@@ -220,7 +224,7 @@ namespace StayClose.Game.Den
 
         public bool CanSleep(bool fromMenu = false)
         {
-            return isActiveAndEnabled && !isSleeping && Time.timeScale > 0f &&
+            return isActiveAndEnabled && !HasFailed && !isSleeping && Time.timeScale > 0f &&
                 (gameInput == null || gameInput.GameplayEnabled || (fromMenu && denPanel != null && denPanel.IsOpen())) &&
                 (playerController == null || (!playerController.IsMovementLocked && !playerController.IsPouncing())) &&
                 (playerAnimation == null || !playerAnimation.IsBusy) &&
@@ -259,32 +263,35 @@ namespace StayClose.Game.Den
         private IEnumerator SleepRoutine()
         {
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
-                yield return new WaitUntil(() => playerAnimation == null || !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
+                yield return new WaitUntil(() => !CanContinueSleep() || playerAnimation == null || !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
 
             float progress = 0f;
             float restRestore = Mathf.Max(0f, playerStats.GetMaximumRest() - playerStats.GetRest());
             while (progress < 1f)
             {
-                if (!playerStats.IsAlive()) { FinishSleep(); yield break; }
+                if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 float next = Mathf.Min(1f, progress + Time.deltaTime / Mathf.Max(0.1f, sleepStatsDuration));
                 float portion = next - progress;
                 playerStats.ApplySleep(portion, restRestore);
                 if (cubStats != null) cubStats.ApplySleep(portion);
+                if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 progress = next;
                 if (progress < 1f) yield return null;
             }
 
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
             CompleteSleep();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
                 playerAnimation.WakeUp();
-                yield return new WaitUntil(() => playerAnimation == null || !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
+                yield return new WaitUntil(() => !CanContinueSleep() || playerAnimation == null || !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
             }
             FinishSleep();
         }
 
         private void CompleteSleep()
         {
+            if (!CanContinueSleep()) return;
             clock.AdvanceToMorning();
             UpdateFreshness();
             dayProgression.StartNextDay();
@@ -292,21 +299,26 @@ namespace StayClose.Game.Den
             saveManager.TryCreateCheckpoint();
         }
 
-        private void FinishSleep()
+        private bool CanContinueSleep() => isSleeping && !HasFailed && playerStats != null && playerStats.IsAlive()
+            && (cubStats == null || cubStats.IsAlive());
+
+        private void FinishSleep(bool restoreClock = true)
         {
-            if (isSleeping && clock != null)
+            if (isSleeping && restoreClock && !HasFailed && clock != null)
                 clock.SetRunning(clockWasRunning);
             if (isSleeping && playerController != null)
                 playerController.SetMovementLocked(false);
             isSleeping = false;
         }
 
-        private void OnDisable()
+        public void CancelSleep(bool restoreClock = true)
         {
+            if (!isSleeping) return;
             StopAllCoroutines();
-            if (isSleeping && playerAnimation != null)
-                playerAnimation.WakeUp();
-            FinishSleep();
+            if (playerAnimation != null) playerAnimation.CancelAction();
+            FinishSleep(restoreClock);
         }
+
+        private void OnDisable() => CancelSleep();
     }
 }

@@ -3,13 +3,14 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using StayClose.Game.Core;
 
 namespace StayClose.Game.Save
 {
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         public int version = CurrentVersion;
         public long savedAtUtcTicks;
@@ -17,6 +18,9 @@ namespace StayClose.Game.Save
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
         public PlayerMovementSaveData playerMovement;
+        public bool hasCub;
+        public CubStatsSaveData cubStats;
+        public CubMovementSaveData cubMovement;
         // inventar je volitelny, scena ho nemusi obsahovat
         public bool hasInventory;
         public ContainerSaveData inventory;
@@ -58,11 +62,15 @@ namespace StayClose.Game.Save
         public float hydration;
         public float stamina;
         public float dailyEnergy;
+        public bool isExhausted;
     }
 
     [Serializable]
     public class CubStatsSaveData
     {
+        public float health;
+        public float satiety;
+        public float hydration;
     }
 
     [Serializable]
@@ -75,6 +83,9 @@ namespace StayClose.Game.Save
     [Serializable]
     public class CubMovementSaveData
     {
+        public CubStage stage;
+        public Vector3 position;
+        public Quaternion rotation;
     }
 
     [Serializable]

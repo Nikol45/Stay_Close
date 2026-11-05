@@ -646,7 +646,7 @@ namespace StayClose.Game.Player
             highlightedTarget = null;
         }
 
-        private void OnDisable()
+        public void CancelHunt()
         {
             StopAllCoroutines();
             
@@ -662,6 +662,8 @@ namespace StayClose.Game.Player
             if (indicator != null)
                 indicator.Hide();
         }
+
+        private void OnDisable() => CancelHunt();
 
         private void OnDrawGizmosSelected()
         {

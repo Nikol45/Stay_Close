@@ -11,6 +11,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.World;
+using StayClose.Game.Cub;
 
 namespace StayClose.Game.Save
 {
@@ -36,7 +37,13 @@ namespace StayClose.Game.Save
         private PlayerStats playerStats;
         private PlayerController playerController;
         private PlayerInventory playerInventory;
+        private CubController cub;
+        private CubCare cubCare;
+        private GameController gameController;
         private SaveData latestCheckpoint;
+
+        private bool HasFailed => gameController != null && gameController.HasFailed;
+        private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
 
@@ -61,6 +68,9 @@ namespace StayClose.Game.Save
 
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
+            SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
+            if (cub != null) cubCare = cub.GetComponent<CubCare>();
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
             if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
             {
@@ -75,7 +85,7 @@ namespace StayClose.Game.Save
 
         public bool TryCreateCheckpoint()
         {
-            if (!isActiveAndEnabled)
+            if (!isActiveAndEnabled || !CanSaveProgress)
                 return false;
 
             SaveData data = CreateSaveData();
@@ -93,14 +103,29 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreLatestCheckpoint()
         {
-            if (!isActiveAndEnabled || latestCheckpoint == null)
+            if (!isActiveAndEnabled || HasFailed || latestCheckpoint == null)
                 return false;
 
             return TryRestoreGame(latestCheckpoint);
         }
 
+        public bool TryGetFailureCheckpoint(out SaveData data)
+        {
+            return TryLoadCheckpoint(out data) && ValidateState(data) && data.playerStats.health > 0f;
+        }
+
+        public bool TryRestoreFailureCheckpoint()
+        {
+            // Iba zlyhanie pouziva tuto cestu bez pritomnosti pri brlohu a bez zalohy mrtveho priebehu.
+            if (!isActiveAndEnabled || !HasFailed || !TryGetFailureCheckpoint(out SaveData data)
+                || !TryRestoreGame(data, false, true)) return false;
+            latestCheckpoint = data;
+            return true;
+        }
+
         public SaveData CreateSaveData()
         {
+            if (cubCare != null) cubCare.StopNursing();
             if (decay != null) decay.UpdateFreshness();
             SaveData data = new SaveData
             {
@@ -114,6 +139,9 @@ namespace StayClose.Game.Save
                 world = world != null ? world.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
                 clock = clock.CaptureState(),
+                hasCub = cub != null,
+                cubStats = cub != null ? cub.GetStats().CaptureState() : null,
+                cubMovement = cub != null ? cub.CaptureState() : null,
                 playerStats = playerStats.CaptureState(),
                 playerMovement = new PlayerMovementSaveData
                 {
@@ -136,9 +164,10 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreGame(SaveData data) => TryRestoreGame(data, false);
 
-        private bool TryRestoreGame(SaveData data, bool backupBeforeRestore)
+        private bool TryRestoreGame(SaveData data, bool backupBeforeRestore, bool fromFailure = false)
         {
-            if (!ValidateState(data)) return false;
+            if (cubCare != null) cubCare.StopNursing();
+            if ((HasFailed && !fromFailure) || !ValidateState(data)) return false;
             List<WorldItem> prepared = null;
             if (data.hasWorldItems && !world.TryPrepareRestore(data.world, out prepared)) return false;
             // Ciel je uz overeny a pripraveny. Bez uspesnej zalohy nic nenacitame.
@@ -156,7 +185,6 @@ namespace StayClose.Game.Save
             {
                 dayProgression.RestoreState(data.progress);
                 clock.RestoreState(data.clock);
-                playerStats.RestoreState(data.playerStats);
                 if (playerController != null)
                     playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
                 else playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
@@ -172,6 +200,16 @@ namespace StayClose.Game.Save
                     den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
+                // Najprv zasoby: postih kapacity staminy sa odvodi od obnovenej zataze.
+                playerStats.RestoreState(data.playerStats);
+                if (data.hasCub)
+                {
+                    cub.RestoreState(data.cubMovement);
+                    cub.GetStats().RestoreState(data.cubStats);
+                }
+                Physics.SyncTransforms();
+                PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
+                if (camera != null) camera.RefreshAfterRestore();
             }
             finally
             {
@@ -183,7 +221,8 @@ namespace StayClose.Game.Save
 
         public bool TrySaveManual()
         {
-            if (!isActiveAndEnabled || den == null || !den.CanSaveManually()) return false;
+            if (cubCare != null) cubCare.StopNursing();
+            if (!isActiveAndEnabled || !CanSaveProgress || den == null || !den.CanSaveManually()) return false;
             var previous = GetManualHistory();
             SaveData data = CreateSaveData();
             if (previous.Count > 0) data.savedAtUtcTicks = Math.Max(data.savedAtUtcTicks, previous[0].SavedAtUtcTicks + 1);
@@ -210,7 +249,8 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreSelected(string id)
         {
-            if (!isActiveAndEnabled || den == null || !den.CanSaveManually()) return false;
+            if (cubCare != null) cubCare.StopNursing();
+            if (!isActiveAndEnabled || HasFailed || den == null || !den.CanSaveManually()) return false;
             // Prijimame iba konkretny zaznam zo zoznamu, nie lubovolnu cestu.
             SaveEntry selected = GetLoadEntries().Find(entry => entry.Id == id);
             return selected != null && TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data)
@@ -252,6 +292,8 @@ namespace StayClose.Game.Save
         private bool ValidateState(SaveData data)
         {
             if (!IsValid(data) || data.scenePath != gameObject.scene.path || gameConfig == null) return false;
+            // Stary stav bez mladata nesmieme doplnit vymyslenymi plnymi potrebami.
+            if (data.hasCub != (cub != null) || (data.version < 3 && cub != null)) return false;
             var identities = new HashSet<string>();
             if (data.hasInventory)
             {
@@ -268,7 +310,7 @@ namespace StayClose.Game.Save
             else if (den != null) return false;
             if (data.hasWorldItems)
             {
-                if (world == null || data.world?.items == null) return false;
+                if (world == null || !world.CanRestoreState(data.world)) return false;
                 foreach (var item in data.world.items)
                     if (item?.item == null || string.IsNullOrEmpty(item.item.instanceId) || !identities.Add(item.item.instanceId)) return false;
             }
@@ -348,7 +390,7 @@ namespace StayClose.Game.Save
 
         private static bool IsValid(SaveData data)
         {
-            return data != null && data.version == SaveData.CurrentVersion
+            return data != null && (data.version == 2 || data.version == SaveData.CurrentVersion)
                 && data.progress != null && data.clock != null
                 && data.playerStats != null && data.playerMovement != null
                 && data.savedAtUtcTicks >= 0 && data.savedAtUtcTicks < DateTime.MaxValue.Ticks
@@ -358,7 +400,18 @@ namespace StayClose.Game.Save
                 && WorldController.Finite(data.playerMovement.position) && WorldController.Finite(data.playerMovement.rotation)
                 && WorldController.Finite(data.playerStats.health) && WorldController.Finite(data.playerStats.satiety)
                 && WorldController.Finite(data.playerStats.hydration) && WorldController.Finite(data.playerStats.stamina)
-                && WorldController.Finite(data.playerStats.dailyEnergy);
+                && WorldController.Finite(data.playerStats.dailyEnergy)
+                && (!data.hasCub || (data.version >= 3 && IsValidCub(data)));
+        }
+
+        private static bool IsValidCub(SaveData data)
+        {
+            return data.cubStats != null && data.cubMovement != null
+                && WorldController.Finite(data.cubStats.health) && data.cubStats.health > 0f
+                && WorldController.Finite(data.cubStats.satiety) && data.cubStats.satiety >= 0f
+                && WorldController.Finite(data.cubStats.hydration) && data.cubStats.hydration >= 0f
+                && Enum.IsDefined(typeof(CubStage), data.cubMovement.stage)
+                && WorldController.Finite(data.cubMovement.position) && WorldController.Finite(data.cubMovement.rotation);
         }
     }
 }

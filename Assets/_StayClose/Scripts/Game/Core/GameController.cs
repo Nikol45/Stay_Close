@@ -3,6 +3,10 @@
 using StayClose.Game.Save;
 using StayClose.Game.UI;
 using StayClose.Game.Player;
+using StayClose.Game.Cub;
+using StayClose.Game.Den;
+using StayClose.Game.Presentation;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -24,6 +28,17 @@ namespace StayClose.Game.Core
 
         private PlayerStats playerStats;
         private bool playerWasAlive;
+        private CubStats cubStats;
+        private CubCare cubCare;
+        private DenController den;
+        private GameClock clock;
+        private SaveManager saveManager;
+        private GameHUD hud;
+        private bool failureTransition;
+        private bool clockBeforeFailure;
+        private float timeScaleBeforeFailure;
+
+        public bool HasFailed { get; private set; }
 
         public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
@@ -40,11 +55,18 @@ namespace StayClose.Game.Core
                 SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel);
                 SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denPanel, false);
+                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
+                SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
+                if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
+                SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
+                SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager, false);
+                hud = FindFirstObjectByType<GameHUD>();
             }
         }
 
         private void OnEnable()
         {
+            if (cubStats != null) cubStats.Died += HandleCubDeath;
             RefreshInputState();
         }
 
@@ -69,6 +91,8 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
+            if (HasFailed) return;
+            if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
                 return;
 
@@ -104,7 +128,7 @@ namespace StayClose.Game.Core
 
         public void PauseGame()
         {
-            if (paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
+            if (HasFailed || paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
                 return;
 
             if (inventoryPanel != null)
@@ -122,7 +146,7 @@ namespace StayClose.Game.Core
 
         public void ResumeGame()
         {
-            if (!paused)
+            if (HasFailed || !paused)
                 return;
 
             paused = false;
@@ -133,7 +157,7 @@ namespace StayClose.Game.Core
 
         private void ToggleInventory()
         {
-            if (paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null)
+            if (HasFailed || paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null)
                 return;
 
             if (IsDenMenuOpen) { denPanel.Close(); return; }
@@ -148,12 +172,12 @@ namespace StayClose.Game.Core
             if (gameInput == null || menuController == null)
                 return;
 
-            bool inventoryOpen = isActiveAndEnabled && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
+            bool inventoryOpen = isActiveAndEnabled && !HasFailed && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
             if (inventoryPanel != null)
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !paused && !inventoryOpen && !IsDenMenuOpen && (playerStats == null || playerStats.IsAlive());
+                && !HasFailed && !paused && !inventoryOpen && !IsDenMenuOpen && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
                 sceneInput.SetGameplayEnabled(gameplayEnabled);
@@ -167,6 +191,101 @@ namespace StayClose.Game.Core
         {
             if (focused)
                 RefreshInputState();
+        }
+
+        private void HandleCubDeath()
+        {
+            if (HasFailed) return;
+            HasFailed = true;
+            failureTransition = true;
+            timeScaleBeforeFailure = paused ? previousTimeScale : Time.timeScale;
+            if (timeScaleBeforeFailure <= 0f) timeScaleBeforeFailure = 1f;
+            clockBeforeFailure = clock != null && (clock.IsRunning() || (den != null && den.IsSleeping));
+            if (cubCare != null) cubCare.StopNursing();
+            if (den != null) den.CancelSleep(false);
+            if (playerStats != null)
+            {
+                playerStats.CancelDeathPresentation();
+                var animation = playerStats.GetComponent<ActorAnimation>();
+                if (animation != null) animation.CancelAction();
+                var hunt = playerStats.GetComponent<PlayerHunt>();
+                if (hunt != null) hunt.CancelHunt();
+                var scent = playerStats.GetComponent<PlayerScent>();
+                if (scent != null) scent.StopScent();
+                var movement = playerStats.GetComponent<PlayerController>();
+                if (movement != null) movement.SetMovementLocked(true);
+            }
+            if (inventoryPanel != null) { inventoryPanel.Close(); inventoryPanel.SetVisible(false); }
+            if (denPanel != null) denPanel.Close();
+            menuController.HideMenu();
+            paused = false;
+            if (clock != null) clock.SetRunning(false);
+            Time.timeScale = 0f;
+            RefreshInputState();
+            StartCoroutine(CubFailureSequence());
+        }
+
+        private IEnumerator CubFailureSequence()
+        {
+            if (hud != null)
+            {
+                hud.PrepareCubFailure();
+                hud.SetVisible(false);
+                yield return hud.FadeOut(0.75f, true);
+                yield return ShowCubFailureMenu();
+            }
+            else Debug.LogError("Obrazovka zlyhania potrebuje GameHUD.", this);
+            failureTransition = false;
+        }
+
+        private IEnumerator ShowCubFailureMenu(string error = "")
+        {
+            int day = saveManager != null && saveManager.TryGetFailureCheckpoint(out SaveData data)
+                ? data.progress.currentDay : 0;
+            yield return hud.ShowCubFailureMenu(this, day, error);
+        }
+
+        public void RetryAfterCubDeath()
+        {
+            if (!HasFailed || failureTransition || hud == null || !hud.FailureMenuReady) return;
+            failureTransition = true;
+            hud.HideDeathMenu();
+            StartCoroutine(RestoreAfterCubFailure());
+        }
+
+        private IEnumerator RestoreAfterCubFailure()
+        {
+            // Nechame zakrytie vykreslit este pred obnovou sveta.
+            yield return null;
+            bool restored = false;
+            try { restored = saveManager != null && saveManager.TryRestoreFailureCheckpoint(); }
+            catch (System.Exception exception) { Debug.LogError("Checkpoint sa nepodarilo obnovit: " + exception.Message, this); }
+            if (!restored)
+            {
+                yield return ShowCubFailureMenu("Checkpoint sa nepodarilo načítať.");
+                failureTransition = false;
+                yield break;
+            }
+            hud.SetVisible(true);
+            if (inventoryPanel != null) inventoryPanel.SetVisible(true);
+            yield return hud.FadeIn(0.75f, true);
+            HasFailed = false;
+            failureTransition = false;
+            if (playerStats != null)
+            {
+                var movement = playerStats.GetComponent<PlayerController>();
+                if (movement != null) movement.SetMovementLocked(false);
+            }
+            Time.timeScale = timeScaleBeforeFailure;
+            if (clock != null) clock.SetRunning(clockBeforeFailure);
+            playerWasAlive = playerStats == null || playerStats.IsAlive();
+            RefreshInputState();
+        }
+
+        public void ReturnToMenuAfterCubDeath()
+        {
+            if (HasFailed && !failureTransition && hud != null && hud.FailureMenuReady)
+                ReturnToMenu();
         }
 
         public void ReturnToMenu()
@@ -195,12 +314,15 @@ namespace StayClose.Game.Core
 
         private void OnDisable()
         {
+            if (cubStats != null) cubStats.Died -= HandleCubDeath;
+            StopAllCoroutines();
             // vypnutie ovladaca nesmie ponechat zastaveny cas
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
             if (denPanel != null) denPanel.Close();
             ResumeGame();
+            if (HasFailed) Time.timeScale = timeScaleBeforeFailure;
             RefreshInputState();
         }
     }

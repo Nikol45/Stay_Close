@@ -3,6 +3,7 @@
 using UnityEngine;
 using System;
 using StayClose.Game.Core;
+using StayClose.Game.Save;
 
 namespace StayClose.Game.Cub
 {
@@ -49,11 +50,12 @@ namespace StayClose.Game.Cub
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock)
                 || !SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother))
                 enabled = false;
-            CheckDeath();
         }
 
         private void Update()
         {
+            // Start v SaveManager najprv dokonci pripadnu obnovu celeho stavu.
+            CheckDeath();
             Tick(clock.GetDeltaTime());
         }
 
@@ -136,5 +138,21 @@ namespace StayClose.Game.Cub
         public float GetMaximumHealth() => Mathf.Max(1f, maxHealth);
         public float GetMaximumSatiety() => Mathf.Max(1f, maxSatiety);
         public float GetMaximumHydration() => Mathf.Max(1f, maxHydration);
+
+        public CubStatsSaveData CaptureState() => new CubStatsSaveData
+        {
+            health = health,
+            satiety = satiety,
+            hydration = hydration
+        };
+
+        public void RestoreState(CubStatsSaveData data)
+        {
+            // Obnova celeho stavu nevyvolava Died pre prechodne hodnoty.
+            health = Mathf.Clamp(data.health, 0f, GetMaximumHealth());
+            satiety = Mathf.Clamp(data.satiety, 0f, GetMaximumSatiety());
+            hydration = Mathf.Clamp(data.hydration, 0f, GetMaximumHydration());
+            isDead = health <= 0f;
+        }
     }
 }

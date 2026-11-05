@@ -828,6 +828,7 @@ MonoBehaviour:
   fadeScreen: {fileID: 238090288221364119}
   bloodVignette: {fileID: 8514975742297613882}
   deathPanel: {fileID: 5800468834959802934}
+  deathTitle: {fileID: 7680135876640322095}
   restartText: {fileID: 3354388668588275947}
   restartButton: {fileID: 6886767407325900880}
   menuButton: {fileID: 7829953380051723511}

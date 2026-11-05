@@ -183,24 +183,34 @@ namespace StayClose.Game.World
             return data;
         }
 
-        public bool TryPrepareRestore(WorldSaveData data, out List<WorldItem> prepared)
+        public bool CanRestoreState(WorldSaveData data)
         {
-            prepared = new List<WorldItem>();
             if (data?.items == null || config == null) return false;
             var objectIds = new HashSet<string>();
             var pieceIds = new HashSet<string>();
+            foreach (WorldItemSaveData entry in data.items)
+            {
+                ItemData definition = entry?.item != null ? config.FindItem(entry.item.itemId) : null;
+                WorldItem prefab = definition != null ? config.FindItemPrefab(definition.Id) : null;
+                if (prefab == null || string.IsNullOrEmpty(entry.objectId) || !objectIds.Add(entry.objectId)
+                    || string.IsNullOrEmpty(entry.item.instanceId) || !pieceIds.Add(entry.item.instanceId)
+                    || !Finite(entry.item.remainingFreshness) || entry.item.remainingFreshness < 0f
+                    || !Finite(entry.position) || !Finite(entry.scale) || !Finite(entry.rotation)
+                    || entry.scale.x <= 0f || entry.scale.y <= 0f || entry.scale.z <= 0f) return false;
+            }
+            return true;
+        }
+
+        public bool TryPrepareRestore(WorldSaveData data, out List<WorldItem> prepared)
+        {
+            prepared = new List<WorldItem>();
+            if (!CanRestoreState(data)) return false;
             try
             {
                 foreach (WorldItemSaveData entry in data.items)
                 {
-                    ItemData definition = entry?.item != null ? config.FindItem(entry.item.itemId) : null;
-                    WorldItem prefab = definition != null ? config.FindItemPrefab(definition.Id) : null;
-                    if (prefab == null || string.IsNullOrEmpty(entry.objectId) || !objectIds.Add(entry.objectId)
-                        || string.IsNullOrEmpty(entry.item.instanceId) || !pieceIds.Add(entry.item.instanceId)
-                        || !Finite(entry.item.remainingFreshness) || entry.item.remainingFreshness < 0f
-                        || !Finite(entry.position) || !Finite(entry.scale) || !Finite(entry.rotation)
-                        || entry.scale.x <= 0f || entry.scale.y <= 0f || entry.scale.z <= 0f)
-                    { DiscardPrepared(prepared); return false; }
+                    ItemData definition = config.FindItem(entry.item.itemId);
+                    WorldItem prefab = config.FindItemPrefab(definition.Id);
                     WorldItem item = Instantiate(prefab, entry.position, entry.rotation, LootRoot);
                     item.gameObject.SetActive(false);
                     item.transform.localScale = entry.scale;
