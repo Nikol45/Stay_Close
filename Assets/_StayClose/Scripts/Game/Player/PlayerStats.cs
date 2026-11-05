@@ -19,32 +19,45 @@ namespace StayClose.Game.Player
         [SerializeField] private float satiety = 100f;
         [SerializeField] private float hydration = 100f;
         [SerializeField] private float stamina = 100f;
-        [SerializeField] private float dailyEnergy = 100f;
+        // Nazov pola zostava kvoli existujucim prefabom a ulozeniam.
+        [SerializeField, InspectorName("Rest")] private float dailyEnergy = 100f;
 
         [Header("Stat Limits")]
         [SerializeField] private float maxHealth = 100f;
         [SerializeField] private float maxSatiety = 100f;
         [SerializeField] private float maxHydration = 100f;
-        [SerializeField, Min(1f)] private float maximumDailyEnergy = 100f;
+        [SerializeField, Min(1f), InspectorName("Maximum Rest")] private float maximumDailyEnergy = 100f;
         private float absoluteMaxStamina = 100f;
 
         [Header("Drain Rates & Thresholds")]
-        [SerializeField] private float staminaRecoveryRate = 15f;
+        [SerializeField, Min(0f)] private float staminaRecoveryRate = 18f;
         [SerializeField] private float sprintRecoveryThreshold = 30f;
-        [SerializeField, Min(0f)] private float energyUsePerGameHour = 8f;
-        [SerializeField] private float satietyDrain = 0.26666668f;
-        [SerializeField] private float hydrationDrain = 0.4f;
+        [SerializeField, Min(0.1f)] private float staminaLimitFallPerSecond = 30f;
+        [Header("Exhaustion and Rest")]
+        [SerializeField, Range(0f, 1f)] private float tiredThreshold = 0.4f;
+        [Tooltip("Dolna hranica plynuleho poklesu maxima staminy, pod nou sa postih uz nezvacsuje.")]
+        [SerializeField, Range(0f, 1f)] private float fullStaminaPenaltyThreshold = 0.26f;
+        [SerializeField, Range(0f, 1f)] private float exhaustedThreshold = 0.25f;
+        [SerializeField, Range(0f, 1f)] private float tiredMaximumStaminaMultiplier = 0.8f;
+        [SerializeField, Min(0f)] private float tiredStaminaRecoveryRate = 9f;
+        [SerializeField, Min(0f)] private float exhaustedStaminaRecoveryRate = 4.5f;
+        [SerializeField, Range(0.01f, 1f)] private float minimumMaximumStaminaMultiplier = 0.2f;
+        [SerializeField, Min(0f)] private float restCostPerStaminaPoint = 0.02f;
+        [Tooltip("Zaklad pre matku aj mlada, v bodoch za hernu hodinu.")]
+        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 6.666667f;
+        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 10f;
+        [SerializeField, Min(0f)] private float healthDamagePerGameHour = 50f;
         [Tooltip("Pod touto hodnotou je potreba povazovana za nizku.")]
         [SerializeField, Min(0f)] private float lowStatThreshold = 20f;
-        [Tooltip("Kolkokrat rychlejsie ubuda denna energia pri nulovej sytosti.")]
-        [SerializeField, Min(1f)] private float starvingEnergyMultiplier = 2f;
-        [Tooltip("Kolkokrat rychlejsie ubuda denna energia pri nulovej hydratacii.")]
-        [SerializeField, Min(1f)] private float dehydratedEnergyMultiplier = 2.5f;
+
+        [Header("Health Recovery")]
+        [SerializeField, Range(0f, 1f)] private float healthRecoveryThreshold = 0.8f;
+        [SerializeField, Min(0f)] private float healthRecoveryPerSecond = 0.2f;
 
         [Header("Sleep")]
         [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
         [SerializeField, Min(0f)] private float sleepSatietyCost = 25f;
-        [SerializeField, Min(0f)] private float sleepHydrationCost = 25f;
+        [SerializeField, Min(0f)] private float sleepHydrationCost = 30f;
 
         [Header("Death")]
         [Tooltip("Nizke statistiky po restarte doplni aspon na tuto hodnotu.")]
@@ -54,6 +67,8 @@ namespace StayClose.Game.Player
         private DayProgression dayProgression;
         private SaveManager saveManager;
         private PlayerInventory inventory;
+        private PlayerController movement;
+        private int staminaSpentFrame = -1;
         private bool isDead = false;
         private bool isExhausted = false;
         private CursorLockMode cursorLockBeforeDeath;
@@ -62,6 +77,7 @@ namespace StayClose.Game.Player
         private void Awake()
         {
             inventory = GetComponent<PlayerInventory>();
+            movement = GetComponent<PlayerController>();
             health = maxHealth;
             satiety = maxSatiety;
             hydration = maxHydration;
@@ -83,55 +99,84 @@ namespace StayClose.Game.Player
         {
             if (isDead) return;
 
-            Tick(Time.deltaTime);
-            UpdateDailyEnergy(clock.GetDeltaTime() / 3600f);
-
+            Tick(clock.GetDeltaTime());
         }
 
-        public void Tick(float elapsedTime)
+        private void LateUpdate()
         {
-            UpdateNeeds(elapsedTime);
-            UpdateStamina(elapsedTime);
+            if (!IsAlive() || Time.timeScale <= 0f) return;
+            float staminaLimit = GetMaximumStamina();
+            if (stamina > staminaLimit)
+                stamina = Mathf.MoveTowards(stamina, staminaLimit, Mathf.Max(0.1f, staminaLimitFallPerSecond) * Time.deltaTime);
+            if (clock == null || !clock.IsRunning()) return;
+            // Po FixedUpdate a vstupoch uz vieme, ci sa v tomto snimku platila akcia.
+            UpdateStamina(Time.deltaTime);
+            RecoverWithFullNeeds(Time.deltaTime);
+        }
+
+        // Potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania.
+        public void Tick(float elapsedGameSeconds)
+        {
+            if (isDead) return;
+            float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;
+            if (gameHours > 0f)
+            {
+                UpdateNeeds(gameHours);
+            }
             CheckDeath();
         }
 
-        private void UpdateNeeds(float elapsedTime)
+        private void UpdateNeeds(float gameHours)
         {
             // Standard drain
-            satiety = Mathf.Max(0, satiety - satietyDrain * elapsedTime);
-            hydration = Mathf.Max(0, hydration - hydrationDrain * elapsedTime);
+            satiety = Mathf.Max(0, satiety - GetSatietyDrainPerGameHour() * gameHours);
+            hydration = Mathf.Max(0, hydration - GetHydrationDrainPerGameHour() * gameHours);
 
             // One empty need causes 20% damage, both empty needs cause full damage.
             if (satiety == 0 || hydration == 0)
             {
                 float damageMultiplier = satiety == 0 && hydration == 0 ? 1f : 0.2f;
-                TakeDamage(2f * damageMultiplier * elapsedTime);
+                TakeDamage(Mathf.Max(0f, healthDamagePerGameHour) * damageMultiplier * gameHours);
             }
         }
 
-        private void UpdateDailyEnergy(float gameHours)
+        private void RecoverWithFullNeeds(float elapsedSeconds)
         {
-            // Hunger and thirst accelerate daily energy loss, empty needs even more
-            float energyDrainMultiplier = 1f;
-            if (satiety <= lowStatThreshold) energyDrainMultiplier += 1f;
-            if (hydration <= lowStatThreshold) energyDrainMultiplier += 1.5f;
-            if (satiety <= 0f) energyDrainMultiplier *= starvingEnergyMultiplier;
-            if (hydration <= 0f) energyDrainMultiplier *= dehydratedEnergyMultiplier;
+            if (health <= 0f || health >= maxHealth) return;
+            float threshold = Mathf.Clamp01(healthRecoveryThreshold);
+            // Vsetky tri potreby musia byt striktne nad prahom, stamina sa nepocita.
+            if (satiety > maxSatiety * threshold && hydration > maxHydration * threshold
+                && dailyEnergy > maximumDailyEnergy * threshold)
+                health = Mathf.Min(maxHealth, health + Mathf.Max(0f, healthRecoveryPerSecond) * elapsedSeconds);
+        }
 
-            SpendDailyEnergy(energyUsePerGameHour * energyDrainMultiplier * gameHours);
+        public float GetLowestNeedPercentage()
+        {
+            return Mathf.Clamp01(Mathf.Min(satiety / Mathf.Max(1f, maxSatiety),
+                hydration / Mathf.Max(1f, maxHydration), dailyEnergy / Mathf.Max(1f, maximumDailyEnergy)));
+        }
+
+        public float GetStaminaRecoveryRate()
+        {
+            float lowestNeed = GetLowestNeedPercentage();
+            // Od 25 % po nulu postupne klesa obnova z 9 na 4,5 bodu/s.
+            if (lowestNeed <= exhaustedThreshold)
+                return Mathf.Lerp(exhaustedStaminaRecoveryRate, tiredStaminaRecoveryRate,
+                    Mathf.InverseLerp(0f, exhaustedThreshold, lowestNeed));
+
+            // Rovnaky prechod 40-26 % ako pri maxime, medzi 26 a 25 % zostava 9 bodov/s.
+            return Mathf.Lerp(staminaRecoveryRate, tiredStaminaRecoveryRate,
+                Mathf.InverseLerp(tiredThreshold, fullStaminaPenaltyThreshold, lowestNeed));
         }
 
         private void UpdateStamina(float elapsedTime)
         {
             float currentMaxStamina = GetMaximumStamina();
 
-            if (stamina < currentMaxStamina)
+            if (stamina < currentMaxStamina && staminaSpentFrame != Time.frameCount
+                && (movement == null || (movement.IsGrounded && !movement.IsSprinting() && !movement.IsPouncing())))
             {
-                stamina = Mathf.Min(currentMaxStamina, stamina + staminaRecoveryRate * elapsedTime);
-            }
-            else if (stamina > currentMaxStamina)
-            {
-                stamina = currentMaxStamina;
+                stamina = Mathf.Min(currentMaxStamina, stamina + Mathf.Max(0f, GetStaminaRecoveryRate()) * elapsedTime);
             }
 
             // Remove exhaustion lock once threshold is met
@@ -194,7 +239,8 @@ namespace StayClose.Game.Player
             if (food == null || !food.IsEdible || !IsAlive()) return;
             satiety = Mathf.Min(maxSatiety, satiety + food.SatietyRestore);
             hydration = Mathf.Min(maxHydration, hydration + food.HydrationRestore);
-            stamina = Mathf.Min(GetMaximumStamina(), stamina + food.StaminaRestore);
+            // Jedlo nesmie skokovo odrezat prebytok, ktory este plynulo klesa k novemu limitu.
+            stamina = Mathf.Min(Mathf.Max(stamina, GetMaximumStamina()), stamina + food.StaminaRestore);
             if (stamina >= Mathf.Min(sprintRecoveryThreshold, GetMaximumStamina())) isExhausted = false;
         }
 
@@ -205,29 +251,55 @@ namespace StayClose.Game.Player
 
         public bool CanSpendStamina(float amount)
         {
-            return !isExhausted && stamina >= GetStaminaCost(amount);
+            return CanUseStamina()
+                && !isExhausted && Mathf.Min(stamina, GetMaximumStamina()) >= GetStaminaCost(amount);
         }
+
+        private bool CanUseStamina() => IsAlive() && Time.timeScale > 0f && clock != null && clock.IsRunning();
+
+        // Pounce nepotrebuje dosiahnut prah obnovy po vycerpani, staci akykolvek kladny zvysok.
+        public bool CanChargePounce() => CanUseStamina() && Mathf.Min(stamina, GetMaximumStamina()) > 0f;
 
         private float GetStaminaCost(float amount) => Mathf.Max(0f, amount) *
             (inventory != null ? inventory.GetStaminaCostMultiplier() : 1f);
 
         public bool TrySpendStamina(float amount)
         {
-            // Block sprinting/jumping/pouncing while exhausted
+            // Sprint a obycajny skok respektuju blokaciu po vycerpani.
             if (!CanSpendStamina(amount))
                 return false;
 
-            stamina -= GetStaminaCost(amount);
+            SpendStamina(GetStaminaCost(amount));
+            return true;
+        }
+
+        // Pounce sa plati az po prijati skoku. Nabitie uz predstavuje skutocnu cenu bez nasobku nakladu.
+        public void SpendPounceStamina(float chargedStamina)
+        {
+            if (!IsAlive()) return;
+            SpendStamina(chargedStamina);
+        }
+
+        private void SpendStamina(float amount)
+        {
+            float available = Mathf.Max(0f, Mathf.Min(stamina, GetMaximumStamina()));
+            // Pri zmene dostupnej staminy medzi nabijanim a platbou spotrebujeme zvysok, nikdy nejdeme do minusu.
+            float cost = Mathf.Clamp(amount, 0f, available);
+            stamina = available - cost;
+            if (cost > 0f)
+            {
+                staminaSpentFrame = Time.frameCount;
+                SpendDailyEnergy(cost * Mathf.Max(0f, restCostPerStaminaPoint));
+            }
             if (stamina <= 0.5f)
             {
-                stamina = 0f;
                 isExhausted = true;
             }
-            return true;
         }
 
         public bool TrySpendCareResources(float satietyCost, float energyCost)
         {
+            if (!IsAlive() || satietyCost < 0f || energyCost < 0f) return false;
             if (satiety >= satietyCost && dailyEnergy >= energyCost)
             {
                 satiety -= satietyCost;
@@ -252,13 +324,16 @@ namespace StayClose.Game.Player
             health = Mathf.Min(maxHealth, health + (5f * multiplier * elapsedTime));
         }
 
-        public void ApplySleep()
+        public void ApplySleep() => ApplySleep(1f, maximumDailyEnergy - dailyEnergy);
+
+        public void ApplySleep(float portion, float restRestore)
         {
-            // Spanok lieci iba ciastocne a cez noc liska vyhladne a vysmadne.
-            health = Mathf.Min(maxHealth, health + sleepHealthRestore);
-            satiety = Mathf.Max(0f, satiety - sleepSatietyCost);
-            hydration = Mathf.Max(0f, hydration - sleepHydrationCost);
-            dailyEnergy = maximumDailyEnergy;
+            if (!IsAlive()) return;
+            portion = Mathf.Clamp01(portion);
+            health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore) * portion);
+            satiety = Mathf.Max(0f, satiety - GetSleepSatietyCost() * portion);
+            hydration = Mathf.Max(0f, hydration - GetSleepHydrationCost() * portion);
+            dailyEnergy = Mathf.Min(maximumDailyEnergy, dailyEnergy + Mathf.Max(0f, restRestore) * portion);
         }
 
         public void RestoreAfterDeath()
@@ -283,24 +358,34 @@ namespace StayClose.Game.Player
         public float GetHealth() => health;
         public float GetMaximumHealth() => maxHealth;
         public float GetSatiety() => satiety;
+        public float GetSatietyDrainPerGameHour() => Mathf.Max(0f, satietyDrainPerGameHour);
+        public float GetHydrationDrainPerGameHour() => Mathf.Max(0f, hydrationDrainPerGameHour);
+        public float GetSleepSatietyCost() => Mathf.Max(0f, sleepSatietyCost);
+        public float GetSleepHydrationCost() => Mathf.Max(0f, sleepHydrationCost);
         public float GetMaximumSatiety() => maxSatiety;
         public float GetHydration() => hydration;
         public float GetMaximumHydration() => maxHydration;
         public float GetStamina() => stamina;
         public float GetDailyEnergy() => dailyEnergy;
         public float GetMaximumDailyEnergy() => maximumDailyEnergy;
+        public float GetRest() => dailyEnergy;
+        public float GetMaximumRest() => maximumDailyEnergy;
+        public float GetBaseMaximumStamina() => absoluteMaxStamina;
 
         public float GetMaximumStamina()
         {
-            // Caps max stamina to a minimum of 20%, scaling up to 100% based on daily energy
-            float energyPercentage = dailyEnergy / maximumDailyEnergy;
-            float capMultiplier = Mathf.Max(0.2f, energyPercentage);
-            return absoluteMaxStamina * capMultiplier;
+            // 40 % potreby -> povodne maximum, 26 % a menej -> cely 20 % postih.
+            float penaltyProgress = Mathf.InverseLerp(tiredThreshold, fullStaminaPenaltyThreshold, GetLowestNeedPercentage());
+            float needsMultiplier = Mathf.Lerp(1f, tiredMaximumStaminaMultiplier, penaltyProgress);
+            float loadMultiplier = inventory != null ? inventory.GetStaminaCapacityMultiplier() : 1f;
+            return absoluteMaxStamina * Mathf.Clamp(needsMultiplier * loadMultiplier,
+                minimumMaximumStaminaMultiplier, 1f);
         }
 
         public float GetMovementMultiplier()
         {
-            return dailyEnergy <= 0 ? 0.6f : 1f;
+            // Vycerpanie meni staminu cez prahy, nepridava dalsi postih rychlosti.
+            return 1f;
         }
 
         public PlayerStatsSaveData CaptureState()

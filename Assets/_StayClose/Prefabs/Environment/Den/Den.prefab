@@ -131,6 +131,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Den.DenController
   sleepZone: {fileID: 943747604618246590}
+  sleepStatsDuration: 2.5
 --- !u!114 &2221375535206014134
 MonoBehaviour:
   m_ObjectHideFlags: 0

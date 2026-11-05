@@ -280,7 +280,7 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  sprintStaminaPerSecond: 25
+  sprintStaminaPerSecond: 12
   jumpStaminaCost: 7.5
   safeFallDistance: 4
   fallDamageMultiplier: 15
@@ -299,7 +299,6 @@ MonoBehaviour:
   defaultPounceRange: 6
   maxChargeTime: 1.5
   minPounceStrength: 0.2
-  staminaCost: 12.5
   preyLayer:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -393,17 +392,26 @@ MonoBehaviour:
   maxSatiety: 100
   maxHydration: 100
   maximumDailyEnergy: 100
-  staminaRecoveryRate: 15
+  staminaRecoveryRate: 18
   sprintRecoveryThreshold: 30
-  energyUsePerGameHour: 8
-  satietyDrain: 0.26666668
-  hydrationDrain: 0.4
+  staminaLimitFallPerSecond: 30
+  tiredThreshold: 0.4
+  fullStaminaPenaltyThreshold: 0.26
+  exhaustedThreshold: 0.25
+  tiredMaximumStaminaMultiplier: 0.8
+  tiredStaminaRecoveryRate: 9
+  exhaustedStaminaRecoveryRate: 4.5
+  minimumMaximumStaminaMultiplier: 0.2
+  restCostPerStaminaPoint: 0.02
+  satietyDrainPerGameHour: 6.666667
+  hydrationDrainPerGameHour: 10
+  healthDamagePerGameHour: 50
   lowStatThreshold: 20
-  starvingEnergyMultiplier: 2
-  dehydratedEnergyMultiplier: 2.5
+  healthRecoveryThreshold: 0.8
+  healthRecoveryPerSecond: 0.2
   sleepHealthRestore: 30
   sleepSatietyCost: 25
-  sleepHydrationCost: 25
+  sleepHydrationCost: 30
   deathRecoveryValue: 50
 --- !u!114 &5470505512265547565
 MonoBehaviour:
@@ -440,6 +448,7 @@ MonoBehaviour:
   startingItems: []
   staminaCostPerKg: 0.15
   maximumStaminaCostMultiplier: 3
+  carryingCapacityKg: 2
   selectedSlot: 0
 --- !u!114 &7800000000001
 MonoBehaviour:

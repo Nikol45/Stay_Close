@@ -41,6 +41,7 @@ namespace StayClose.Game.UI
         private GameController gameController;
         private ItemContainer container;
         private DenController currentDen;
+        public StayClose.Game.Cub.CubCare Care { get; private set; }
         private ItemContainer storage;
         private bool selectedStorage;
         private int storageSelection;
@@ -121,6 +122,7 @@ namespace StayClose.Game.UI
         {
             if (!open) return;
             open = false;
+            Care = null;
             ClearStorage();
             SetInteractionEnabled(false);
             if (gameController != null) gameController.RefreshInputState();
@@ -157,6 +159,24 @@ namespace StayClose.Game.UI
             storage = den.GetStorage();
             storage.Changed += RequestRefresh;
             SetInteractionEnabled(true);
+        }
+        public void OpenCare(StayClose.Game.Cub.CubCare care, DenController den)
+        {
+            if (care == null || !care.IsInReach()) return;
+            if (den != null) OpenStorage(den); else Open();
+            if (open) Care = care;
+        }
+        public void FeedSelected()
+        {
+            if (!CanInteract || Care == null) return;
+            bool success = Care.TryFeed(selectedStorage ? storage : container, SelectedIndex);
+            ShowMessage(success ? string.Empty : Care.Message);
+        }
+        public void NurseCub()
+        {
+            if (!CanInteract || Care == null) return;
+            var care = Care;
+            if (!care.TryNurse()) ShowMessage(care.Message);
         }
         private void ClearStorage()
         {

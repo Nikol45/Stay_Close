@@ -19,6 +19,8 @@ namespace StayClose.Game.Inventory
         [Tooltip("Prirastok nasobku spotreby staminy za 1 kg, pre sprint, skok aj lov.")]
         [SerializeField, Min(0f)] private float staminaCostPerKg = 0.15f;
         [SerializeField, Min(1f)] private float maximumStaminaCostMultiplier = 3f;
+        [Tooltip("Makka nosnost. Prebytocny naklad sa da niest, ale znizuje maximum staminy.")]
+        [SerializeField, Min(0.01f)] private float carryingCapacityKg = 2f;
         [SerializeField, Min(0)] private int selectedSlot;
 
         private ItemContainer container;
@@ -114,8 +116,10 @@ namespace StayClose.Game.Inventory
             && (animationState == null || !animationState.IsBusy);
 
         public float GetCarriedWeight() => GetContainer() != null ? container.GetTotalWeight() : 0f;
+        public float CarryingCapacityKg => Mathf.Max(0.01f, carryingCapacityKg);
+        public float GetStaminaCapacityMultiplier() => Mathf.Min(1f, CarryingCapacityKg / Mathf.Max(CarryingCapacityKg, GetCarriedWeight()));
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
-            1f + GetCarriedWeight() * Mathf.Max(0f, staminaCostPerKg));
+            1f + Mathf.Max(0f, GetCarriedWeight() - CarryingCapacityKg) * Mathf.Max(0f, staminaCostPerKg));
 
         public bool TryPickup(WorldItem worldItem)
         {

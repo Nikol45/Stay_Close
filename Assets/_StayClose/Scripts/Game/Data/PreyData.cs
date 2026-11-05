@@ -24,7 +24,9 @@ namespace StayClose.Game.Data
         [Header("Detection")]
         [Min(0.1f)] public float detectionDistance = 4f;
         [Tooltip("Seconds of visible exposure before fleeing. Zero preserves immediate detection.")]
-        [Min(0f)] public float detectionTime = 0f;
+        [Min(0f)] public float detectionTime = 1f;
+        [Tooltip("Nasobok casu odhalenia matky pri prikrceni.")]
+        [Min(1f)] public float crouchDetectionTimeMultiplier = 4f;
 
         [Header("Escape")]
         public PreyEscapeMode escapeMode = PreyEscapeMode.Burrow;

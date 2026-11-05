@@ -39,9 +39,23 @@ namespace StayClose.Game.UI
         private bool subscribed;
         private string displayed;
 
+        private bool HasCompleteUI()
+        {
+            if (root == null || group == null || itemGroup == null) return false;
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i] == null || keys[i] == null || descriptions[i] == null) return false;
+            return true;
+        }
+
         public void Initialize(PlayerStats player, GameInput gameInput)
         {
-            if (root != null) return;
+            if (HasCompleteUI() || player == null || gameInput == null) return;
+            // Po rekompilacii moze root prezit, ale readonly polia riadkov sa vytvoria nanovo.
+            Unsubscribe();
+            if (root != null) Destroy(root.gameObject);
+            root = null;
+            group = itemGroup = null;
+            displayed = null;
             stats = player;
             input = gameInput;
             hunt = player.GetComponent<PlayerHunt>();
@@ -116,7 +130,7 @@ namespace StayClose.Game.UI
 
         private void Subscribe()
         {
-            if (subscribed || container == null) return;
+            if (subscribed || container == null || inventory == null || !HasCompleteUI()) return;
             inventory.SelectionChanged += OnSelectionChanged;
             container.Changed += OnContentsChanged;
             subscribed = true;
@@ -138,7 +152,7 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
-            if (root == null)
+            if (!HasCompleteUI())
             {
                 // HUD alebo jeho font este pri prvom pokuse nemusel byt pripraveny.
                 if (stats == null)
@@ -147,8 +161,9 @@ namespace StayClose.Game.UI
                     SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
                 if (stats == null || input == null) return;
                 Initialize(stats, input);
-                if (root == null) return;
+                if (!HasCompleteUI()) return;
             }
+            if (stats == null || input == null || inventory == null || container == null || panel == null) return;
             if (selectedSlot != inventory.SelectedSlot)
                 RefreshSelection(true);
             bool gameplay = input.GameplayEnabled && Time.timeScale > 0 && stats.IsAlive() && Application.isFocused;
@@ -194,14 +209,19 @@ namespace StayClose.Game.UI
             }
         }
 
-        private void OnDisable()
+        private void Unsubscribe()
         {
             if (subscribed)
             {
-                inventory.SelectionChanged -= OnSelectionChanged;
-                container.Changed -= OnContentsChanged;
+                if (inventory != null) inventory.SelectionChanged -= OnSelectionChanged;
+                if (container != null) container.Changed -= OnContentsChanged;
                 subscribed = false;
             }
+        }
+
+        private void OnDisable()
+        {
+            Unsubscribe();
             if (group != null) group.alpha = 0;
             if (itemGroup != null) itemGroup.alpha = 0;
         }

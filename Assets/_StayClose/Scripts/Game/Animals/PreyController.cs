@@ -302,15 +302,25 @@ namespace StayClose.Game.Animals
             }
 
             // Detect the player or cub while the prey is not already fleeing.
-            bool seesThreat = CanSeeTarget(player) || CanSeeTarget(cub);
+            bool seesPlayer = CanSeeTarget(player);
+            bool seesCub = CanSeeTarget(cub);
+            bool seesThreat = seesPlayer || seesCub;
+            float detectionTime = data.detectionTime;
+            // Viditelne mlada nema bonus za prikrcenie matky.
+            if (seesPlayer && !seesCub && player != null)
+            {
+                var movement = player.GetComponent<PlayerController>();
+                if (movement != null && movement.IsCrouching())
+                    detectionTime *= Mathf.Max(1f, data.crouchDetectionTimeMultiplier);
+            }
 
-            if (seesThreat && data.detectionTime <= 0f)
+            if (seesThreat && detectionTime <= 0f)
             {
                 detectionLevel = 1f;
             }
             else
             {
-                detectionLevel = Mathf.MoveTowards(detectionLevel, seesThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, data.detectionTime));
+                detectionLevel = Mathf.MoveTowards(detectionLevel, seesThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, detectionTime));
             }
 
             if (detectionLevel >= 1f)

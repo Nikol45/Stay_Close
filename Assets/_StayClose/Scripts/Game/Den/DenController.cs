@@ -8,6 +8,7 @@ using StayClose.Game.Save;
 using System.Collections;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
+using StayClose.Game.Cub;
 
 namespace StayClose.Game.Den
 {
@@ -16,6 +17,7 @@ namespace StayClose.Game.Den
     {
         // Reference to the BoxCollider that defines the sleep zone within the den.
         [SerializeField] private BoxCollider sleepZone;
+        [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
         private ItemContainer storage;
         private FoodDecay decay;
         private PlayerInventory inventory;
@@ -101,6 +103,7 @@ namespace StayClose.Game.Den
         private void OnDestroy() { if (decay != null) decay.UnregisterContainer(storage); }
 
         private PlayerStats playerStats;
+        private CubStats cubStats;
         private GameClock clock;
         private DayProgression dayProgression;
         private SaveManager saveManager;
@@ -146,6 +149,7 @@ namespace StayClose.Game.Den
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
+            SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
             SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
@@ -220,7 +224,7 @@ namespace StayClose.Game.Den
                 (gameInput == null || gameInput.GameplayEnabled || (fromMenu && denPanel != null && denPanel.IsOpen())) &&
                 (playerController == null || (!playerController.IsMovementLocked && !playerController.IsPouncing())) &&
                 (playerAnimation == null || !playerAnimation.IsBusy) &&
-                playerStats != null && playerStats.isActiveAndEnabled &&
+                playerStats != null && playerStats.isActiveAndEnabled && playerStats.IsAlive() &&
                 clock != null && clock.IsRunning() &&
                 dayProgression != null && dayProgression.isActiveAndEnabled &&
                 sleepZone != null && sleepZone.isTrigger &&
@@ -241,26 +245,40 @@ namespace StayClose.Game.Den
                 if (!playerAnimation.IsSleeping)
                     return false;
 
-                isSleeping = true;
-                clockWasRunning = clock.IsRunning();
-                clock.SetRunning(false);
-                StartCoroutine(SleepRoutine());
             }
-            else
-                CompleteSleep();
+
+            isSleeping = true;
+            clockWasRunning = clock.IsRunning();
+            clock.SetRunning(false);
+            if (playerController != null) playerController.SetMovementLocked(true);
+            StartCoroutine(SleepRoutine());
 
             return true;
         }
 
         private IEnumerator SleepRoutine()
         {
-            // Najprv si liska lahne, potom posunieme cas a nechame ju vstat.
-            yield return new WaitUntil(() => !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
-            if (playerAnimation.isActiveAndEnabled)
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                yield return new WaitUntil(() => playerAnimation == null || !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
+
+            float progress = 0f;
+            float restRestore = Mathf.Max(0f, playerStats.GetMaximumRest() - playerStats.GetRest());
+            while (progress < 1f)
             {
-                CompleteSleep();
+                if (!playerStats.IsAlive()) { FinishSleep(); yield break; }
+                float next = Mathf.Min(1f, progress + Time.deltaTime / Mathf.Max(0.1f, sleepStatsDuration));
+                float portion = next - progress;
+                playerStats.ApplySleep(portion, restRestore);
+                if (cubStats != null) cubStats.ApplySleep(portion);
+                progress = next;
+                if (progress < 1f) yield return null;
+            }
+
+            CompleteSleep();
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+            {
                 playerAnimation.WakeUp();
-                yield return new WaitUntil(() => !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
+                yield return new WaitUntil(() => playerAnimation == null || !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
             }
             FinishSleep();
         }
@@ -269,7 +287,6 @@ namespace StayClose.Game.Den
         {
             clock.AdvanceToMorning();
             UpdateFreshness();
-            playerStats.ApplySleep();
             dayProgression.StartNextDay();
             // Ranny checkpoint vznika az po dokonceni vsetkych zmien spanku.
             saveManager.TryCreateCheckpoint();
@@ -279,6 +296,8 @@ namespace StayClose.Game.Den
         {
             if (isSleeping && clock != null)
                 clock.SetRunning(clockWasRunning);
+            if (isSleeping && playerController != null)
+                playerController.SetMovementLocked(false);
             isSleeping = false;
         }
 

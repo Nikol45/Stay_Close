@@ -20,17 +20,25 @@ namespace StayClose.Game.Cub
         [SerializeField, Min(1f)] private float maxHydration = 100f;
 
         [Header("Drain Rates (points per game hour)")]
-        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 5.3333335f;
-        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 8f;
         [SerializeField, Min(0f)] private float healthDamagePerGameHour = 15f;
 
+        [Header("Health Recovery")]
+        [SerializeField, Range(0f, 1f)] private float healthRecoveryThreshold = 0.9f;
+        [SerializeField, Min(0f)] private float healthRecoveryPerGameHour = 2f;
+
+        [Header("Sleep")]
+        [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
+
         private GameClock clock;
+        private StayClose.Game.Player.PlayerStats mother;
+        private CubController cub;
         private bool isDead;
 
         public event Action Died;
 
         private void Awake()
         {
+            cub = GetComponent<CubController>();
             health = Mathf.Clamp(health, 0f, GetMaximumHealth());
             satiety = Mathf.Clamp(satiety, 0f, GetMaximumSatiety());
             hydration = Mathf.Clamp(hydration, 0f, GetMaximumHydration());
@@ -38,7 +46,8 @@ namespace StayClose.Game.Cub
 
         private void Start()
         {
-            if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock))
+            if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock)
+                || !SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother))
                 enabled = false;
             CheckDeath();
         }
@@ -51,18 +60,30 @@ namespace StayClose.Game.Cub
         // elapsedGameSeconds are game seconds, not seconds spent playing.
         public void Tick(float elapsedGameSeconds)
         {
-            if (isDead || elapsedGameSeconds <= 0f)
+            if (isDead || mother == null || elapsedGameSeconds <= 0f)
                 return;
 
             float gameHours = elapsedGameSeconds / 3600f;
-            satiety = Mathf.Max(0f, satiety - Mathf.Max(0f, satietyDrainPerGameHour) * gameHours);
-            hydration = Mathf.Max(0f, hydration - Mathf.Max(0f, hydrationDrainPerGameHour) * gameHours);
+            float satietyMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.satietyDrainMultiplier) : 1f;
+            float hydrationMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.hydrationDrainMultiplier) : 1f;
+            // Spolocny zaklad cita z matky. Vek meni iba nasobky z CubController.
+            satiety = Mathf.Max(0f, satiety - mother.GetSatietyDrainPerGameHour() * satietyMultiplier * gameHours);
+            hydration = Mathf.Max(0f, hydration - mother.GetHydrationDrainPerGameHour() * hydrationMultiplier * gameHours);
 
             if (satiety <= 0f || hydration <= 0f)
             {
                 float damageMultiplier = satiety <= 0f && hydration <= 0f ? 1f : 0.2f;
                 TakeDamage(Mathf.Max(0f, healthDamagePerGameHour) * damageMultiplier * gameHours);
             }
+            RecoverWithFullNeeds(gameHours);
+        }
+
+        private void RecoverWithFullNeeds(float gameHours)
+        {
+            if (!IsAlive() || health >= GetMaximumHealth()) return;
+            float threshold = Mathf.Clamp01(healthRecoveryThreshold);
+            if (satiety > GetMaximumSatiety() * threshold && hydration > GetMaximumHydration() * threshold)
+                health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, healthRecoveryPerGameHour) * gameHours);
         }
 
         public void TakeDamage(float amount)
@@ -83,6 +104,32 @@ namespace StayClose.Game.Cub
         }
 
         public bool IsAlive() => !isDead && health > 0f;
+        public bool IsFull => satiety >= GetMaximumSatiety() && hydration >= GetMaximumHydration();
+        public void ApplyNursing(float food, float water)
+        {
+            if (!IsAlive()) return;
+            satiety = Mathf.Min(GetMaximumSatiety(), satiety + Mathf.Max(0f, food));
+            hydration = Mathf.Min(GetMaximumHydration(), hydration + Mathf.Max(0f, water));
+        }
+        public void ApplyFood(StayClose.Game.Data.ItemData food)
+        {
+            if (cub == null || cub.GetStage() == CubStage.Newborn) return;
+            if (food != null && food.IsEdible) ApplyNursing(GetFoodSatietyGain(food), food.HydrationRestore);
+        }
+        public float GetFoodSatietyGain(StayClose.Game.Data.ItemData food)
+        {
+            if (food == null || !food.IsEdible || mother == null || cub == null || cub.GetStage() == CubStage.Newborn) return 0f;
+            float motherGain = food.SatietyRestore / Mathf.Max(1f, mother.GetMaximumSatiety());
+            return motherGain / Mathf.Clamp(cub.CurrentCare.motherSatietyForFullMeal, 0.01f, 1f) * GetMaximumSatiety();
+        }
+        public void ApplySleep(float portion = 1f)
+        {
+            if (!IsAlive() || mother == null) return;
+            portion = Mathf.Clamp01(portion);
+            health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, sleepHealthRestore) * portion);
+            satiety = Mathf.Max(0f, satiety - mother.GetSleepSatietyCost() * portion);
+            hydration = Mathf.Max(0f, hydration - mother.GetSleepHydrationCost() * portion);
+        }
         public float GetHealth() => health;
         public float GetSatiety() => satiety;
         public float GetHydration() => hydration;

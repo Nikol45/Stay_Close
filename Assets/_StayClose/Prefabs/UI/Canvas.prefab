@@ -219,10 +219,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: HuntChargeBar
       objectReference: {fileID: 0}
-    - target: {fileID: 3834948727340665061, guid: ab5895ca5fd7cd74fb83e6961e028695, type: 3}
-      propertyPath: m_AnchorMax.y
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 9129350013864867454, guid: ab5895ca5fd7cd74fb83e6961e028695, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5

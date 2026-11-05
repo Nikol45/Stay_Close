@@ -24,6 +24,7 @@ namespace StayClose.Game.UI
         private RectTransform overlay, window, mouthRoot, storageRoot, tooltipRoot;
         private Text mouthHeading, storageHeading, message, transferHint, tooltip, dragLabel;
         private Button storeAll, takeAll;
+        private Button feedCub, nurseCub;
         private Image cooling;
         private AudioSource audioSource;
         private AudioClip moveSound;
@@ -55,6 +56,8 @@ namespace StayClose.Game.UI
             for (int i = 0; i < 8; i++) CreateSlot(storageRoot, i, true);
             storeAll = Action(mouthRoot, "Odložiť všetko", new Vector2(0, -165), () => Feedback(panel.TransferAll(true)));
             takeAll = Action(storageRoot, "Zobrať všetko", new Vector2(0, -165), () => Feedback(panel.TransferAll(false)));
+            feedCub = Action(window, "Nakŕmiť vybraným", Vector2.zero, panel.FeedSelected);
+            nurseCub = Action(window, "Kojiť", Vector2.zero, panel.NurseCub);
             Button upgrade = IconAction(storageRoot, "Upgrade", new Vector2(206, 195), "Upgrade", () => { }, true);
             upgrade.image.color = new Color(0.48f, 0.52f, 0.28f, 1f);
             AddTooltip(upgrade, () => "Vylepšiť sklad");
@@ -146,10 +149,14 @@ namespace StayClose.Game.UI
         private ItemContainer Items(bool inStorage) => inStorage ? panel.Storage : panel.Mouth;
         private void Refresh()
         {
+            feedCub.gameObject.SetActive(panel.Care != null);
+            nurseCub.gameObject.SetActive(panel.Care != null && panel.Care.NursingAvailable);
             storageRoot.gameObject.SetActive(StorageOpen);
             int rows = StorageOpen ? Mathf.CeilToInt(panel.Storage.GetCapacity() / 4f) : 1;
             float height = StorageOpen ? 180 + rows * 120 : 260;
             float top = height * 0.5f;
+            feedCub.GetComponent<RectTransform>().anchoredPosition = new Vector2(-100, top + 25);
+            nurseCub.GetComponent<RectTransform>().anchoredPosition = new Vector2(120, top + 25);
             window.sizeDelta = new Vector2(StorageOpen ? 1020 : 540, height);
             mouthRoot.sizeDelta = storageRoot.sizeDelta = new Vector2(480, height);
             mouthRoot.anchoredPosition = new Vector2(StorageOpen ? -250 : 0, 0);
@@ -162,7 +169,7 @@ namespace StayClose.Game.UI
             storageRoot.Find("Cooling").GetComponent<RectTransform>().anchoredPosition = new Vector2(146, top - 29);
             storeAll.gameObject.SetActive(StorageOpen);
             mouthHeading.text = "PAPUĽA\n" + Weight(panel.PlayerInventory.GetCarriedWeight()) + " / "
-                + Weight(panel.PlayerInventory.Config.MaximumInventoryWeight) + " kg";
+                + Weight(panel.PlayerInventory.CarryingCapacityKg) + " kg";
             if (StorageOpen)
             {
                 storageHeading.text = "SKLAD\n" + Weight(panel.Storage.GetTotalWeight()) + " / ∞ kg";
@@ -202,7 +209,8 @@ namespace StayClose.Game.UI
                 }
                 slot.name.gameObject.SetActive(true);
                 slot.eat.gameObject.SetActive(occupied && item.IsFood() && dragSource == null);
-                slot.background.color = frameColor;
+                slot.background.color = panel.Care != null && panel.IsSelected(slot.input.Index, slot.input.InStorage)
+                    ? panel.HoverFrameColor : frameColor;
             }
             if (hovered != null)
             {
@@ -216,6 +224,8 @@ namespace StayClose.Game.UI
             }
             if (dragSource != null)
                 transferHint.text = GameSettings.ShowControlHints ? "Pustiť MB1: vložiť   ·   MB2: rozdeliť stoh" : string.Empty;
+            else if (panel.Care != null)
+                transferHint.text = "Vyber slot a stlač Nakŕmiť vybraným.";
             else if (StorageOpen && hovered != null)
                 transferHint.text = (hovered.InStorage ? "Zobrať " : "Odložiť ") + quantity + " z "
                     + Items(hovered.InStorage).GetSlot(hovered.Index).Count + " ks"
@@ -266,6 +276,7 @@ namespace StayClose.Game.UI
         {
             if (!panel.CanInteract) return;
             panel.Select(slot.Index, slot.InStorage);
+            if (panel.Care != null) { refreshAt = 0; return; }
             if (!StorageOpen) return;
             int count = hovered == slot ? quantity : Items(slot.InStorage).GetSlot(slot.Index).Count;
             Feedback(count > 0 && panel.TransferQuantity(slot.Index, slot.InStorage, count));

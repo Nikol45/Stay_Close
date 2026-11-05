@@ -72,7 +72,7 @@ namespace StayClose.Game.Player
         private LayerMask groundMask = ~0;
 
         [Header("Stamina")]
-        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 25f;
+        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 12f;
         [SerializeField, Min(0f)] private float jumpStaminaCost = 7.5f;
 
         [Header("Fall Damage")]

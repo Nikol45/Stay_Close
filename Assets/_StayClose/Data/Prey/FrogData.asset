@@ -19,7 +19,8 @@ MonoBehaviour:
   minPauseDuration: 1
   maxPauseDuration: 4
   detectionDistance: 4
-  detectionTime: 0.2
+  detectionTime: 1
+  crouchDetectionTimeMultiplier: 4
   escapeMode: 2
   safeDistance: 12
   calmDownDuration: 2

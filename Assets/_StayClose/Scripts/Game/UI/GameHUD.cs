@@ -19,7 +19,7 @@ namespace StayClose.Game.UI
         [Header("Circular Radial Rings")]
         [SerializeField] private Image satietyRing;
         [SerializeField] private Image hydrationRing;
-        [SerializeField] private Image energyRing;
+        [SerializeField, InspectorName("Rest Ring")] private Image energyRing;
 
         [Header("Cub Needs")]
         [SerializeField] private GameObject cubNeeds;
@@ -47,6 +47,11 @@ namespace StayClose.Game.UI
         private PlayerInteraction interaction;
         private PlayerStats playerStats;
         private CubStats cubStats;
+        private CubCare cubCare;
+        private Image nursingFill;
+        private Text careText;
+        private GameObject nursingBar;
+        private RectTransform messageLayer;
         private Image cubHealthFill;
         private Color origCubHealth, origCubSatiety, origCubHydration;
 
@@ -55,8 +60,16 @@ namespace StayClose.Game.UI
 
         private void Start() 
         {
+            if (!EnsureMessageLayer())
+            {
+                Debug.LogError("GameHUD potrebuje nadradeny Canvas pre stredove hlasenia.", this);
+                enabled = false;
+                return;
+            }
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
+            if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
+            CreateCareIndicator();
             if (cubNeeds != null) cubNeeds.SetActive(cubStats != null);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
             if (playerStats != null)
@@ -128,6 +141,13 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
+            if (cubCare != null && nursingBar != null)
+            {
+                bool nursing = cubCare.IsNursing;
+                nursingBar.SetActive(nursing);
+                nursingFill.rectTransform.anchorMax = new Vector2(cubCare.NursingProgress, 1f);
+                careText.text = nursing ? "Kojenie   E / pohyb: ukončiť" : cubCare.Message;
+            }
             if (aimCircle == null)
                 return;
 
@@ -154,10 +174,80 @@ namespace StayClose.Game.UI
 
         private void OnDestroy()
         {
+            if (messageLayer != null) Destroy(messageLayer.gameObject);
             if (aimSprite != null)
                 Destroy(aimSprite);
             if (aimTexture != null)
                 Destroy(aimTexture);
+        }
+
+        private bool EnsureMessageLayer()
+        {
+            if (messageLayer == null)
+            {
+                Canvas canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) return false;
+                messageLayer = new GameObject("HUDMessages", typeof(RectTransform)).GetComponent<RectTransform>();
+                messageLayer.SetParent(canvas.rootCanvas.transform, false);
+                messageLayer.anchorMin = Vector2.zero;
+                messageLayer.anchorMax = Vector2.one;
+                messageLayer.offsetMin = messageLayer.offsetMax = Vector2.zero;
+            }
+            // Po rekompilacii presunieme aj uz existujuce hlasenia z maleho HUD na Canvas.
+            if (nursingBar != null) PlaceMessage((RectTransform)nursingBar.transform, Vector2.zero);
+            if (careText != null) PlaceMessage(careText.rectTransform, new Vector2(0, 24));
+            // Odstranenie stareho varovania aj po rekompilacii pocas uz spustenej hry.
+            Transform oldWarning = messageLayer.Find("ExhaustionWarning");
+            if (oldWarning == null) oldWarning = transform.Find("ExhaustionWarning");
+            if (oldWarning != null) Destroy(oldWarning.gameObject);
+            messageLayer.gameObject.SetActive(true);
+            return true;
+        }
+
+        private void PlaceMessage(RectTransform rect, Vector2 offset)
+        {
+            rect.SetParent(messageLayer, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = offset;
+        }
+
+        private void OnEnable() => EnsureMessageLayer();
+
+        private void OnDisable()
+        {
+            if (messageLayer != null) messageLayer.gameObject.SetActive(false);
+        }
+
+        private void CreateCareIndicator()
+        {
+            nursingBar = new GameObject("NursingBar", typeof(RectTransform), typeof(Image));
+            nursingBar.transform.SetParent(messageLayer, false);
+            var rect = (RectTransform)nursingBar.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(240f, 8f);
+            nursingBar.GetComponent<Image>().color = new Color(0.08f, 0.07f, 0.06f, 0.8f);
+            nursingBar.GetComponent<Image>().raycastTarget = false;
+            var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fill.transform.SetParent(rect, false);
+            nursingFill = fill.GetComponent<Image>();
+            nursingFill.color = new Color(0.75f, 0.7f, 0.6f);
+            nursingFill.raycastTarget = false;
+            nursingFill.rectTransform.anchorMin = Vector2.zero;
+            nursingFill.rectTransform.anchorMax = Vector2.one;
+            nursingFill.rectTransform.offsetMin = nursingFill.rectTransform.offsetMax = Vector2.zero;
+            var label = new GameObject("CareMessage", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(messageLayer, false);
+            careText = label.GetComponent<Text>();
+            careText.font = restartText != null ? restartText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            careText.fontSize = 16;
+            careText.alignment = TextAnchor.MiddleCenter;
+            careText.color = new Color(0.92f, 0.88f, 0.78f);
+            careText.raycastTarget = false;
+            careText.rectTransform.anchorMin = careText.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            careText.rectTransform.anchoredPosition = new Vector2(0, 24);
+            careText.rectTransform.sizeDelta = new Vector2(600, 36);
+            nursingBar.SetActive(false);
         }
 
         private void RefreshPlayerStats()
@@ -165,8 +255,9 @@ namespace StayClose.Game.UI
             float hPct = GetPercentage(playerStats.GetHealth(), playerStats.GetMaximumHealth());
             float sPct = GetPercentage(playerStats.GetSatiety(), playerStats.GetMaximumSatiety());
             float hyPct = GetPercentage(playerStats.GetHydration(), playerStats.GetMaximumHydration());
-            float ePct = GetPercentage(playerStats.GetDailyEnergy(), playerStats.GetMaximumDailyEnergy());
-            float stPct = GetPercentage(playerStats.GetStamina(), playerStats.GetMaximumStamina());
+            float ePct = GetPercentage(playerStats.GetRest(), playerStats.GetMaximumRest());
+            // Skratene maximum ma byt viditelne aj na dlzke vyplne, nie stale ako plnych 100 %.
+            float stPct = GetPercentage(playerStats.GetStamina(), playerStats.GetBaseMaximumStamina());
 
             // Update horizontal bars and apply pulsing
             if (healthSlider != null) { healthSlider.value = hPct; UpdateFillColor(healthFill, origHealth, hPct); }
@@ -187,7 +278,7 @@ namespace StayClose.Game.UI
                     vignetteAlpha = severity; 
                 }
                 
-                Color vColor = bloodVignette.color;
+                Color vColor = Color.black;
                 vColor.a = vignetteAlpha;
                 bloodVignette.color = vColor;
             }

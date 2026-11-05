@@ -17,7 +17,6 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0.1f)] private float defaultPounceRange = 6f;
         [SerializeField, Min(0.01f)] private float maxChargeTime = 1.5f;
         [SerializeField, Range(0.01f, 1f)] private float minPounceStrength = 0.2f;
-        [SerializeField, Min(0f)] private float staminaCost = 12.5f;
         [SerializeField] private LayerMask preyLayer = ~0;
 
         [Header("Landing Distance")]
@@ -206,7 +205,8 @@ namespace StayClose.Game.Player
 
         private void UpdateChargeTimer()
         {
-            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, Mathf.Max(0.01f, maxChargeTime));
+            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime,
+                Mathf.Max(0.01f, maxChargeTime) * GetMaximumChargeProgress());
             UpdateChargeBar();
         }
 
@@ -348,6 +348,13 @@ namespace StayClose.Game.Player
                 return false;
             }
 
+            float chargedStamina = GetChargeProgress() * playerStats.GetBaseMaximumStamina();
+            if (chargedStamina <= 0f)
+            {
+                SetAiming(false);
+                return false;
+            }
+
             // Recalculate on release so the pounce uses the current landing plan.
             RefreshPreview();
             
@@ -374,8 +381,7 @@ namespace StayClose.Game.Player
             if (!result)
                 return false;
 
-            if (playerStats != null)
-                playerStats.TrySpendStamina(staminaCost);
+            playerStats.SpendPounceStamina(chargedStamina);
 
             StartCoroutine(ResolvePounce(radius));
 
@@ -384,12 +390,19 @@ namespace StayClose.Game.Player
 
         private bool HasPounceStamina()
         {
-            return playerStats == null || playerStats.CanSpendStamina(staminaCost);
+            return playerStats != null && playerStats.CanChargePounce();
+        }
+
+        private float GetMaximumChargeProgress()
+        {
+            if (playerStats == null) return 0f;
+            float available = Mathf.Min(playerStats.GetStamina(), playerStats.GetMaximumStamina());
+            return Mathf.Clamp01(available / Mathf.Max(1f, playerStats.GetBaseMaximumStamina()));
         }
 
         public float GetChargeProgress()
         {
-            return Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, maxChargeTime));
+            return Mathf.Min(Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, maxChargeTime)), GetMaximumChargeProgress());
         }
 
         public void SetPounceRange(float range)
