@@ -12,7 +12,7 @@ namespace StayClose.Game.Presentation
     public class ScentTarget : MonoBehaviour
     {
         public enum ScentKind { Prey, Item, Trap, Water, Material, Hideout, Neutral }
-        public enum PreyTrackStyle { Mouse = 0, Frog = 1, Rabbit = 2 }
+        public enum PreyTrackStyle { Mouse = 0, Frog = 1, Rabbit = 2, Chicken = 3}
 
         // Preserve existing prefab settings.
         [SerializeField] private Renderer targetRenderer;

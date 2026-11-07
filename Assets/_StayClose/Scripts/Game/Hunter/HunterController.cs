@@ -1,10 +1,429 @@
-// riadi správanie a reakcie poľovníka
-
 using UnityEngine;
+using UnityEngine.AI;
+using StayClose.Game.Animals;
+using StayClose.Game.Core;
+using StayClose.Game.Player;
 
 namespace StayClose.Game.Hunter
 {
+    [DisallowMultipleComponent]
     public class HunterController : MonoBehaviour
     {
+        public enum State
+        {
+            Sitting,
+            Sleeping,
+            WeakAlarm,
+            CheckingCoop,
+            StrongAlarm,
+            ChaseShoot,
+            Search,
+            Patrol,
+            PostTheftSearch,
+            ReturningHome
+        }
+
+        [Header("Objects Inside This Prefab")]
+        [SerializeField] private NavMeshAgent actor;
+        [SerializeField] private Transform coopPoint;
+        [SerializeField] private Transform[] patrolPoints;
+
+        [Header("Settings")]
+        [SerializeField] private float sightRange = 18f;
+        [SerializeField] private float hearingRange = 25f;
+        [SerializeField] private float shotRange = 12f;
+        [SerializeField] private float shotDamage = 20f;
+
+        [Header("Runtime")]
+        [SerializeField] private State state;
+
+        private PlayerStats player;
+        private Collider playerBody;
+        private PreyController[] chickens;
+        private bool[] missing;
+        private NavMeshPath path;
+
+        private Vector3 home;
+        private Vector3 lastKnownPosition;
+        private float age;
+        private float restTime;
+        private float noiseTime;
+        private float lostTime;
+        private float shotTimer;
+        private float moveTimer;
+        private float searchTimer;
+        private float inspectionTime;
+        private int patrolIndex;
+        private int pendingThefts;
+        private bool theftPending => pendingThefts > 0;
+
+        private bool AgentReady =>
+            actor != null &&
+            actor.isActiveAndEnabled &&
+            actor.isOnNavMesh;
+
+        private void Start()
+        {
+            if (actor == null || coopPoint == null || patrolPoints == null || patrolPoints.Length == 0)
+            {
+                Debug.LogError("HunterController: Assign Actor, Coop Point and Patrol Points.", this);
+                
+                enabled = false;
+                
+                return;
+            }
+
+            foreach (Transform point in patrolPoints)
+            {
+                if (point == null)
+                {
+                    Debug.LogError("HunterController: A patrol point is missing.", this);
+                    
+                    enabled = false;
+                    
+                    return;
+                }
+            }
+
+            if (!SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out player))
+            {
+                enabled = false;
+                
+                return;
+            }
+
+            playerBody = player.GetComponent<Collider>();
+            chickens = GetComponentsInChildren<PreyController>();
+            
+            missing = new bool[chickens.Length];
+            path = new NavMeshPath();
+
+            home = actor.transform.position;
+            
+            lastKnownPosition = coopPoint.position;
+            
+            ChangeState(State.Patrol);
+        }
+
+        private void Update()
+        {
+            if (!AgentReady || player == null || !player.isActiveAndEnabled || !player.IsAlive() ||
+                player.GetHealth() <= 0f || Time.deltaTime <= 0f)
+            {
+                Stop();
+                
+                return;
+            }
+
+            float delta = Time.deltaTime;
+            
+            age += delta;
+            moveTimer -= delta;
+            shotTimer -= delta;
+
+            CheckChickens(delta);
+
+            bool visible = CanSeePlayer();
+
+            if (visible)
+            {
+                lastKnownPosition = player.transform.position;
+                
+                lostTime = 0f;
+
+                if (state != State.ChaseShoot)
+                    ChangeState(State.ChaseShoot);
+            }
+
+            switch (state)
+            {
+                case State.Sitting:
+                case State.Sleeping:
+                    restTime += delta;
+
+                    if (restTime >= 30f)
+                        ChangeState(State.Patrol);
+                    else if (age >= 10f)
+                        ChangeState(state == State.Sitting ? State.Sleeping : State.Sitting);
+                    break;
+
+                case State.WeakAlarm:
+                    if (age >= 2f)
+                        ChangeState(State.CheckingCoop);
+                    break;
+
+                case State.CheckingCoop:
+                    Move(coopPoint.position, 1.5f);
+
+                    if (Near(coopPoint.position))
+                    {
+                        Stop();
+                        
+                        inspectionTime += delta;
+
+                        if (inspectionTime >= 2f)
+                            ChangeState(theftPending || noiseTime > 0f ? State.StrongAlarm : State.Patrol);
+                    }
+                    else
+                        inspectionTime = 0f;
+                    break;
+
+                case State.StrongAlarm:
+                    if (age >= 1f)
+                        ChangeState(State.Search);
+                    break;
+
+                case State.ChaseShoot:
+                    if (!visible)
+                    {
+                        lostTime += delta;
+                        
+                        Move(lastKnownPosition, 4f);
+
+                        if (lostTime >= 2.5f)
+                            ChangeState(State.Search);
+
+                        break;
+                    }
+
+                    if (!Near(player.transform.position, shotRange))
+                    {
+                        Move(player.transform.position, 4f);
+                        
+                        break;
+                    }
+
+                    Stop();
+
+                    Vector3 direction = player.transform.position - actor.transform.position;
+                    
+                    direction.y = 0f;
+
+                    if (direction.sqrMagnitude > 0.001f)
+                        actor.transform.rotation = Quaternion.LookRotation(direction);
+
+                    if (shotTimer <= 0f)
+                    {
+                        player.TakeDamage(shotDamage);
+                        
+                        shotTimer = 3f;
+                        
+                        Debug.Log("Hunter fired.", this);
+                    }
+                    break;
+
+                case State.Search:
+                case State.PostTheftSearch:
+                    bool expanded = state == State.PostTheftSearch;
+                    
+                    searchTimer -= delta;
+
+                    if (age >= (expanded ? 25f : 12f))
+                    {
+                        if (expanded)
+                        {
+                            pendingThefts = Mathf.Max(0, pendingThefts - 1);
+
+                            ChangeState(theftPending ? State.PostTheftSearch : State.ReturningHome);
+                        }
+                        else
+                        {
+                            ChangeState(State.Patrol);
+                        }
+                    }
+                    else if (searchTimer <= 0f)
+                    {
+                        searchTimer = 2f;
+
+                        Vector2 offset = Random.insideUnitCircle * (expanded ? 12f : 5f);
+
+                        Move(lastKnownPosition + new Vector3(offset.x, 0f, offset.y), 1.5f);
+                    }
+                    break;
+
+                case State.Patrol:
+                    if (patrolIndex >= patrolPoints.Length)
+                    {
+                        ChangeState(theftPending ? State.PostTheftSearch : State.ReturningHome);
+                        break;
+                    }
+
+                    Vector3 point = patrolPoints[patrolIndex].position;
+                    
+                    Move(point, 1.5f);
+
+                    if (Near(point))
+                    {
+                        patrolIndex++;
+                        
+                        moveTimer = 0f;
+                    }
+                    break;
+
+                case State.ReturningHome:
+                    Move(home, 1.5f);
+
+                    if (Near(home))
+                        ChangeState(State.Sitting);
+                    break;
+            }
+        }
+
+        private void CheckChickens(float delta)
+        {
+            bool noisy = false;
+
+            for (int i = 0; i < chickens.Length; i++)
+            {
+                if (missing[i])
+                    continue;
+
+                if (chickens[i] == null || !chickens[i].gameObject.activeInHierarchy)
+                {
+                    missing[i] = true;
+                    
+                    pendingThefts++;
+                    
+                    Alarm(true);
+                }
+                else if (chickens[i].IsFleeing())
+                {
+                    noisy = true;
+                }
+            }
+
+            noiseTime = noisy ? noiseTime + delta : 0f;
+
+            if (noisy)
+                Alarm(noiseTime >= 3f);
+        }
+
+        private void Alarm(bool strong)
+        {
+            if (!AgentReady ||
+                Vector3.Distance(actor.transform.position, coopPoint.position) > hearingRange ||
+                state == State.ChaseShoot ||
+                state == State.StrongAlarm ||
+                state == State.Search ||
+                state == State.PostTheftSearch ||
+                (state == State.Patrol && theftPending))
+                return;
+
+            if (!strong &&
+                (state == State.WeakAlarm || state == State.CheckingCoop))
+                return;
+
+            lastKnownPosition = coopPoint.position;
+            
+            ChangeState(strong ? State.StrongAlarm : State.WeakAlarm);
+        }
+
+        private bool CanSeePlayer()
+        {
+            Vector3 eye = actor.transform.position + Vector3.up * 0.7f;
+
+            Vector3 target = playerBody != null ? playerBody.bounds.center : player.transform.position;
+
+            Vector3 direction = target - eye;
+            float distance = direction.magnitude;
+
+            if (distance > sightRange || (state == State.Sleeping && distance > 2f))
+                return false;
+
+            if (distance < 0.001f)
+                return true;
+
+            foreach (RaycastHit hit in Physics.RaycastAll(eye, direction / distance, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                Transform hitObject = hit.collider.transform;
+
+                if (hitObject == actor.transform ||
+                    hitObject.IsChildOf(actor.transform) ||
+                    hitObject == player.transform ||
+                    hitObject.IsChildOf(player.transform))
+                    continue;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private void Move(Vector3 destination, float speed)
+        {
+            if (!AgentReady || moveTimer > 0f)
+                return;
+
+            moveTimer = 0.4f;
+
+            var filter = new NavMeshQueryFilter
+            {
+                agentTypeID = actor.agentTypeID,
+                areaMask = actor.areaMask
+            };
+
+            if (!NavMesh.SamplePosition(
+                    destination, out NavMeshHit hit, 1.5f, filter) ||
+                !actor.CalculatePath(hit.position, path) ||
+                path.status != NavMeshPathStatus.PathComplete)
+            {
+                Stop();
+                
+                return;
+            }
+
+            actor.speed = speed;
+            actor.isStopped = false;
+            actor.SetPath(path);
+        }
+
+        private bool Near(Vector3 position, float distance = 0.7f)
+        {
+            Vector3 offset = actor.transform.position - position;
+            offset.y = 0f;
+            
+            return offset.sqrMagnitude <= distance * distance;
+        }
+
+        private void ChangeState(State next)
+        {
+            Stop();
+            
+            state = next;
+            
+            age = 0f;
+            moveTimer = 0f;
+            searchTimer = 0f;
+            inspectionTime = 0f;
+
+            if (next == State.ChaseShoot)
+            {
+                shotTimer = 1.5f;
+                
+                lostTime = 0f;
+            }
+
+            if (next == State.Patrol)
+            {
+                patrolIndex = 0;
+                
+                restTime = 0f;
+            }
+        }
+
+        private void Stop()
+        {
+            if (!AgentReady)
+                return;
+
+            actor.isStopped = true;
+            actor.ResetPath();
+        }
+
+        private void OnDisable()
+        {
+            Stop();
+        }
     }
 }

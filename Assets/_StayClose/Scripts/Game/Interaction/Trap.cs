@@ -1,25 +1,40 @@
-// spravuje pascu a vyslobodenie hráča
 using UnityEngine;
-using StayClose.Game.Interaction;
+using StayClose.Game.Core;
 using StayClose.Game.Player;
 
 namespace StayClose.Game.Interaction
 {
-    public class Trap : Interactable
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(BoxCollider))]
+    public class Trap : MonoBehaviour
     {
-        public override bool CanInteract(PlayerInteraction player)
+        [SerializeField, Min(0f)] private float damage = 20f;
+
+        private PlayerStats player;
+        private bool used;
+
+        private void Awake()
         {
-            return true; // Temporary stub
+            GetComponent<BoxCollider>().isTrigger = true;
         }
 
-        public override string GetPrompt(PlayerInteraction player)
+        private void Start()
         {
-            return "Interaction Pending"; // Temporary stub
+            if (!SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out player))
+                enabled = false;
         }
 
-        public override void Interact(PlayerInteraction player)
+        private void OnTriggerEnter(Collider other)
         {
-            Debug.Log($"{gameObject.name} interaction logic pending."); // Temporary stub
+            if (used || player == null || !player.IsAlive() || player.GetHealth() <= 0f ||
+                other.GetComponentInParent<PlayerStats>() != player)
+                return;
+
+            used = true;
+            
+            player.TakeDamage(damage);
+
+            Debug.Log("Trap triggered.", this);
         }
     }
 }

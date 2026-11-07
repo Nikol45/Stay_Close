@@ -15,7 +15,7 @@ MonoBehaviour:
   lootItem: {fileID: 11400000, guid: 5b246c250e7359c59e8abf3f2a9f427d, type: 2}
   walkSpeed: 1.5
   fleeSpeed: 8
-  wanderRadius: 30
+  wanderRadius: 18
   minPauseDuration: 1.5
   maxPauseDuration: 3
   detectionDistance: 13
@@ -25,3 +25,16 @@ MonoBehaviour:
   safeDistance: 18
   calmDownDuration: 3
   burrowHideDuration: 0.1
+  frogCalmHopDistance: 0.45
+  frogCalmHopDuration: 0.35
+  frogCalmHopHeight: 0.12
+  frogFleeHopDistance: 1.4
+  frogFleeHopDuration: 0.28
+  frogFleeHopHeight: 0.35
+  frogFleeHopPause: 0.08
+  waterShoreOffset: 0.6
+  waterJumpDistance: 6
+  waterJumpDuration: 0.6
+  waterJumpHeight: 0.6
+  waterHideDuration: 8
+  waterReturnSafetyRadius: 5

@@ -124,18 +124,37 @@ Shader "Stay Close/Scent/Prey Track URP"
                 return mask;
             }
 
+            float ChickenMask(float2 sampleUV)
+            {
+                float2 jointUV = float2(0.0, -0.12);
+
+                float mask = Pad(sampleUV, jointUV, float2(0.10, 0.13));
+
+                mask = max(mask, Toe(sampleUV, jointUV, float2(-0.55, 0.48), 0.055));
+
+                mask = max(mask, Toe(sampleUV, jointUV, float2(0.0, 0.82), 0.06));
+
+                mask = max(mask, Toe(sampleUV, jointUV, float2(0.55, 0.48), 0.055));
+
+                mask = max(mask, Toe(sampleUV, jointUV, float2(0.0, -0.68), 0.045));
+
+                return mask;
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 sampleUV = input.uv * 2.0 - 1.0;
-                
                 float mask;
-                
+
                 if (_TrackStyle < 0.5)
                     mask = MouseMask(sampleUV);
                 else if (_TrackStyle < 1.5)
                     mask = FrogMask(sampleUV);
-                else
+                else if (_TrackStyle < 2.5)
                     mask = RabbitMask(sampleUV);
+                else
+                    mask = ChickenMask(sampleUV);
+
                 return half4(_TrackColor.rgb, _TrackColor.a * mask);
             }
             ENDHLSL
