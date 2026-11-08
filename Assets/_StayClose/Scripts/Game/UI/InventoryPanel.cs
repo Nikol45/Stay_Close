@@ -42,6 +42,7 @@ namespace StayClose.Game.UI
         private ItemContainer container;
         private DenController currentDen;
         public StayClose.Game.Cub.CubCare Care { get; private set; }
+        private InventoryWindow window;
         private ItemContainer storage;
         private bool selectedStorage;
         private int storageSelection;
@@ -58,10 +59,12 @@ namespace StayClose.Game.UI
         public ItemContainer Mouth => container;
         public ItemContainer Storage => storage;
         public DenController CurrentDen => currentDen;
+        public RectTransform DenArea => window.DenArea;
+        public RectTransform DenFooter => window.DenFooter;
         public bool SelectedStorage => selectedStorage;
         public int SelectedIndex => selectedStorage ? storageSelection : inventory.SelectedSlot;
         public bool CanInteract => canInteract && open && inventory != null && inventory.CanUseItems()
-            && (currentDen == null || currentDen.CanAccessStorage());
+            && (currentDen == null || currentDen.CanOpenMenu());
         public string Message => Time.unscaledTime < messageUntil ? actionMessage : string.Empty;
         public Vector2 SlotSize => slotSize;
         public float FrameWidth => frameWidth;
@@ -82,7 +85,7 @@ namespace StayClose.Game.UI
         {
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out inventory);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController);
-            var window = gameObject.AddComponent<InventoryWindow>();
+            window = gameObject.AddComponent<InventoryWindow>();
             window.Initialize(this, inventoryRoot.parent, totalWeightText.font);
         }
         private void OnEnable()
@@ -105,15 +108,16 @@ namespace StayClose.Game.UI
         }
         private void LateUpdate()
         {
-            if (open && (inventory == null || !inventory.CanUseItems()
-                || (currentDen != null && !currentDen.CanAccessStorage()))) Close();
+            // Pauza zastavi cas, ale otvorene okno ostava pod jej menu.
+            if (open && !gameController.IsPaused && (inventory == null || !inventory.CanUseItems()
+                || (currentDen != null && !currentDen.CanOpenMenu()))) Close();
             if (layoutNeeded) ApplyLayout();
             if (refreshNeeded) Refresh();
         }
         public void Open()
         {
             if (open || !isActiveAndEnabled || inventory == null || gameController == null
-                || !gameController.isActiveAndEnabled || gameController.IsPaused || gameController.IsDenMenuOpen || !inventory.CanUseItems()) return;
+                || !gameController.isActiveAndEnabled || gameController.IsPaused || !inventory.CanUseItems()) return;
             open = true;
             actionMessage = string.Empty;
             gameController.RefreshInputState();
@@ -151,7 +155,7 @@ namespace StayClose.Game.UI
         }
         public void OpenStorage(DenController den)
         {
-            if (den == null || !den.CanAccessStorage()) return;
+            if (den == null || !den.CanOpenMenu()) return;
             Open();
             if (!open) return;
             ClearStorage();

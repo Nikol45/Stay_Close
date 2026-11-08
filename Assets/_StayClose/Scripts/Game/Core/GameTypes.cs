@@ -46,10 +46,18 @@ namespace StayClose.Game.Core
 
     public enum PlayerUpgradeType
     {
+        None = 0,
+        QuietStep = 1,
+        LongerLeap = 2,
+        Endurance = 3
     }
 
     public enum DenUpgradeType
     {
+        None = 0,
+        SoftBed = 1,
+        LargerStorage = 2,
+        CooledStorage = 3
     }
 
     public enum StoryEvent

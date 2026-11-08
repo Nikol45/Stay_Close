@@ -33,7 +33,6 @@ namespace StayClose.Game.Inventory
         private GameController controller;
         private WorldController world;
         private FoodDecay decay;
-        private StayClose.Game.UI.InventoryPanel panel;
         public int SelectedSlot => selectedSlot;
         public event Action SelectionChanged;
         public GameConfig Config => gameConfig;
@@ -53,7 +52,6 @@ namespace StayClose.Game.Inventory
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out controller, false);
-            SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
             if (decay != null) decay.RegisterContainer(GetContainer(), 1f);
         }
 
@@ -146,7 +144,7 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems() || GetContainer() == null || world == null) return false;
             if (decay != null) decay.UpdateFreshness();
-            return world.TryDrop(container, slotIndex, quantity, transform, panel != null && panel.CurrentDen != null ? panel.CurrentDen.DropOrigin : null);
+            return world.TryDrop(container, slotIndex, quantity, transform);
         }
 
         public bool TryMoveToSlot(System.Collections.Generic.IReadOnlyList<ItemInstance> pieces, int index)

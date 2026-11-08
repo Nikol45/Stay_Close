@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Data;
-using StayClose.Game.Den;
 using StayClose.Game.Inventory;
 using StayClose.Game.Save;
 using UnityEngine;
@@ -100,7 +99,7 @@ namespace StayClose.Game.World
             return false;
         }
 
-        public bool TryDrop(ItemContainer source, int slot, int quantity, Transform player, Transform dropOrigin = null)
+        public bool TryDrop(ItemContainer source, int slot, int quantity, Transform player)
         {
             UpdateFreshness();
             if (source == null || player == null || config == null) return false;
@@ -112,7 +111,7 @@ namespace StayClose.Game.World
                 foreach (ItemInstance item in selection)
                 {
                     WorldItem prefab = config.FindItemPrefab(item.GetDefinition().Id);
-                    if (prefab == null || !FindDropPosition(prefab, player, dropOrigin, pending, out Vector3 position))
+                    if (prefab == null || !FindDropPosition(prefab, player, pending, out Vector3 position))
                     { DiscardPrepared(pending); return false; }
                     WorldItem dropped = Instantiate(prefab, position, Quaternion.identity, LootRoot);
                     dropped.gameObject.SetActive(false);
@@ -137,7 +136,7 @@ namespace StayClose.Game.World
             return true;
         }
 
-        private bool FindDropPosition(WorldItem prefab, Transform player, Transform dropOrigin, List<WorldItem> pending, out Vector3 position)
+        private bool FindDropPosition(WorldItem prefab, Transform player, List<WorldItem> pending, out Vector3 position)
         {
             position = default;
             BoxCollider shape = prefab.Shape;
@@ -149,10 +148,9 @@ namespace StayClose.Game.World
             for (int attempt = 0; attempt < 24; attempt++)
             {
                 Vector3 direction = Quaternion.Euler(0f, (attempt % 8) * 45f, 0f) * forward;
-                Vector3 origin = (dropOrigin != null ? dropOrigin.position : player.position) + direction * (dropDistance + (attempt / 8) * 0.5f) + Vector3.up * 1.5f;
+                Vector3 origin = player.position + direction * (dropDistance + (attempt / 8) * 0.5f) + Vector3.up * 1.5f;
                 if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 3f, groundLayers, QueryTriggerInteraction.Ignore)
-                    || hit.normal.y < 0.85f || hit.collider.transform.IsChildOf(player)
-                    || hit.collider.GetComponentInParent<DenStorageInteractable>() != null) continue;
+                    || hit.normal.y < 0.85f || hit.collider.transform.IsChildOf(player)) continue;
                 Vector3 candidate = hit.point + Vector3.up * (half.y - center.y);
                 Bounds bounds = new Bounds(candidate + center, half * 2f);
                 // Mala tolerancia odstrani dotyk s podlahou, nie skutocne prekazky.

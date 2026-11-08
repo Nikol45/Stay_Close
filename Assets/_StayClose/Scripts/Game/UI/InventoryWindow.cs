@@ -14,18 +14,25 @@ namespace StayClose.Game.UI
         private class SlotView
         {
             public RectTransform root;
-            public Image background, icon, freshness;
+            public Image background, icon, freshnessFill;
+            public RectTransform freshness;
             public Text weight, count, name;
             public Button eat;
             public InventoryDragTarget input;
         }
         private InventoryPanel panel;
         private Font font;
-        private RectTransform overlay, window, mouthRoot, storageRoot, tooltipRoot;
+        private const float DenWindowWidth = 1000f;
+        private const float DenMargin = 12f;
+        private const float DenHeaderHeight = 56f;
+        private const float DenFooterHeight = 42f;
+        public const float DenColumnWidth = (DenWindowWidth - 3 * DenMargin) * 0.5f;
+        private RectTransform overlay, window, mouthRoot, storageRoot, tooltipRoot, storageFrame, denArea, denFooter;
         private Text mouthHeading, storageHeading, message, transferHint, tooltip, dragLabel;
         private Button storeAll, takeAll;
         private Button feedCub, nurseCub;
         private Image cooling;
+        private CanvasGroup overlayGroup;
         private AudioSource audioSource;
         private AudioClip moveSound;
         private readonly List<SlotView> slots = new List<SlotView>();
@@ -38,6 +45,8 @@ namespace StayClose.Game.UI
         private Func<string> tooltipText;
         private readonly Color frameColor = new Color(0.16f, 0.23f, 0.18f, 1f);
         private bool StorageOpen => panel.CurrentDen != null;
+        public RectTransform DenArea => denArea;
+        public RectTransform DenFooter => denFooter;
 
         public void Initialize(InventoryPanel owner, Transform canvas, Font textFont)
         {
@@ -47,9 +56,15 @@ namespace StayClose.Game.UI
             overlay.anchorMin = Vector2.zero;
             overlay.anchorMax = Vector2.one;
             overlay.sizeDelta = Vector2.zero;
+            overlayGroup = overlay.gameObject.AddComponent<CanvasGroup>();
             window = Box("InventoryWindow", overlay, Vector2.zero, new Vector2(1020, 300), new Color(0.055f, 0.08f, 0.065f, 0.98f));
-            mouthRoot = Box("Mouth", window, new Vector2(-250, 0), new Vector2(480, 360), Color.clear);
-            storageRoot = Box("Storage", window, new Vector2(250, 0), new Vector2(480, 360), Color.clear);
+            storageFrame = Box("StorageFrame", window, Vector2.zero, Vector2.zero, UIFactory.PanelColor);
+            denArea = Box("Den", window, Vector2.zero, Vector2.zero, UIFactory.PanelColor);
+            denFooter = Box("DenActions", window, Vector2.zero, new Vector2(DenWindowWidth - 2 * DenMargin, DenFooterHeight), Color.clear);
+            mouthRoot = Box("Mouth", window, Vector2.zero, new Vector2(480, 360), Color.clear);
+            storageRoot = Box("Storage", window, Vector2.zero, new Vector2(480, 360), Color.clear);
+            foreach (RectTransform area in new[] { storageFrame, denArea, denFooter, mouthRoot, storageRoot })
+                area.GetComponent<Image>().raycastTarget = false;
             mouthHeading = Label("MouthHeading", mouthRoot, new Vector2(0, 130), new Vector2(460, 60), "PAPUĽA", 24);
             storageHeading = Label("StorageHeading", storageRoot, new Vector2(0, 130), new Vector2(460, 60), "SKLAD", 24);
             for (int i = 0; i < 4; i++) CreateSlot(mouthRoot, i, false);
@@ -58,10 +73,7 @@ namespace StayClose.Game.UI
             takeAll = Action(storageRoot, "Zobrať všetko", new Vector2(0, -165), () => Feedback(panel.TransferAll(false)));
             feedCub = Action(window, "Nakŕmiť vybraným", Vector2.zero, panel.FeedSelected);
             nurseCub = Action(window, "Kojiť", Vector2.zero, panel.NurseCub);
-            Button upgrade = IconAction(storageRoot, "Upgrade", new Vector2(206, 195), "Upgrade", () => { }, true);
-            upgrade.image.color = new Color(0.48f, 0.52f, 0.28f, 1f);
-            AddTooltip(upgrade, () => "Vylepšiť sklad");
-            Button cold = IconAction(storageRoot, "Cooling", new Vector2(146, 195), "Snowflake", () => { }, true);
+            Button cold = IconAction(storageRoot, "Cooling", Vector2.zero, "Snowflake", () => { }, true);
             cooling = cold.transform.GetChild(0).GetComponent<Image>();
             AddTooltip(cold, CoolingDescription);
             Button close = Action(window, "×", Vector2.zero, panel.Close);
@@ -100,12 +112,16 @@ namespace StayClose.Game.UI
             slot.weight.alignment = TextAnchor.UpperLeft;
             slot.count.alignment = TextAnchor.UpperRight;
             slot.name = Label("Name", slot.root, new Vector2(0, -62), new Vector2(108, 23), "", 16);
-            slot.freshness = Box("Freshness", slot.root, new Vector2(0, -46), new Vector2(94, 3), Color.green).GetComponent<Image>();
-            slot.freshness.raycastTarget = false;
+            slot.freshness = Box("Freshness", slot.root, new Vector2(0, -40), new Vector2(80, 4), panel.FreshnessBackgroundColor);
+            slot.freshnessFill = Box("Fill", slot.freshness, Vector2.zero, Vector2.zero, Color.white).GetComponent<Image>();
+            slot.freshnessFill.rectTransform.anchorMin = Vector2.zero;
+            slot.freshness.GetComponent<Image>().raycastTarget = slot.freshnessFill.raycastTarget = false;
             slot.input = slot.root.gameObject.AddComponent<InventoryDragTarget>();
             slot.input.Initialize(this, index, inStorage);
             slot.eat = IconAction(slot.root, "Eat", Vector2.zero, "Eat", () => Feedback(panel.TryEat(index, inStorage)));
-            Anchor((RectTransform)slot.eat.transform, new Vector2(1, 0), new Vector2(-4, 5), new Vector2(1, 0));
+            ((RectTransform)slot.eat.transform).sizeDelta = new Vector2(32, 26);
+            ((RectTransform)slot.eat.transform.GetChild(0)).sizeDelta = new Vector2(22, 22);
+            Anchor((RectTransform)slot.eat.transform, new Vector2(1, 0), new Vector2(-4, 12), new Vector2(1, 0));
             slots.Add(slot);
         }
 
@@ -122,11 +138,9 @@ namespace StayClose.Game.UI
                 wasOpen = false;
                 return;
             }
-            overlay.SetAsLastSibling();
-            RectTransform canvas = (RectTransform)overlay.parent;
-            window.localScale = Vector3.one * Mathf.Min(1f, Mathf.Min(canvas.rect.width / 1080f, canvas.rect.height / 520f));
+            overlayGroup.interactable = overlayGroup.blocksRaycasts = panel.CanInteract;
             if (panel.CanInteract && StorageOpen && hovered != null && dragSource == null && GameInput.WasInteractPressed()) Click(hovered);
-            if (!wasOpen) { hovered = null; refreshAt = 0; }
+            if (!wasOpen) { hovered = null; refreshAt = 0; overlay.SetAsLastSibling(); }
             wasOpen = true;
             RemoveInvalidHeldPieces();
             if (Time.unscaledTime >= refreshAt) { Refresh(); refreshAt = Time.unscaledTime + 0.06f; }
@@ -151,23 +165,36 @@ namespace StayClose.Game.UI
         {
             feedCub.gameObject.SetActive(panel.Care != null);
             nurseCub.gameObject.SetActive(panel.Care != null && panel.Care.NursingAvailable);
-            storageRoot.gameObject.SetActive(StorageOpen);
-            int rows = StorageOpen ? Mathf.CeilToInt(panel.Storage.GetCapacity() / 4f) : 1;
-            float height = StorageOpen ? 180 + rows * 120 : 260;
+            foreach (RectTransform area in new[] { storageRoot, storageFrame, denArea, denFooter })
+                area.gameObject.SetActive(StorageOpen);
+            storeAll.gameObject.SetActive(StorageOpen);
+            int rows = StorageOpen ? Mathf.CeilToInt(panel.Storage.GetCapacity() / 4f) : 0;
+            float columnHeight = StorageOpen ? 362 + rows * 120 : 180;
+            float height = StorageOpen ? DenHeaderHeight + columnHeight + 2 * DenMargin + DenFooterHeight : columnHeight + 80;
             float top = height * 0.5f;
             feedCub.GetComponent<RectTransform>().anchoredPosition = new Vector2(-100, top + 25);
             nurseCub.GetComponent<RectTransform>().anchoredPosition = new Vector2(120, top + 25);
-            window.sizeDelta = new Vector2(StorageOpen ? 1020 : 540, height);
+            float columnTop = top - DenHeaderHeight;
+            float contentTop = StorageOpen ? columnTop + 10 : top;
+            float mouthTop = StorageOpen ? contentTop - 80 - rows * 120 : top;
+            float columnX = StorageOpen ? -DenWindowWidth * 0.5f + DenMargin + DenColumnWidth * 0.5f : 0;
+            window.sizeDelta = new Vector2(StorageOpen ? DenWindowWidth : 540, height);
+            UIFactory.FitToCanvas(window, 60);
             mouthRoot.sizeDelta = storageRoot.sizeDelta = new Vector2(480, height);
-            mouthRoot.anchoredPosition = new Vector2(StorageOpen ? -250 : 0, 0);
-            mouthHeading.rectTransform.anchoredPosition = storageHeading.rectTransform.anchoredPosition = new Vector2(0, top - 48);
-            message.rectTransform.sizeDelta = transferHint.rectTransform.sizeDelta = new Vector2(StorageOpen ? 960 : 480, 25);
-            message.rectTransform.anchoredPosition = transferHint.rectTransform.anchoredPosition = new Vector2(0, -top + 23);
-            storeAll.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, top - 236 - (rows - 1) * 120);
-            takeAll.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, top - 236 - (rows - 1) * 120);
-            storageRoot.Find("Upgrade").GetComponent<RectTransform>().anchoredPosition = new Vector2(206, top - 29);
-            storageRoot.Find("Cooling").GetComponent<RectTransform>().anchoredPosition = new Vector2(146, top - 29);
-            storeAll.gameObject.SetActive(StorageOpen);
+            mouthRoot.anchoredPosition = storageRoot.anchoredPosition = new Vector2(columnX, 0);
+            storageFrame.sizeDelta = denArea.sizeDelta = new Vector2(DenColumnWidth, columnHeight);
+            storageFrame.anchoredPosition = new Vector2(columnX, columnTop - columnHeight * 0.5f);
+            denArea.anchoredPosition = new Vector2(-columnX, columnTop - columnHeight * 0.5f);
+            denFooter.anchoredPosition = new Vector2(0, columnTop - columnHeight - DenMargin - DenFooterHeight * 0.5f);
+            storageHeading.rectTransform.anchoredPosition = new Vector2(0, contentTop - 48);
+            mouthHeading.rectTransform.anchoredPosition = new Vector2(0, mouthTop - 48);
+            transferHint.rectTransform.sizeDelta = new Vector2(StorageOpen ? DenColumnWidth - 20 : 480, 32);
+            message.rectTransform.sizeDelta = new Vector2(StorageOpen ? DenWindowWidth - 160 : 480, 32);
+            transferHint.rectTransform.anchoredPosition = StorageOpen ? new Vector2(columnX, mouthTop - 272) : new Vector2(0, -top + 23);
+            message.rectTransform.anchoredPosition = StorageOpen ? new Vector2(0, top - DenHeaderHeight * 0.5f) : transferHint.rectTransform.anchoredPosition;
+            storeAll.GetComponent<RectTransform>().anchoredPosition = new Vector2(-95, mouthTop - 236);
+            takeAll.GetComponent<RectTransform>().anchoredPosition = new Vector2(95, mouthTop - 236);
+            cooling.transform.parent.GetComponent<RectTransform>().anchoredPosition = new Vector2(206, contentTop - 43);
             mouthHeading.text = "PAPUĽA\n" + Weight(panel.PlayerInventory.GetCarriedWeight()) + " / "
                 + Weight(panel.PlayerInventory.CarryingCapacityKg) + " kg";
             if (StorageOpen)
@@ -182,11 +209,12 @@ namespace StayClose.Game.UI
                 bool visible = container != null && slot.input.Index < container.GetCapacity();
                 slot.root.gameObject.SetActive(visible);
                 if (!visible) continue;
-                int columns = !slot.input.InStorage && rows > 1 ? 2 : 4;
+                const int columns = 4;
                 float stride = 112f;
                 float width = 104f;
                 slot.root.sizeDelta = new Vector2(width, 96);
-                slot.root.anchoredPosition = new Vector2((slot.input.Index % columns - (columns - 1) * 0.5f) * stride, top - 136 - slot.input.Index / columns * 120);
+                slot.root.anchoredPosition = new Vector2((slot.input.Index % columns - (columns - 1) * 0.5f) * stride,
+                    (slot.input.InStorage ? contentTop : mouthTop) - 136 - slot.input.Index / columns * 120);
                 slot.name.rectTransform.sizeDelta = new Vector2(width + 6, 23);
                 slot.name.resizeTextForBestFit = true;
                 slot.name.resizeTextMinSize = 11;
@@ -204,8 +232,8 @@ namespace StayClose.Game.UI
                 slot.freshness.gameObject.SetActive(occupied && item.IsFood());
                 if (occupied && item.IsFood())
                 {
-                    slot.freshness.rectTransform.sizeDelta = new Vector2((width - 10) * item.GetFreshness01(), 3);
-                    slot.freshness.color = Color.Lerp(new Color(0.85f, 0.32f, 0.18f), new Color(0.45f, 0.72f, 0.36f), item.GetFreshness01());
+                    slot.freshnessFill.rectTransform.anchorMax = new Vector2(item.GetFreshness01(), 1);
+                    slot.freshnessFill.color = Color.Lerp(new Color(0.85f, 0.32f, 0.18f), new Color(0.45f, 0.72f, 0.36f), item.GetFreshness01());
                 }
                 slot.name.gameObject.SetActive(true);
                 slot.eat.gameObject.SetActive(occupied && item.IsFood() && dragSource == null);
@@ -233,10 +261,10 @@ namespace StayClose.Game.UI
             else
                 transferHint.text = GameSettings.ShowControlHints
                     ? StorageOpen ? "Klik / E: presun   ·   Koliesko: počet   ·   Ťahanie: premiestniť"
-                        : "Ťahanie: presun   ·   Papuľa: zjesť   ·   Tab / Esc: zavrieť"
+                        : "Ťahanie: presun   ·   Papuľa: zjesť   ·   Tab: zavrieť"
                     : string.Empty;
             message.text = panel.Message;
-            transferHint.gameObject.SetActive(string.IsNullOrEmpty(panel.Message));
+            transferHint.gameObject.SetActive(StorageOpen || string.IsNullOrEmpty(panel.Message));
         }
         private static string Weight(float value) => value.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("sk-SK"));
         public void Hover(InventoryDragTarget slot)

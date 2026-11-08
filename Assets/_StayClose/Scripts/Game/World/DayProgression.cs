@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using StayClose.Game.Save;
 
@@ -6,17 +7,21 @@ namespace StayClose.Game.World
     [DisallowMultipleComponent]
     public class DayProgression : MonoBehaviour
     {
-        [SerializeField, Min(1)] private int totalDays = 10;
+        [Tooltip("Hratelne dni podla GDD vo vzostupnom poradi. Spanok posunie hru na nasledujuci z nich.")]
+        [SerializeField] private int[] playableDays = { 1, 4, 7, 10 };
         [SerializeField, Min(1)] private int currentDay = 1;
+
+        // Vyvola sa iba pri novom dni po spanku, nie pri obnove ulozenia.
+        public event Action<int> DayStarted;
 
         private void Awake()
         {
-            currentDay = Mathf.Clamp(currentDay, 1, Mathf.Max(1, totalDays));
+            currentDay = ToPlayableDay(currentDay);
         }
 
         public void InitializeNewGame()
         {
-            currentDay = 1;
+            currentDay = playableDays[0];
         }
 
         public int GetCurrentDay()
@@ -31,12 +36,12 @@ namespace StayClose.Game.World
 
         public void RestoreState(ProgressSaveData data)
         {
-            currentDay = Mathf.Clamp(data.currentDay, 1, Mathf.Max(1, totalDays));
+            currentDay = ToPlayableDay(data.currentDay);
         }
 
         public bool CanEndDay()
         {
-            return currentDay < totalDays;
+            return Array.IndexOf(playableDays, currentDay) < playableDays.Length - 1;
         }
 
         public bool StartNextDay()
@@ -44,9 +49,31 @@ namespace StayClose.Game.World
             if (!CanEndDay())
                 return false;
 
-            currentDay++;
+            currentDay = playableDays[Array.IndexOf(playableDays, currentDay) + 1];
+            DayStarted?.Invoke(currentDay);
 
             return true;
+        }
+
+        // Den mimo zoznamu (napr. zo starsieho ulozenia) zaokruhli na posledny hratelny den pred nim.
+        private int ToPlayableDay(int day)
+        {
+            int playable = playableDays[0];
+            foreach (int candidate in playableDays)
+            {
+                if (candidate <= day)
+                    playable = candidate;
+            }
+
+            return playable;
+        }
+
+        private void OnValidate()
+        {
+            if (playableDays == null || playableDays.Length == 0)
+                playableDays = new[] { 1 };
+
+            Array.Sort(playableDays);
         }
     }
 }

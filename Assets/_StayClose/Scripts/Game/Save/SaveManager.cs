@@ -37,6 +37,7 @@ namespace StayClose.Game.Save
         private PlayerStats playerStats;
         private PlayerController playerController;
         private PlayerInventory playerInventory;
+        private PlayerUpgrades playerUpgrades;
         private CubController cub;
         private CubCare cubCare;
         private GameController gameController;
@@ -65,6 +66,7 @@ namespace StayClose.Game.Save
 
             playerController = playerStats.GetComponent<PlayerController>();
             playerInventory = playerStats.GetComponent<PlayerInventory>();
+            playerUpgrades = playerStats.GetComponent<PlayerUpgrades>();
 
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
@@ -101,6 +103,13 @@ namespace StayClose.Game.Save
             return TryReadSave(CheckpointPath, out data);
         }
 
+        public SaveEntry GetCheckpointEntry() => DescribeCheckpoint(latestCheckpoint);
+
+        public SaveEntry GetFailureCheckpointEntry() => TryGetFailureCheckpoint(out SaveData data) ? DescribeCheckpoint(data) : null;
+
+        private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, SaveKind.Morning,
+            data.progress.currentDay, data.clock.timeOfDay, data.savedAtUtcTicks);
+
         public bool TryRestoreLatestCheckpoint()
         {
             if (!isActiveAndEnabled || HasFailed || latestCheckpoint == null)
@@ -135,6 +144,8 @@ namespace StayClose.Game.Save
                 hasDen = den != null,
                 storage = den != null ? den.GetStorage().CaptureState() : null,
                 denUpgrades = den != null && den.Upgrades != null ? den.Upgrades.CaptureState() : new DenUpgradesSaveData(),
+                hasPlayerUpgrades = playerUpgrades != null,
+                playerUpgrades = playerUpgrades != null ? playerUpgrades.CaptureState() : null,
                 hasWorldItems = world != null,
                 world = world != null ? world.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
@@ -185,6 +196,8 @@ namespace StayClose.Game.Save
             {
                 dayProgression.RestoreState(data.progress);
                 clock.RestoreState(data.clock);
+                // Vytrvalost meni kapacitu staminy, preto sa vylepsenia obnovia pred statistikami.
+                if (data.hasPlayerUpgrades) playerUpgrades.RestoreState(data.playerUpgrades);
                 if (playerController != null)
                     playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
                 else playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
@@ -305,9 +318,14 @@ namespace StayClose.Game.Save
             if (data.hasDen)
             {
                 if (den == null || data.denUpgrades == null || (data.denUpgrades.expandedStorage && den.Upgrades == null)
-                    || !ValidateContainer(data.storage, data.denUpgrades.expandedStorage ? 8 : 4, identities)) return false;
+                    || !ValidateContainer(data.storage, data.denUpgrades.expandedStorage ? DenUpgrades.ExpandedCapacity : DenUpgrades.BaseCapacity, identities)) return false;
             }
             else if (den != null) return false;
+            if (data.hasPlayerUpgrades)
+            {
+                if (playerUpgrades == null || data.playerUpgrades?.unlocked == null) return false;
+            }
+            else if (playerUpgrades != null) return false;
             if (data.hasWorldItems)
             {
                 if (world == null || !world.CanRestoreState(data.world)) return false;

@@ -98,8 +98,14 @@ namespace StayClose.Game.Player
         private bool isGrounded;
         private bool isPouncing;
         private bool movementLocked;
+        private float noiseMultiplier = 1f;
 
         public bool IsMovementLocked => movementLocked;
+        public float NoiseMultiplier => noiseMultiplier;
+
+        public void SetNoiseMultiplier(float multiplier) {
+            noiseMultiplier = Mathf.Max(0f, multiplier);
+        }
 
         private void Awake() {
             rb = GetComponent<Rigidbody>();

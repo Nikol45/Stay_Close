@@ -3,8 +3,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 using StayClose.Game.Core;
+using StayClose.Game.Data;
 using StayClose.Game.Player;
+using StayClose.Game.Save;
 using System.Collections;
+using System.Collections.Generic;
 using StayClose.Game.Interaction;
 using StayClose.Game.Cub;
 using UnityEngine.EventSystems;
@@ -13,6 +16,12 @@ namespace StayClose.Game.UI
 {
     public class GameHUD : MonoBehaviour
     {
+        private sealed class UpgradeIcon
+        {
+            public UpgradeData Data;
+            public RectTransform Rect;
+        }
+
         [Header("Horizontal Bars")]
         [SerializeField] private Slider healthSlider;
         [SerializeField] private Slider staminaSlider;
@@ -32,13 +41,6 @@ namespace StayClose.Game.UI
         [SerializeField] private Image fadeScreen;
         [SerializeField] private Image bloodVignette;
 
-        [Header("Death Menu")]
-        [SerializeField] private GameObject deathPanel;
-        [SerializeField] private Text deathTitle;
-        [SerializeField] private Text restartText;
-        [SerializeField] private Button restartButton;
-        [SerializeField] private Button menuButton;
-
         [Header("Interaction Aim")]
         [SerializeField] private Color aimCircleColor = new Color(0.95f, 0.93f, 0.85f, 0.65f);
         [SerializeField] private Color aimTargetColor = new Color(1f, 0.93f, 0.62f, 1f);
@@ -46,6 +48,11 @@ namespace StayClose.Game.UI
         private Texture2D aimTexture;
         private Sprite aimSprite;
         private GameInput gameInput;
+        private GameController gameController;
+        private RectTransform deathScreen;
+        private Text deathTitle, deathCheckpoint, deathMessage;
+        private Button restartButton, menuButton;
+        private PlayerStats deadPlayer;
         private PlayerInteraction interaction;
         private PlayerStats playerStats;
         private CubStats cubStats;
@@ -54,20 +61,16 @@ namespace StayClose.Game.UI
         private Text careText;
         private GameObject nursingBar;
         private RectTransform messageLayer;
-        private RectTransform deathLayer;
-        private Text deathMessage;
-        private string playerDeathTitle;
         public bool FailureMenuReady { get; private set; }
         private Image cubHealthFill;
         private Color origCubHealth, origCubSatiety, origCubHydration;
+        private PlayerUpgrades playerUpgrades;
+        private readonly List<UpgradeIcon> upgradeIcons = new List<UpgradeIcon>();
+        private RectTransform upgradeTooltip;
+        private Text upgradeTooltipText;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
         private Image healthFill, staminaFill;
-
-        private void Awake()
-        {
-            if (deathTitle != null) playerDeathTitle = deathTitle.text;
-        }
 
         private void Start() 
         {
@@ -83,9 +86,22 @@ namespace StayClose.Game.UI
             CreateCareIndicator();
             if (cubNeeds != null) cubNeeds.SetActive(cubStats != null);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
+            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             if (playerStats != null)
+            {
                 interaction = playerStats.GetComponent<PlayerInteraction>();
+                playerUpgrades = playerStats.GetComponent<PlayerUpgrades>();
+            }
             CreateAimCircle();
+            Font font = UIFactory.FindFont(this);
+            Canvas screen = UIFactory.FindScreenCanvas(this);
+            if (font != null && screen != null)
+            {
+                CreateDeathScreen(font, screen);
+                CreateUpgradeIcons(font, screen);
+                if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
+            }
+            if (bloodVignette != null) UIFactory.Stretch(bloodVignette.rectTransform, GetComponentInParent<Canvas>().transform);
             if (playerStats != null && gameInput != null)
             {
                 var tutorial = GetComponent<TutorialController>();
@@ -159,6 +175,7 @@ namespace StayClose.Game.UI
                 nursingFill.rectTransform.anchorMax = new Vector2(cubCare.NursingProgress, 1f);
                 careText.text = nursing ? "Kojenie   E / pohyb: ukončiť" : cubCare.Message;
             }
+            RefreshUpgradeTooltip();
             if (aimCircle == null)
                 return;
 
@@ -186,11 +203,14 @@ namespace StayClose.Game.UI
         private void OnDestroy()
         {
             if (messageLayer != null) Destroy(messageLayer.gameObject);
-            if (deathLayer != null) Destroy(deathLayer.gameObject);
             if (aimSprite != null)
                 Destroy(aimSprite);
             if (aimTexture != null)
                 Destroy(aimTexture);
+            if (deathScreen != null)
+                Destroy(deathScreen.gameObject);
+            if (upgradeTooltip != null)
+                Destroy(upgradeTooltip.gameObject);
         }
 
         private bool EnsureMessageLayer()
@@ -251,7 +271,7 @@ namespace StayClose.Game.UI
             var label = new GameObject("CareMessage", typeof(RectTransform), typeof(Text));
             label.transform.SetParent(messageLayer, false);
             careText = label.GetComponent<Text>();
-            careText.font = restartText != null ? restartText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            careText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             careText.fontSize = 16;
             careText.alignment = TextAnchor.MiddleCenter;
             careText.color = new Color(0.92f, 0.88f, 0.78f);
@@ -279,6 +299,7 @@ namespace StayClose.Game.UI
             if (satietyRing != null) { satietyRing.fillAmount = sPct; UpdateFillColor(satietyRing, origSatiety, sPct); }
             if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; UpdateFillColor(hydrationRing, origHydration, hyPct); }
             if (energyRing != null) { energyRing.fillAmount = ePct; UpdateFillColor(energyRing, origEnergy, ePct); }
+            RefreshUpgradeIcons();
 
             // Handle low health screen fade
             if (bloodVignette != null)
@@ -335,6 +356,7 @@ namespace StayClose.Game.UI
         {
             if (fadeScreen == null) yield break;
             fadeScreen.gameObject.SetActive(true);
+            fadeScreen.transform.SetAsLastSibling();
             float startAlpha = fadeScreen.color.a;
             float elapsed = 0f;
             while (elapsed < duration)
@@ -360,119 +382,73 @@ namespace StayClose.Game.UI
             fadeScreen.gameObject.SetActive(false);
         }
 
-        public void ShowDeathMenu(int currentDay, PlayerStats stats)
+        private void CreateDeathScreen(Font font, Canvas canvas)
+        {
+            deathScreen = UIFactory.Overlay("DeathScreen", canvas.transform, Color.black);
+            deathTitle = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, 120), new Vector2(600, 56), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Text caption = UIFactory.Label(deathScreen, font, "stav pri checkpointe:", new Vector2(0, 52), new Vector2(420, 26), 16);
+            caption.color = UIFactory.MutedTextColor;
+            RectTransform checkpoint = UIFactory.Box("Checkpoint", deathScreen, new Vector2(0, 8), new Vector2(420, 56), UIFactory.ButtonColor, false);
+            deathCheckpoint = UIFactory.Label(checkpoint, font, string.Empty, Vector2.zero, new Vector2(410, 54), 15);
+            restartButton = UIFactory.Button(deathScreen, font, "Začať od checkpointu", new Vector2(-135, -80), new Vector2(250, 44), Respawn, 18, UIFactory.PrimaryButtonColor);
+            menuButton = UIFactory.Button(deathScreen, font, "Hlavné menu", new Vector2(135, -80), new Vector2(250, 44), ReturnToMenu, 18);
+            deathMessage = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, -150), new Vector2(800, 40), 18);
+            deathMessage.color = UIFactory.MutedTextColor;
+            deathScreen.gameObject.SetActive(false);
+        }
+
+        public void ShowDeathMenu(SaveEntry checkpoint, PlayerStats stats)
+        {
+            if (deathScreen == null) return;
+            deadPlayer = stats;
+            ShowDeathScreen("Matka zomrela", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Začiatok hry", string.Empty, true);
+        }
+
+        // Smrt matky aj zlyhanie po smrti mladata zdielaju jednu obrazovku.
+        private void ShowDeathScreen(string title, string checkpoint, string message, bool interactable)
         {
             FailureMenuReady = false;
-            if (deathTitle != null) deathTitle.text = playerDeathTitle;
-            if (deathMessage != null) deathMessage.gameObject.SetActive(false);
-            SetDeathMenuInteraction(true);
-            if (restartButton != null) restartButton.interactable = true;
-            if (menuButton != null) menuButton.interactable = true;
-            if (deathPanel != null) deathPanel.SetActive(true);
-            if (restartText != null) restartText.text = $"Restart from day {currentDay}";
-            
-            if (restartButton != null)
-            {
-                restartButton.onClick.RemoveAllListeners();
-                restartButton.onClick.AddListener(() => stats.TriggerRespawn());
-            }
-            
-            if (menuButton != null)
-            {
-                menuButton.onClick.RemoveAllListeners();
-                menuButton.onClick.AddListener(() => Debug.Log("Main Menu not built yet"));
-            }
+            deathTitle.text = title;
+            deathCheckpoint.text = checkpoint;
+            deathMessage.text = message;
+            restartButton.interactable = menuButton.interactable = interactable;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            deathScreen.gameObject.SetActive(true);
+            deathScreen.SetAsLastSibling();
         }
 
         public void HideDeathMenu()
         {
             FailureMenuReady = false;
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            if (deathPanel != null) deathPanel.SetActive(false);
+            if (deathScreen != null) deathScreen.gameObject.SetActive(false);
+        }
+
+        private void Respawn()
+        {
+            if (gameController != null && gameController.HasFailed) gameController.RetryAfterCubDeath();
+            else if (deadPlayer != null) deadPlayer.TriggerRespawn();
+        }
+
+        private void ReturnToMenu()
+        {
+            if (gameController == null) return;
+            if (gameController.HasFailed) gameController.ReturnToMenuAfterCubDeath();
+            else gameController.ReturnToMenu();
         }
 
         public void PrepareCubFailure()
         {
-            if (deathLayer == null)
-            {
-                Canvas canvas = GetComponentInParent<Canvas>();
-                if (canvas == null) return;
-                deathLayer = new GameObject("DeathScreen", typeof(RectTransform), typeof(Canvas),
-                    typeof(GraphicRaycaster)).GetComponent<RectTransform>();
-                deathLayer.SetParent(canvas.rootCanvas.transform, false);
-                StretchToScreen(deathLayer);
-                Canvas overlay = deathLayer.GetComponent<Canvas>();
-                overlay.overrideSorting = true;
-                overlay.sortingOrder = 200;
-                // Existujuce vizualy presunieme mimo malej skupiny potrieb, aby zakryli cely obraz.
-                if (fadeScreen != null)
-                {
-                    fadeScreen.transform.SetParent(deathLayer, false);
-                    StretchToScreen(fadeScreen.rectTransform);
-                    fadeScreen.raycastTarget = true;
-                }
-                if (deathPanel != null)
-                {
-                    deathPanel.transform.SetParent(deathLayer, false);
-                    StretchToScreen((RectTransform)deathPanel.transform);
-                }
-            }
+            // Stmievanie zachyti kliky, aby sa pocas prechodu nedalo klikat do hry.
+            if (fadeScreen != null) fadeScreen.raycastTarget = true;
             HideDeathMenu();
         }
 
-        private static void StretchToScreen(RectTransform rect)
+        public IEnumerator ShowCubFailureMenu(SaveEntry checkpoint, string error)
         {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-        }
-
-        private void SetDeathMenuInteraction(bool enabled)
-        {
-            if (deathPanel == null) return;
-            CanvasGroup group = deathPanel.GetComponent<CanvasGroup>();
-            if (group == null) group = deathPanel.AddComponent<CanvasGroup>();
-            group.interactable = enabled;
-            group.blocksRaycasts = true;
-        }
-
-        public IEnumerator ShowCubFailureMenu(GameController controller, int checkpointDay, string error)
-        {
-            FailureMenuReady = false;
-            SetDeathMenuInteraction(false);
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            if (deathTitle != null) deathTitle.text = "Mláďa neprežilo";
-            if (deathPanel != null) deathPanel.SetActive(true);
-            if (restartText != null) restartText.text = checkpointDay > 0
-                ? $"Skúsiť znova\n<size=16>Checkpoint: deň {checkpointDay}</size>" : "Skúsiť znova";
-            if (restartButton != null)
-            {
-                restartButton.interactable = false;
-                restartButton.onClick = new Button.ButtonClickedEvent();
-                restartButton.onClick.AddListener(controller.RetryAfterCubDeath);
-            }
-            if (menuButton != null)
-            {
-                menuButton.interactable = false;
-                Text label = menuButton.GetComponentInChildren<Text>(true);
-                if (label != null) label.text = "Hlavné menu";
-                menuButton.onClick = new Button.ButtonClickedEvent();
-                menuButton.onClick.AddListener(controller.ReturnToMenuAfterCubDeath);
-            }
-            if (deathMessage == null && deathTitle != null)
-            {
-                deathMessage = Instantiate(deathTitle, deathPanel.transform);
-                deathMessage.name = "FailureMessage";
-                deathMessage.fontSize = 20;
-                deathMessage.rectTransform.anchoredPosition = new Vector2(0, -180);
-                deathMessage.rectTransform.sizeDelta = new Vector2(800, 70);
-            }
-            if (deathMessage != null)
-            {
-                deathMessage.text = !string.IsNullOrEmpty(error) ? error
-                    : checkpointDay > 0 ? string.Empty : "Nie je dostupný platný checkpoint.";
-                deathMessage.gameObject.SetActive(true);
-            }
+            if (deathScreen == null) yield break;
+            ShowDeathScreen("Mláďa neprežilo", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Nie je dostupný platný checkpoint.",
+                error, false);
             // Drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie.
             float readyAt = Time.unscaledTime + 0.2f;
             do
@@ -480,13 +456,70 @@ namespace StayClose.Game.UI
                 if (GameInput.IsMenuActivationHeld()) readyAt = Time.unscaledTime + 0.2f;
                 yield return null;
             } while (Time.unscaledTime < readyAt || GameInput.IsMenuActivationHeld());
-            if (restartButton != null) restartButton.interactable = checkpointDay > 0;
-            if (menuButton != null) menuButton.interactable = true;
-            SetDeathMenuInteraction(true);
+            restartButton.interactable = checkpoint != null;
+            menuButton.interactable = true;
             FailureMenuReady = true;
-            Button selection = checkpointDay > 0 ? restartButton : menuButton;
-            if (EventSystem.current != null && selection != null)
-                EventSystem.current.SetSelectedGameObject(selection.gameObject);
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject((checkpoint != null ? restartButton : menuButton).gameObject);
+        }
+
+        private void CreateUpgradeIcons(Font font, Canvas canvas)
+        {
+            if (playerUpgrades == null || healthSlider == null) return;
+            var bar = (RectTransform)healthSlider.transform;
+            Bounds bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(bar);
+            RectTransform row = UIFactory.Box("UpgradeIcons", bar, Vector2.zero, Vector2.zero, Color.clear, false);
+            row.anchorMin = row.anchorMax = bar.pivot;
+            row.anchoredPosition = new Vector2(bounds.max.x + 14f, bounds.center.y);
+            foreach (UpgradeData upgrade in playerUpgrades.Upgrades)
+            {
+                if (upgrade == null || upgrade.Icon == null) continue;
+                RectTransform icon = UIFactory.Box(upgrade.name, row, Vector2.zero, new Vector2(30, 30), Color.white, false);
+                icon.GetComponent<Image>().sprite = upgrade.Icon;
+                upgradeIcons.Add(new UpgradeIcon { Data = upgrade, Rect = icon });
+            }
+
+            upgradeTooltip = UIFactory.Box("UpgradeTooltip", canvas.transform, Vector2.zero, new Vector2(320, 74), UIFactory.WindowColor, false);
+            upgradeTooltip.pivot = new Vector2(0f, 1f);
+            UIFactory.Border(upgradeTooltip, UIFactory.MutedTextColor, 1f);
+            upgradeTooltipText = UIFactory.Label(upgradeTooltip, font, string.Empty, Vector2.zero, new Vector2(300, 66), 15, TextAnchor.MiddleLeft);
+            upgradeTooltip.gameObject.SetActive(false);
+        }
+
+        private void RefreshUpgradeIcons()
+        {
+            if (playerUpgrades == null) return;
+            float x = 15f;
+            foreach (UpgradeIcon icon in upgradeIcons)
+            {
+                bool unlocked = playerUpgrades.IsUnlocked(icon.Data.PlayerUpgrade);
+                icon.Rect.gameObject.SetActive(unlocked);
+                if (!unlocked) continue;
+                icon.Rect.anchoredPosition = new Vector2(x, 0f);
+                x += 36f;
+            }
+        }
+
+        private void RefreshUpgradeTooltip()
+        {
+            if (upgradeTooltip == null) return;
+            UpgradeIcon hovered = null;
+            if (gameController != null && gameController.IsInventoryOpen && !gameController.IsPaused)
+            {
+                foreach (UpgradeIcon icon in upgradeIcons)
+                {
+                    if (icon.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(icon.Rect, Input.mousePosition, null))
+                        hovered = icon;
+                }
+            }
+            upgradeTooltip.gameObject.SetActive(hovered != null);
+            if (hovered == null) return;
+            upgradeTooltipText.text = hovered.Data.DisplayName + "\n" + hovered.Data.Description;
+            var corners = new Vector3[4];
+            hovered.Rect.GetWorldCorners(corners);
+            upgradeTooltip.position = corners[0];
+            upgradeTooltip.anchoredPosition += new Vector2(0f, -8f);
+            upgradeTooltip.SetAsLastSibling();
         }
     }
 }

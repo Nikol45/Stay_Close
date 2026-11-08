@@ -32,6 +32,7 @@ namespace StayClose.Game.Animals
         private float burrowEmergeDuration = 0.6f;
 
         private Transform player;
+        private PlayerController playerMovement;
         private Transform cub;
         private Transform[] burrows = new Transform[0];
         private Transform burrow;
@@ -356,6 +357,7 @@ namespace StayClose.Game.Animals
         private void RefreshSceneReferences()
         {
             player = FindUniqueTagged("Player", true, ref playerIssue);
+            playerMovement = player != null ? player.GetComponent<PlayerController>() : null;
 
             cub = FindUniqueTagged("Cub", false, ref cubIssue);
 
@@ -977,9 +979,13 @@ namespace StayClose.Game.Animals
             Vector3 nearTarget = hasTargetBody ? targetBody.ClosestPoint(preyPosition) : targetPosition;
             Vector3 nearPrey = hasBody ? body.ClosestPoint(nearTarget) : preyPosition;
 
+            // Tichsi pohyb matky skracuje vzdialenost, z ktorej ju korist odhali.
+            float detectionDistance = data.detectionDistance
+                * (target == player && playerMovement != null ? playerMovement.NoiseMultiplier : 1f);
+
             // Measure close-range detection between bodies on the ground, not pivots during a jump.
             return FlatDistanceSquared(nearTarget, nearPrey) <=
-                data.detectionDistance * data.detectionDistance && HasLineOfSightTo(target);
+                detectionDistance * detectionDistance && HasLineOfSightTo(target);
         }
 
         public bool HasLineOfSightTo(Transform target)

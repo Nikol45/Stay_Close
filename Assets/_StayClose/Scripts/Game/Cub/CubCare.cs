@@ -63,7 +63,7 @@ namespace StayClose.Game.Cub
         {
             if (!CanInteract(player)) return;
             if (cub.GetStage() == CubStage.Newborn) TryNurse();
-            else if (panel != null) panel.OpenCare(this, den != null && den.CanAccessStorage() ? den : null);
+            else if (panel != null) panel.OpenCare(this, den != null && den.CanOpenMenu() ? den : null);
         }
         private bool Reject(string reason)
         {
@@ -127,7 +127,7 @@ namespace StayClose.Game.Cub
             if (!CanCare() || IsNursing || inventory == null || !inventory.CanUseItems()) return Reject("Príď bližšie k mláďaťu.");
             if (cub.GetStage() == CubStage.Newborn) return Reject("Novorodenec prijíma iba mlieko.");
             bool mouth = source != null && source == inventory.GetContainer();
-            bool storage = den != null && source != null && source == den.GetStorage() && den.CanAccessStorage();
+            bool storage = den != null && source != null && source == den.GetStorage() && den.CanOpenMenu();
             if (!mouth && !storage) return Reject("Zdroj potravy nie je dostupný.");
             if (decay == null) return Reject("Čerstvosť potravy nie je dostupná.");
             decay.UpdateFreshness();

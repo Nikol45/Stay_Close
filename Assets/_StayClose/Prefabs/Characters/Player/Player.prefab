@@ -147,6 +147,7 @@ GameObject:
   - component: {fileID: 7015102900001}
   - component: {fileID: 7800000000001}
   - component: {fileID: 6892644608144071816}
+  - component: {fileID: 5826419073514492317}
   m_Layer: 8
   m_Name: Player
   m_TagString: Player
@@ -1639,3 +1640,26 @@ MonoBehaviour:
   trackMaterial: {fileID: 2100000, guid: 8822816870390b64da74f9e8e18e7a58, type: 2}
   maximumTracks: 70
   trackLifetime: 20
+--- !u!114 &5826419073514492317
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d6f3aae64eee4b49a146e00ed04e5e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerUpgrades
+  upgrades:
+  - {fileID: 11400000, guid: a19561ebaedf4ac0a0e1ade66d141e98, type: 2}
+  - {fileID: 11400000, guid: 8e4b50d77eab47f48e30b9e6b782905c, type: 2}
+  - {fileID: 11400000, guid: 1c987508b4c14e1093ac42cf42be0605, type: 2}
+  pointDays:
+  - 4
+  - 7
+  quietStepNoiseMultiplier: 0.6
+  longerLeapRangeMultiplier: 1.25
+  enduranceStaminaMultiplier: 1.15
+  enduranceRecoveryMultiplier: 1.25

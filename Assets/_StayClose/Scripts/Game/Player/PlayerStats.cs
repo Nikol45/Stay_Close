@@ -62,6 +62,8 @@ namespace StayClose.Game.Player
         [Header("Death")]
         [Tooltip("Nizke statistiky po restarte doplni aspon na tuto hodnotu.")]
         [SerializeField, Min(0f)] private float deathRecoveryValue = 50f;
+        [Tooltip("Pod touto vyskou matka vypadla zo sveta a zomrie.")]
+        [SerializeField] private float fallOutHeight = -30f;
 
         private GameClock clock;
         private DayProgression dayProgression;
@@ -70,6 +72,8 @@ namespace StayClose.Game.Player
         private PlayerInventory inventory;
         private PlayerController movement;
         private int staminaSpentFrame = -1;
+        private float staminaCapacityMultiplier = 1f;
+        private float staminaRecoveryMultiplier = 1f;
         private bool isDead = false;
         private bool isExhausted = false;
         private CursorLockMode cursorLockBeforeDeath;
@@ -82,9 +86,12 @@ namespace StayClose.Game.Player
             health = maxHealth;
             satiety = maxSatiety;
             hydration = maxHydration;
-            stamina = absoluteMaxStamina;
+            stamina = StaminaCapacity;
             dailyEnergy = maximumDailyEnergy;
         }
+
+        // Plna kapacita staminy pred obmedzenim dennou energiou.
+        private float StaminaCapacity => absoluteMaxStamina * staminaCapacityMultiplier;
 
         private void Start()
         {
@@ -100,6 +107,9 @@ namespace StayClose.Game.Player
         private void Update()
         {
             if (isDead) return;
+
+            if (transform.position.y < fallOutHeight)
+                health = 0f;
 
             Tick(clock.GetDeltaTime());
         }
@@ -178,7 +188,7 @@ namespace StayClose.Game.Player
             if (stamina < currentMaxStamina && staminaSpentFrame != Time.frameCount
                 && (movement == null || (movement.IsGrounded && !movement.IsSprinting() && !movement.IsPouncing())))
             {
-                stamina = Mathf.Min(currentMaxStamina, stamina + Mathf.Max(0f, GetStaminaRecoveryRate()) * elapsedTime);
+                stamina = Mathf.Min(currentMaxStamina, stamina + Mathf.Max(0f, GetStaminaRecoveryRate()) * staminaRecoveryMultiplier * elapsedTime);
             }
 
             // Remove exhaustion lock once threshold is met
@@ -214,7 +224,7 @@ namespace StayClose.Game.Player
             cursorVisibleBeforeDeath = Cursor.visible;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (hud != null) hud.ShowDeathMenu(dayProgression.GetCurrentDay(), this);
+            if (hud != null) hud.ShowDeathMenu(saveManager.GetCheckpointEntry(), this);
         }
 
         public void TriggerRespawn()
@@ -326,18 +336,14 @@ namespace StayClose.Game.Player
             health = Mathf.Max(0, health - amount);
         }
 
-        public void RecoverWhileResting(float elapsedTime, float multiplier)
-        {
-            health = Mathf.Min(maxHealth, health + (5f * multiplier * elapsedTime));
-        }
-
         public void ApplySleep() => ApplySleep(1f, maximumDailyEnergy - dailyEnergy);
 
-        public void ApplySleep(float portion, float restRestore)
+        // healthMultiplier zvysuje liecenie spankom, napr. makke lozko v brlohu.
+        public void ApplySleep(float portion, float restRestore, float healthMultiplier = 1f)
         {
             if (!IsAlive()) return;
             portion = Mathf.Clamp01(portion);
-            health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore) * portion);
+            health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * healthMultiplier) * portion);
             satiety = Mathf.Max(0f, satiety - GetSleepSatietyCost() * portion);
             hydration = Mathf.Max(0f, hydration - GetSleepHydrationCost() * portion);
             dailyEnergy = Mathf.Min(maximumDailyEnergy, dailyEnergy + Mathf.Max(0f, restRestore) * portion);
@@ -350,7 +356,7 @@ namespace StayClose.Game.Player
             health = RaiseIfLow(health, maxHealth);
             satiety = RaiseIfLow(satiety, maxSatiety);
             hydration = RaiseIfLow(hydration, maxHydration);
-            stamina = RaiseIfLow(stamina, absoluteMaxStamina);
+            stamina = RaiseIfLow(stamina, StaminaCapacity);
             dailyEnergy = RaiseIfLow(dailyEnergy, maximumDailyEnergy);
         }
 
@@ -360,6 +366,12 @@ namespace StayClose.Game.Player
         }
 
         public void SetDayEnergyLimit(float maximum) => maximumDailyEnergy = maximum;
+
+        public void SetStaminaMultipliers(float capacity, float recovery)
+        {
+            staminaCapacityMultiplier = Mathf.Max(0f, capacity);
+            staminaRecoveryMultiplier = Mathf.Max(0f, recovery);
+        }
 
         public bool IsAlive() => !isDead;
         public float GetHealth() => health;
@@ -385,7 +397,7 @@ namespace StayClose.Game.Player
             float penaltyProgress = Mathf.InverseLerp(tiredThreshold, fullStaminaPenaltyThreshold, GetLowestNeedPercentage());
             float needsMultiplier = Mathf.Lerp(1f, tiredMaximumStaminaMultiplier, penaltyProgress);
             float loadMultiplier = inventory != null ? inventory.GetStaminaCapacityMultiplier() : 1f;
-            return absoluteMaxStamina * Mathf.Clamp(needsMultiplier * loadMultiplier,
+            return StaminaCapacity * Mathf.Clamp(needsMultiplier * loadMultiplier,
                 minimumMaximumStaminaMultiplier, 1f);
         }
 
@@ -413,7 +425,7 @@ namespace StayClose.Game.Player
             health = Mathf.Clamp(data.health, 0f, maxHealth);
             satiety = Mathf.Clamp(data.satiety, 0f, maxSatiety);
             hydration = Mathf.Clamp(data.hydration, 0f, maxHydration);
-            stamina = Mathf.Clamp(data.stamina, 0f, absoluteMaxStamina);
+            stamina = Mathf.Clamp(data.stamina, 0f, StaminaCapacity);
             dailyEnergy = Mathf.Clamp(data.dailyEnergy, 0f, maximumDailyEnergy);
             isDead = false;
             isExhausted = stamina <= 0.5f || (data.isExhausted

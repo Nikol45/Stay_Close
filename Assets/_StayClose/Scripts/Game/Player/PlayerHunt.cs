@@ -405,9 +405,9 @@ namespace StayClose.Game.Player
             return Mathf.Min(Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, maxChargeTime)), GetMaximumChargeProgress());
         }
 
-        public void SetPounceRange(float range)
+        public void SetPounceRangeMultiplier(float multiplier)
         {
-            currentPounceRange = Mathf.Max(0f, range);
+            currentPounceRange = defaultPounceRange * Mathf.Max(0f, multiplier);
         }
 
         public PreyController GetTarget() => currentTarget;

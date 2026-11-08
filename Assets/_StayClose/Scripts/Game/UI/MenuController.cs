@@ -218,6 +218,16 @@ namespace StayClose.Game.UI
             eventSystem.SetSelectedGameObject(selection);
         }
 
+        private void LateUpdate()
+        {
+            GameObject panel = currentPanel == Panel.Home ? homePanel
+                : currentPanel == Panel.Continue ? continuePanel
+                : currentPanel == Panel.Settings ? settingsPanel : null;
+            if (panel == null) return;
+            foreach (Transform block in panel.transform)
+                UIFactory.FitToCanvas((RectTransform)block, 40);
+        }
+
         private Button GetFirstButton(Panel panel)
         {
             switch (panel)

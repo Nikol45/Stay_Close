@@ -6,6 +6,7 @@ using StayClose.Game.World;
 using StayClose.Game.Presentation;
 using StayClose.Game.Save;
 using System.Collections;
+using System.Collections.Generic;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
 using StayClose.Game.Cub;
@@ -22,15 +23,15 @@ namespace StayClose.Game.Den
         private ItemContainer storage;
         private FoodDecay decay;
         private PlayerInventory inventory;
-        private DenStorageInteractable storageAccess;
         private DenPanel denPanel;
+        private DayTransitionScreen dayTransition;
         private DenUpgrades upgrades;
         private float appliedDecayRate = -1f;
         public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
 
         public ItemContainer GetStorage()
         {
-            if (storage == null) storage = new ItemContainer(Upgrades != null ? Upgrades.Capacity : 4);
+            if (storage == null) storage = new ItemContainer(Upgrades != null ? Upgrades.Capacity : DenUpgrades.BaseCapacity);
             return storage;
         }
         public void UpdateFreshness() { if (decay != null) decay.UpdateFreshness(); }
@@ -40,25 +41,15 @@ namespace StayClose.Game.Den
             decay.SetContainerDecayRate(GetStorage(), rate);
             appliedDecayRate = rate;
         }
-        public bool CanAccessStorage() => isActiveAndEnabled && !isSleeping && Time.timeScale > 0f
-            && inventory != null && inventory.CanUseItems() && storageAccess != null && storageAccess.IsInReach(inventory);
-
         public bool CanSaveManually() => isActiveAndEnabled && !HasFailed && !isSleeping && inventory != null
             && playerStats != null && playerStats.IsAlive()
             && (playerController == null || (!playerController.IsMovementLocked && !playerController.IsPouncing()))
             && (playerAnimation == null || !playerAnimation.IsBusy)
-            && (IsPlayerInside() || (storageAccess != null && storageAccess.IsInReach(inventory)));
-
-        public void BindStorage(DenStorageInteractable access)
-        {
-            if (storageAccess != null && storageAccess != access)
-                Debug.LogError("Brloh uz ma priradeny samostatny sklad.", this);
-            else storageAccess = access;
-        }
+            && IsPlayerInside();
 
         public bool TryTransfer(PlayerInventory caller, bool toStorage, int slot, int quantity)
         {
-            if (caller != inventory || !CanAccessStorage()) return false;
+            if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
             ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
             ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
@@ -66,7 +57,7 @@ namespace StayClose.Game.Den
         }
         public bool TryTransferAll(PlayerInventory caller, bool toStorage)
         {
-            if (caller != inventory || !CanAccessStorage())
+            if (caller != inventory || !CanOpenMenu())
                 return false;
 
             UpdateFreshness();
@@ -83,10 +74,9 @@ namespace StayClose.Game.Den
             return source.TryTransferItemsTo(target, selection);
         }
 
-        public Transform DropOrigin => storageAccess != null ? storageAccess.transform : transform;
         public bool TryEatFromStorage(int slot)
         {
-            if (!CanAccessStorage()) return false;
+            if (!CanOpenMenu()) return false;
             UpdateFreshness();
             var item = GetStorage().GetOldestFood(slot);
             if (item == null || !storage.TryRemove(item)) return false;
@@ -96,7 +86,7 @@ namespace StayClose.Game.Den
         public bool TryMoveToSlot(PlayerInventory caller, bool fromStorage, bool toStorage,
             System.Collections.Generic.IReadOnlyList<ItemInstance> pieces, int index)
         {
-            if (caller != inventory || !CanAccessStorage()) return false;
+            if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
             return (fromStorage ? GetStorage() : inventory.GetContainer()).TryTransferItemsToSlot(
                 toStorage ? GetStorage() : inventory.GetContainer(), index, pieces);
@@ -157,6 +147,7 @@ namespace StayClose.Game.Den
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
+            dayTransition = GetComponent<DayTransitionScreen>();
             SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
 
             if (playerBody == null || playerBody.isTrigger)
@@ -268,12 +259,13 @@ namespace StayClose.Game.Den
 
             float progress = 0f;
             float restRestore = Mathf.Max(0f, playerStats.GetMaximumRest() - playerStats.GetRest());
+            float healthMultiplier = Upgrades != null ? Upgrades.RestRecoveryMultiplier : 1f;
             while (progress < 1f)
             {
                 if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 float next = Mathf.Min(1f, progress + Time.deltaTime / Mathf.Max(0.1f, sleepStatsDuration));
                 float portion = next - progress;
-                playerStats.ApplySleep(portion, restRestore);
+                playerStats.ApplySleep(portion, restRestore, healthMultiplier);
                 if (cubStats != null) cubStats.ApplySleep(portion);
                 if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 progress = next;
@@ -281,7 +273,11 @@ namespace StayClose.Game.Den
             }
 
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
-            CompleteSleep();
+            PassNight();
+            if (dayTransition != null && dayTransition.TryShow(dayProgression.GetCurrentDay()))
+                yield return new WaitWhile(() => dayTransition.IsOpen);
+            // Checkpoint vznika az po volbe vylepsenia, aby sa ziskany bod nestratil.
+            saveManager.TryCreateCheckpoint();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
                 playerAnimation.WakeUp();
@@ -290,14 +286,23 @@ namespace StayClose.Game.Den
             FinishSleep();
         }
 
-        private void CompleteSleep()
+        private void PassNight()
         {
             if (!CanContinueSleep()) return;
             clock.AdvanceHours(SleepGameHours);
             UpdateFreshness();
+            int previousDay = dayProgression.GetCurrentDay();
             dayProgression.StartNextDay();
-            // Checkpoint vznika az po dokonceni vsetkych zmien spanku.
-            saveManager.TryCreateCheckpoint();
+            if (dayProgression.GetCurrentDay() - previousDay > 1)
+                ConsumeStoredFood();
+        }
+
+        // Pocas vynechanych dni sa potrava zo skladu spotrebuje; materialy a vylepsenia zostavaju.
+        private void ConsumeStoredFood()
+        {
+            List<ItemInstance> food = GetStorage().GetItems().FindAll(item => item.IsFood());
+            if (food.Count > 0)
+                GetStorage().TryRemoveRange(food);
         }
 
         private bool CanContinueSleep() => isSleeping && !HasFailed && playerStats != null && playerStats.IsAlive()

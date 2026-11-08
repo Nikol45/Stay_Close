@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a70f94628a9d774ca969e73080ceec9, type: 3}
+  m_Name: QuietStep
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.UpgradeData
+  displayName: "Tich\u00fd krok"
+  description: "Pohyb matky vytv\u00e1ra o 40 % menej hluku (v\u00fdhoda pri love aj pri \u00fateku)."
+  denUpgrade: 0
+  materials: []
+  playerUpgrade: 1
+  pointCost: 1
+  icon: {fileID: 21300000, guid: ae58c368b7fc4a94ba041f2544e1436a, type: 3}

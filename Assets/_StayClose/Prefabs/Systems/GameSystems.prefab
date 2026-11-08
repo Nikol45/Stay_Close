@@ -66,7 +66,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8337f996afe0d4a4997f5d9eaee89e07, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.DayProgression
-  totalDays: 10
+  playableDays:
+  - 1
+  - 4
+  - 7
+  - 10
   currentDay: 1
 --- !u!114 &5126489338412263910
 MonoBehaviour:

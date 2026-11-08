@@ -21,6 +21,7 @@ namespace StayClose.Game.Core
 
         private InventoryPanel inventoryPanel;
         private DenPanel denPanel;
+        private DayTransitionScreen dayTransition;
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
@@ -43,6 +44,7 @@ namespace StayClose.Game.Core
         public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
         public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
+        public bool IsDayTransitionOpen => dayTransition != null && dayTransition.IsOpen;
 
         private void Awake()
         {
@@ -56,6 +58,7 @@ namespace StayClose.Game.Core
                 SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denPanel, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
+                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out dayTransition, false);
                 SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
                 if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
                 SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
@@ -103,15 +106,12 @@ namespace StayClose.Game.Core
                 RefreshInputState();
             }
 
+            if (IsDayTransitionOpen)
+                return;
+
             if (gameInput.WasPausePressed())
             {
-                if (!paused && IsDenMenuOpen)
-                    denPanel.Back();
-                else if (!paused && inventoryPanel != null && inventoryPanel.IsOpen())
-                    inventoryPanel.Close();
-                else
-                    menuController.Back();
-
+                menuController.Back();
                 return;
             }
 
@@ -131,10 +131,6 @@ namespace StayClose.Game.Core
             if (HasFailed || paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
                 return;
 
-            if (inventoryPanel != null)
-                inventoryPanel.Close();
-
-            if (denPanel != null) denPanel.Close();
             previousTimeScale = Time.timeScale;
             paused = true;
             Time.timeScale = 0f;
@@ -157,10 +153,9 @@ namespace StayClose.Game.Core
 
         private void ToggleInventory()
         {
-            if (HasFailed || paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null)
+            if (HasFailed || paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null || IsDenMenuOpen)
                 return;
 
-            if (IsDenMenuOpen) { denPanel.Close(); return; }
             if (inventoryPanel.IsOpen())
                 inventoryPanel.Close();
             else
@@ -177,7 +172,7 @@ namespace StayClose.Game.Core
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !paused && !inventoryOpen && !IsDenMenuOpen && (playerStats == null || playerStats.IsAlive());
+                && !HasFailed && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
                 sceneInput.SetGameplayEnabled(gameplayEnabled);
@@ -240,9 +235,7 @@ namespace StayClose.Game.Core
 
         private IEnumerator ShowCubFailureMenu(string error = "")
         {
-            int day = saveManager != null && saveManager.TryGetFailureCheckpoint(out SaveData data)
-                ? data.progress.currentDay : 0;
-            yield return hud.ShowCubFailureMenu(this, day, error);
+            yield return hud.ShowCubFailureMenu(saveManager != null ? saveManager.GetFailureCheckpointEntry() : null, error);
         }
 
         public void RetryAfterCubDeath()
@@ -308,7 +301,6 @@ namespace StayClose.Game.Core
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = mainMenu;
-            if (denPanel != null) denPanel.Close();
             SceneManager.LoadScene(sceneName);
         }
 
@@ -320,7 +312,6 @@ namespace StayClose.Game.Core
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
-            if (denPanel != null) denPanel.Close();
             ResumeGame();
             if (HasFailed) Time.timeScale = timeScaleBeforeFailure;
             RefreshInputState();

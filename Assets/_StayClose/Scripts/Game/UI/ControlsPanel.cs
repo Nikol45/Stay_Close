@@ -34,19 +34,19 @@ namespace StayClose.Game.UI
             string[] movement = {
                 "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
                 "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
-                "Alt + E   Zjesť zo zeme", "MB2   Pounce", "MB1 pri mierení   Zrušiť pounce"
+                "Alt + E   Zjesť zo zeme", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
             };
             string[] items = {
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
                 "G   Položiť", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
-                "Esc   Zavrieť okno / späť / pauza"
+                "Esc   Pauza / späť v menu"
             };
             for (int i = 0; i < movement.Length; i++)
                 Label(movement[i], new Vector2(-195, 164 - i * 32), new Vector2(360, 32), 16);
             for (int i = 0; i < items.Length; i++)
                 Label(items[i], new Vector2(195, 164 - i * 32), new Vector2(360, 32), 16);
-            Label("Pri pounce koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
+            Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
                 new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
             Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);
             helpLabel = help.GetComponentInChildren<Text>();
@@ -93,8 +93,7 @@ namespace StayClose.Game.UI
         private void Update()
         {
             if (root == null || !root.gameObject.activeInHierarchy) return;
-            var area = root.rect;
-            window.localScale = Vector3.one * Mathf.Min(1f, Mathf.Min(area.width / 860f, area.height / 640f));
+            UIFactory.FitToCanvas(window, 40);
         }
         private void OnDestroy() { if (root != null) Destroy(root.gameObject); }
     }

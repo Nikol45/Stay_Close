@@ -62,7 +62,6 @@ namespace StayClose.Game.Player
 
         private Transform target;
         private GameInput gameInput;
-        private GameController gameController;
         private InventoryPanel inventoryPanel;
         private PlayerController movement;
         private PlayerInteraction interaction;
@@ -92,7 +91,6 @@ namespace StayClose.Game.Player
         private void Awake()
         {
             gameInput = FindFirstObjectByType<GameInput>();
-            gameController = gameInput != null ? gameInput.GetComponent<GameController>() : null;
             SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel, false);
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out target);
         }
@@ -271,8 +269,7 @@ namespace StayClose.Game.Player
                 && (animationState == null || !animationState.IsBusy)
                 && interaction.GetTarget() is WorldItem loot && loot != null
                 && loot.isActiveAndEnabled && loot.CanInteract(interaction);
-            bool inventoryOpen = (inventoryPanel != null && inventoryPanel.IsOpen())
-                || (gameController != null && gameController.IsDenMenuOpen);
+            bool inventoryOpen = inventoryPanel != null && inventoryPanel.IsOpen();
             if (inventoryOpen || (!switchingView && watchingLoot))
             {
                 framingHeld = true;

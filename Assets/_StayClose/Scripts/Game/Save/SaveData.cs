@@ -10,7 +10,8 @@ namespace StayClose.Game.Save
     [Serializable]
     public class SaveData
     {
-        public const int CurrentVersion = 3;
+        // 3 pridala mlada, 4 vylepsenia matky.
+        public const int CurrentVersion = 4;
 
         public int version = CurrentVersion;
         public long savedAtUtcTicks;
@@ -29,6 +30,8 @@ namespace StayClose.Game.Save
         public bool hasDen;
         public ContainerSaveData storage;
         public DenUpgradesSaveData denUpgrades;
+        public bool hasPlayerUpgrades;
+        public PlayerUpgradesSaveData playerUpgrades;
         public bool hasWorldItems;
         public WorldSaveData world;
     }
@@ -96,11 +99,15 @@ namespace StayClose.Game.Save
     [Serializable]
     public class PlayerUpgradesSaveData
     {
+        public int availablePoints;
+        public int lastRewardedDay;
+        public List<PlayerUpgradeType> unlocked = new List<PlayerUpgradeType>();
     }
 
     [Serializable]
     public class DenUpgradesSaveData
     {
+        public bool softBed;
         public bool expandedStorage;
         public bool cooledStorage;
     }
