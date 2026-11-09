@@ -16,7 +16,6 @@ namespace StayClose.Game.Den
     [DisallowMultipleComponent]
     public class DenController : Interactable
     {
-        private const float SleepGameHours = 10f;
         // Reference to the BoxCollider that defines the sleep zone within the den.
         [SerializeField] private BoxCollider sleepZone;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
@@ -289,7 +288,7 @@ namespace StayClose.Game.Den
         private void PassNight()
         {
             if (!CanContinueSleep()) return;
-            clock.AdvanceHours(SleepGameHours);
+            clock.AdvanceToMorning();
             UpdateFreshness();
             int previousDay = dayProgression.GetCurrentDay();
             dayProgression.StartNextDay();

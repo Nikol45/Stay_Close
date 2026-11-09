@@ -67,9 +67,10 @@ namespace StayClose.Game.Core
             return elapsedTime;
         }
 
-        public void AdvanceHours(float hours)
+        public void AdvanceToMorning()
         {
-            AdvanceTime(Mathf.Max(0f, hours) * 3600f);
+            float hours = Mathf.Repeat(morningHour - timeOfDay, 24f);
+            AdvanceTime((hours > 0.0001f ? hours : 24f) * 3600f);
             // Preskoceny cas sa nesmie znovu zapocitat do bezneho Tick potrieb.
             deltaTime = 0f;
         }

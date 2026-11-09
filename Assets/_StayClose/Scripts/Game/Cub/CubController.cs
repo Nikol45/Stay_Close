@@ -3,15 +3,19 @@
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Save;
+using StayClose.Game.World;
 
 namespace StayClose.Game.Cub
 {
     [DisallowMultipleComponent, RequireComponent(typeof(CubStats))]
     public class CubController : MonoBehaviour
     {
-        [Tooltip("Newborn: day 1; Weaning: days 2-3; Water Trips: days 4-5; Companion: day 6 onward. Set manually for now.")]
-        [SerializeField] private CubStage stage = CubStage.Newborn;
+        [Tooltip("Pred tymto dnom je mlada novorodenec a prijima iba mlieko. Od neho je starsie a je pevnu potravu.")]
+        [SerializeField, Min(1)] private int olderFromDay = 4;
+        [Tooltip("Od tohto dna mlada chodi s matkou aj na vypravy.")]
+        [SerializeField, Min(1)] private int companionFromDay = 7;
         private CubStats stats;
+        private DayProgression dayProgression;
 
         [System.Serializable]
         public class CareSettings
@@ -34,29 +38,35 @@ namespace StayClose.Game.Cub
         };
         [SerializeField] private CareSettings older = new CareSettings();
 
-        public CareSettings CurrentCare => stage == CubStage.Newborn ? newborn : stage == CubStage.Weaning ? weaning : older;
-        public bool CanNurse => stage == CubStage.Newborn || stage == CubStage.Weaning;
+        public CareSettings CurrentCare => GetStage() switch { CubStage.Newborn => newborn, CubStage.Weaning => weaning, _ => older };
+        public bool CanNurse => GetStage() is CubStage.Newborn or CubStage.Weaning;
 
         private void Awake()
         {
             stats = GetComponent<CubStats>();
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false);
             var animator = GetComponent<Animator>();
             if (animator != null) animator.SetBool("Idle", true);
         }
 
-        public CubStage GetStage() => stage;
+        // stadium mladata vyplyva z hratelneho dna
+        public CubStage GetStage()
+        {
+            int day = dayProgression != null ? dayProgression.GetCurrentDay() : 1;
+            return day >= companionFromDay ? CubStage.Companion : day >= olderFromDay ? CubStage.WaterTrips : CubStage.Newborn;
+        }
+
         public CubStats GetStats() => stats;
 
         public CubMovementSaveData CaptureState() => new CubMovementSaveData
         {
-            stage = stage,
+            stage = GetStage(),
             position = transform.position,
             rotation = transform.rotation
         };
 
         public void RestoreState(CubMovementSaveData data)
         {
-            stage = data.stage;
             transform.SetPositionAndRotation(data.position, data.rotation);
             var body = GetComponent<Rigidbody>();
             if (body == null) return;

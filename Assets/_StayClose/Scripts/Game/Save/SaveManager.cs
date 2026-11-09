@@ -78,9 +78,8 @@ namespace StayClose.Game.Save
             {
                 latestCheckpoint = data;
             }
-            else
+            else if (!TryCreateCheckpoint())
             {
-                // bez ulozenia sa smrt vracia na zaciatok prveho dna
                 latestCheckpoint = CreateSaveData();
             }
         }

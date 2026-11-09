@@ -311,7 +311,7 @@ namespace StayClose.Game.UI
                     vignetteAlpha = severity; 
                 }
                 
-                Color vColor = Color.black;
+                Color vColor = Color.white;
                 vColor.a = vignetteAlpha;
                 bloodVignette.color = vColor;
             }
