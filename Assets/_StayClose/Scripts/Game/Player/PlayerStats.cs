@@ -92,6 +92,7 @@ namespace StayClose.Game.Player
 
         // Plna kapacita staminy pred obmedzenim dennou energiou.
         private float StaminaCapacity => absoluteMaxStamina * staminaCapacityMultiplier;
+        private bool IsCreativeMode => movement != null && movement.IsCreativeMode;
 
         private void Start()
         {
@@ -106,7 +107,7 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
-            if (isDead) return;
+            if (isDead || IsCreativeMode) return;
 
             if (transform.position.y < fallOutHeight)
                 health = 0f;
@@ -118,7 +119,7 @@ namespace StayClose.Game.Player
         {
             if (!IsAlive() || Time.timeScale <= 0f) return;
             float staminaLimit = GetMaximumStamina();
-            if (stamina > staminaLimit)
+            if (!IsCreativeMode && stamina > staminaLimit)
                 stamina = Mathf.MoveTowards(stamina, staminaLimit, Mathf.Max(0.1f, staminaLimitFallPerSecond) * Time.deltaTime);
             if (clock == null || !clock.IsRunning()) return;
             // Po FixedUpdate a vstupoch uz vieme, ci sa v tomto snimku platila akcia.
@@ -129,7 +130,7 @@ namespace StayClose.Game.Player
         // Potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania.
         public void Tick(float elapsedGameSeconds)
         {
-            if (isDead) return;
+            if (isDead || IsCreativeMode) return;
             float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;
             if (gameHours > 0f)
             {
@@ -269,13 +270,13 @@ namespace StayClose.Game.Player
         public bool CanSpendStamina(float amount)
         {
             return CanUseStamina()
-                && !isExhausted && Mathf.Min(stamina, GetMaximumStamina()) >= GetStaminaCost(amount);
+                && (IsCreativeMode || (!isExhausted && Mathf.Min(stamina, GetMaximumStamina()) >= GetStaminaCost(amount)));
         }
 
         private bool CanUseStamina() => IsAlive() && Time.timeScale > 0f && clock != null && clock.IsRunning();
 
         // Pounce nepotrebuje dosiahnut prah obnovy po vycerpani, staci akykolvek kladny zvysok.
-        public bool CanChargePounce() => CanUseStamina() && Mathf.Min(stamina, GetMaximumStamina()) > 0f;
+        public bool CanChargePounce() => CanUseStamina() && (IsCreativeMode || Mathf.Min(stamina, GetMaximumStamina()) > 0f);
 
         private float GetStaminaCost(float amount) => Mathf.Max(0f, amount) *
             (inventory != null ? inventory.GetStaminaCostMultiplier() : 1f);
@@ -299,6 +300,7 @@ namespace StayClose.Game.Player
 
         private void SpendStamina(float amount)
         {
+            if (IsCreativeMode) return;
             float available = Mathf.Max(0f, Mathf.Min(stamina, GetMaximumStamina()));
             // Pri zmene dostupnej staminy medzi nabijanim a platbou spotrebujeme zvysok, nikdy nejdeme do minusu.
             float cost = Mathf.Clamp(amount, 0f, available);
@@ -317,6 +319,7 @@ namespace StayClose.Game.Player
         public bool TrySpendCareResources(float satietyCost, float energyCost)
         {
             if (!IsAlive() || satietyCost < 0f || energyCost < 0f) return false;
+            if (IsCreativeMode) return true;
             if (satiety >= satietyCost && dailyEnergy >= energyCost)
             {
                 satiety -= satietyCost;
@@ -328,11 +331,13 @@ namespace StayClose.Game.Player
 
         public void SpendDailyEnergy(float amount)
         {
+            if (IsCreativeMode) return;
             dailyEnergy = Mathf.Clamp(dailyEnergy - Mathf.Max(0f, amount), 0f, maximumDailyEnergy);
         }
 
         public void TakeDamage(float amount)
         {
+            if (IsCreativeMode) return;
             health = Mathf.Max(0, health - amount);
         }
 
@@ -344,8 +349,11 @@ namespace StayClose.Game.Player
             if (!IsAlive()) return;
             portion = Mathf.Clamp01(portion);
             health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * healthMultiplier) * portion);
-            satiety = Mathf.Max(0f, satiety - GetSleepSatietyCost() * portion);
-            hydration = Mathf.Max(0f, hydration - GetSleepHydrationCost() * portion);
+            if (!IsCreativeMode)
+            {
+                satiety = Mathf.Max(0f, satiety - GetSleepSatietyCost() * portion);
+                hydration = Mathf.Max(0f, hydration - GetSleepHydrationCost() * portion);
+            }
             dailyEnergy = Mathf.Min(maximumDailyEnergy, dailyEnergy + Mathf.Max(0f, restRestore) * portion);
         }
 

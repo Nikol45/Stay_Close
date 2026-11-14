@@ -308,6 +308,12 @@ Pri jedinečných objektoch pracujeme podľa scény s tagmi Player, Cub, Den, Ga
 
 Zdieľané definície predmetov, koristi, dní a vylepšení patria do dátových assetov. Nastavenia konkrétnych komponentov môžu zostať serializované v prefaboch; nie je potrebné presúvať všetky hodnoty do jedného GameConfig. Herné rozhranie zobrazuje stav a volá hernú logiku, ale samo nemení zásoby, potreby ani výsledok transakcie.
 
+Git musí pri .asset súboroch rozlišovať textové a binárne dáta cez text=auto v .gitattributes. TerrainData zostáva binárny aj pri Unity Force Text; existujúce súbory New Terrain.asset majú navyše výnimku binary, ktorá vypína aj textové zlučovanie. Nové binárne terény musia mať rovnakú ochranu pred zlučovaním; nesmú sa na ne vynucovať textové konce riadkov, pretože to poškodí dáta výšok aj textúr.
+
+Päť prefabov stromov v Prefabs/Environment/Trees má po jednom statickom CapsuleCollider okolo kmeňa, bez Rigidbody a MeshCollider. Používa ich aj Terrain cez zapnuté Enable Tree Colliders, bez vytvárania samostatných herných objektov pre každú namaľovanú inštanciu. Koruny zostávajú bez fyzickej prekážky; rozmery kapsúl sú nastaviteľné v prefaboch.
+
+RockModelPostprocessor.cs v Scripts/Editor automaticky pridáva kolízie modelom v Art/Models/Environment/Rocks vrátane nových druhov. Vypína ModelImporter addColliders: pôvodné FBX často obsahujú miliónové súradnice kompenzované malou mierkou, ktoré pri bežnom Triangle Mesh cookingu spôsobujú warning o hranách nad 500 jednotiek. Importér vytvorí samostatný kolízny mesh s centrovanými vrcholmi a najväčším rozmerom 1; lokálna poloha a mierka detského RockCollision obnovia pôvodný tvar a umiestnenie. Zachováva pôvodné trojuholníky (existujúce skaly majú 16 až 32), renderovací mesh a transformácie sa nemenia. Kolízny mesh je uložený v importovanom assete cez AssetImportContext, bez Rigidbody či runtime skriptu. Kolízie zdedia existujúce aj nové inštancie, skaly zostávajú počas hry nepohyblivé. Pri maľovaní stromov sa používajú prefaby z Prefabs/Environment/Trees; surový FBX stromu kapsulu neobsahuje. Nový druh stromu potrebuje vlastný prefab s kapsulou.
+
 Spoločné Unity metódy
 
 private void Awake()
@@ -446,6 +452,8 @@ Priame prepojenia: žiadne vlastné projektové skripty
 Funkcie: žiadne; obsahuje iba definície alebo dátové typy.
 
 PlayerController.cs - Ovláda pohyb Player, šprint, prikrčenie, obyčajný skok a samotný pohyb loveckého skoku. Zohľadňuje staminu, vyčerpanie a hmotnosť nesených predmetov. Poskytuje silu pohybového hluku, blokuje pohyb v pasci alebo skrýši a vie postavu premiestniť pri respawne či pripravenej sekvencii. Vyhodnotenie zásahu koristi patrí PlayerHunt.
+Dočasná pomôcka pre tvorbu prostredia: creativeMode je na Player.prefab vypnutý, Test_Yana ho zapína scénovým prepisom. Dvojitý Space do 0,3 s zapína/vypína let; WASD riadi vodorovný pohyb podľa kamery, Space stúpanie, Ctrl klesanie a Shift zrýchlenie z 12 na 48 m/s. Let používa pôvodný Rigidbody a kolízie, bez spotreby staminy za pohyb a bez poškodenia pri prvom pristátí po lete. Rešpektuje blokovanie vstupu, smrť a zamknutie pohybu; teleport a vypnutie komponentu obnovia gravitáciu. Lov je počas letu vypnutý. Nejde o cieľové herné pravidlo, pomôcka sa neskôr odstráni.
+Pri zapnutej voľbe creativeMode PlayerStats neodčítava sýtosť, hydratáciu, staminu, odpočinok ani zdravie matky, aj keď práve neletí. Pohyb a starostlivosť nespotrebujú zdroje, spánok neodoberie potravu/vodu a poškodenie ani pád mimo sveta neznižujú HP. Obnova štatistík a manuálne načítanie uloženého stavu zostávajú funkčné. Štatistiky mláďaťa a chod sveta sa týmto nemenia; po vypnutí creativeMode sa okamžite použijú bežné pravidlá.
 Priame prepojenia: GameInput.cs, GameClock.cs, GameConfig.cs, GameTypes.cs, PlayerStats.cs, PlayerInventory.cs, SaveData.cs
 Funkcie:
     public bool TryJump()

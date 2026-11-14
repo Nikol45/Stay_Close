@@ -35,6 +35,7 @@ namespace StayClose.Game.Core
         public static float ReadInventoryScroll() => Input.GetAxis("Mouse ScrollWheel");
         public static float ReadPounceDistanceScroll() => ReadInventoryScroll();
         public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
+        public static bool IsJumpHeld() => Input.GetKey(KeyCode.Space);
         public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
         public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
         public static bool IsEatModifierHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);

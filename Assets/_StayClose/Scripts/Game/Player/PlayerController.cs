@@ -81,6 +81,18 @@ namespace StayClose.Game.Player
         private float fallStartY;
         private bool wasGrounded = true;
 
+        [Header("Temporary Creative Mode")]
+        [SerializeField] private bool creativeMode;
+        [SerializeField, Min(0.1f)] private float flightSpeed = 12f;
+        [SerializeField, Min(1f)] private float flightBoostMultiplier = 4f;
+        private const float FlightDoubleTapTime = 0.3f;
+        private float lastJumpPressedAt = float.NegativeInfinity;
+        private float flightVerticalInput;
+        private bool flightBoostHeld;
+        private bool isFlying;
+        private bool gravityBeforeFlight;
+        private bool ignoreFlightLandingDamage;
+
         private Rigidbody rb;
         private CapsuleCollider bodyCollider;
         private PlayerHunt playerHunt;
@@ -101,6 +113,8 @@ namespace StayClose.Game.Player
         private float noiseMultiplier = 1f;
 
         public bool IsMovementLocked => movementLocked;
+        public bool IsCreativeMode => creativeMode;
+        public bool IsFlying => isFlying;
         public float NoiseMultiplier => noiseMultiplier;
 
         public void SetNoiseMultiplier(float multiplier) {
@@ -130,18 +144,44 @@ namespace StayClose.Game.Player
         void Update() {
             if (movementLocked || IsDead()) {
                 currentInput = Vector2.zero;
+                lastJumpPressedAt = float.NegativeInfinity;
                 return;
             }
 
             bool inputEnabled = gameInput == null || gameInput.GameplayEnabled;
             currentInput = inputEnabled ? GameInput.ReadMovement() : Vector2.zero;
 
-            if (inputEnabled && GameInput.WasJumpPressed())
-                jumpRequestedAt = Time.time;
+            if (!inputEnabled) {
+                lastJumpPressedAt = float.NegativeInfinity;
+                return;
+            }
 
+            if (GameInput.WasJumpPressed()) {
+                if (creativeMode && Time.time - lastJumpPressedAt <= FlightDoubleTapTime) {
+                    SetFlying(!isFlying);
+                    lastJumpPressedAt = float.NegativeInfinity;
+                }
+                else {
+                    lastJumpPressedAt = Time.time;
+                    if (!isFlying)
+                        jumpRequestedAt = Time.time;
+                }
+            }
+
+            flightVerticalInput = (GameInput.IsJumpHeld() ? 1f : 0f)
+                - (GameInput.IsCrouchHeld() ? 1f : 0f);
+            flightBoostHeld = GameInput.IsSprintHeld();
         }
 
         private void UpdateFallDamage() {
+            if (ignoreFlightLandingDamage) {
+                fallStartY = transform.position.y;
+                wasGrounded = isGrounded;
+                if (isGrounded)
+                    ignoreFlightLandingDamage = false;
+                return;
+            }
+
             if (!wasGrounded && isGrounded) {
                 float fallDistance = fallStartY - transform.position.y;
                 if (fallDistance > safeFallDistance && playerStats != null) {
@@ -161,6 +201,17 @@ namespace StayClose.Game.Player
         }
 
         private void FixedUpdate() {
+            if (isFlying && (!creativeMode || movementLocked || IsDead()))
+                SetFlying(false);
+
+            if (isFlying) {
+                if (gameInput != null && !gameInput.GameplayEnabled)
+                    rb.linearVelocity = Vector3.zero;
+                else
+                    MoveFlying();
+                return;
+            }
+
             UpdateGroundContact();
             UpdateFallDamage();
             if (movementLocked || IsDead()) {
@@ -183,6 +234,36 @@ namespace StayClose.Game.Player
             if (Time.time - jumpRequestedAt <= jumpBuffer && TryJump())
                 jumpRequestedAt = float.NegativeInfinity;
             Move(currentInput);
+        }
+
+        private void SetFlying(bool flying) {
+            if (isFlying == flying)
+                return;
+
+            if (isPouncing)
+                FinishPounce();
+            if (flying) {
+                gravityBeforeFlight = rb.useGravity;
+                rb.useGravity = false;
+                isGrounded = false;
+                wasGrounded = false;
+            }
+            else {
+                rb.useGravity = gravityBeforeFlight;
+            }
+            isFlying = flying;
+            ignoreFlightLandingDamage = true;
+            jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
+            rb.linearVelocity = Vector3.zero;
+        }
+
+        private void MoveFlying() {
+            Vector3 direction = GetViewRotation() * new Vector3(currentInput.x, 0f, currentInput.y);
+            direction.y = flightVerticalInput;
+            float speed = flightSpeed * (flightBoostHeld ? flightBoostMultiplier : 1f);
+            rb.linearVelocity = Vector3.ClampMagnitude(direction, 1f) * speed;
+            if (currentInput.sqrMagnitude > 0.001f)
+                rb.MoveRotation(GetViewRotation());
         }
 
         private void UpdateGroundContact()
@@ -239,6 +320,8 @@ namespace StayClose.Game.Player
         public void SetMovementLocked(bool locked) {
             movementLocked = locked;
             if (locked) {
+                if (isFlying)
+                    SetFlying(false);
                 if (isPouncing)
                     FinishPounce();
                 currentInput = Vector2.zero;
@@ -357,7 +440,7 @@ namespace StayClose.Game.Player
         }
 
         public bool TryJump() {
-            if (!movementLocked && !isPouncing && (isGrounded || Time.time - lastGroundedTime <= coyoteTime)
+            if (!movementLocked && !isFlying && !isPouncing && (isGrounded || Time.time - lastGroundedTime <= coyoteTime)
                 && (gameInput == null || gameInput.GameplayEnabled) && (playerHunt == null || !playerHunt.IsAiming())
                 && (playerStats == null || playerStats.TrySpendStamina(jumpStaminaCost))) {
                 Vector3 velocity = rb.linearVelocity;
@@ -412,7 +495,7 @@ namespace StayClose.Game.Player
             plan.Duration = Mathf.Max(0.01f, pounceDuration * Mathf.Sqrt(strength));
             plan.Landing = rb.position + direction;
             plan.GroundPoint = plan.Landing;
-            if (range <= 0f || strength <= 0f || rb.isKinematic)
+            if (range <= 0f || strength <= 0f || rb.isKinematic || isFlying)
                 return false;
 
             if (direction.sqrMagnitude > 0.0001f)
@@ -440,7 +523,7 @@ namespace StayClose.Game.Player
         }
 
         public bool TryPounce(PouncePlan plan) {
-            if (!isActiveAndEnabled || movementLocked || isPouncing || !plan.IsValid
+            if (!isActiveAndEnabled || movementLocked || isFlying || isPouncing || !plan.IsValid
                 || (rb.position - plan.Start).sqrMagnitude > 0.0001f)
                 return false;
 
@@ -571,6 +654,8 @@ namespace StayClose.Game.Player
         }
 
         public void Teleport(Vector3 position, Quaternion rotation) {
+            if (isFlying)
+                SetFlying(false);
             if (isPouncing)
                 FinishPounce();
 
@@ -589,6 +674,8 @@ namespace StayClose.Game.Player
         }
 
         private void OnDisable() {
+            if (isFlying)
+                SetFlying(false);
             if (isPouncing)
                 FinishPounce();
         }

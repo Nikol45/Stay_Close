@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9021484525337040260}
   - component: {fileID: 2444269346424431236}
+  - component: {fileID: 136000000000000005}
   m_Layer: 0
   m_Name: SimpleTree2_Prefab
   m_TagString: Untagged
@@ -127,3 +128,26 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 71885d2038975724686fa3db3fb64229, type: 3}
   m_PrefabInstance: {fileID: 2832865780325221099}
   m_PrefabAsset: {fileID: 0}
+--- !u!136 &136000000000000005
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7052524756694175659}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.23
+  m_Height: 2.6
+  m_Direction: 1
+  m_Center: {x: 0, y: 1.15, z: 0}

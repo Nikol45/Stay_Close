@@ -690,6 +690,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Player
       objectReference: {fileID: 0}
+    - target: {fileID: 9106428045199874351, guid: 943ec9f22d3fb474d9fae1ef1db17284, type: 3}
+      propertyPath: creativeMode
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1478673803230250379, guid: 943ec9f22d3fb474d9fae1ef1db17284, type: 3}
       propertyPath: m_LocalPosition.x
       value: 106.42

@@ -285,6 +285,9 @@ MonoBehaviour:
   jumpStaminaCost: 7.5
   safeFallDistance: 4
   fallDamageMultiplier: 15
+  creativeMode: 0
+  flightSpeed: 12
+  flightBoostMultiplier: 4
 --- !u!114 &3027595022577458095
 MonoBehaviour:
   m_ObjectHideFlags: 0

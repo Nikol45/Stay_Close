@@ -138,7 +138,7 @@ namespace StayClose.Game.Player
                 return;
             }
             
-            if (playerController.IsMovementLocked || Time.timeScale <= 0f
+            if (playerController.IsMovementLocked || playerController.IsFlying || Time.timeScale <= 0f
                 || (gameInput != null && !gameInput.GameplayEnabled))
             {
                 SetAiming(false);

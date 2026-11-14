@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5529607893181014094}
   - component: {fileID: 6081308064769155983}
+  - component: {fileID: 136000000000000001}
   m_Layer: 0
   m_Name: OakTree1_Prefab
   m_TagString: Untagged
@@ -195,3 +196,26 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: abe2fba4bff10324da56e22b627e1919, type: 3}
   m_PrefabInstance: {fileID: 7157505735436158491}
   m_PrefabAsset: {fileID: 0}
+--- !u!136 &136000000000000001
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4427229429969506282}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.27
+  m_Height: 1.6
+  m_Direction: 1
+  m_Center: {x: -0.035, y: 0.7, z: 0.105}
