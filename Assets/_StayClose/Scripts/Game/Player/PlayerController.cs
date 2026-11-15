@@ -330,6 +330,11 @@ namespace StayClose.Game.Player
         }
 
         private void StopHorizontalMovement() {
+            if (isGrounded && !isPouncing && !isFlying) {
+                rb.linearVelocity = Vector3.zero;
+                rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+                return;
+            }
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         }
 
@@ -380,13 +385,26 @@ namespace StayClose.Game.Player
             float response = isGrounded ? (slowing ? braking : acceleration) : airAcceleration;
             Vector3 horizontal = Vector3.MoveTowards(current, targetVelocity, response * Time.fixedDeltaTime);
             float vertical = rb.linearVelocity.y;
+            Vector3 stick = Vector3.zero;
             if (isGrounded)
-                vertical = -(groundNormal.x * horizontal.x + groundNormal.z * horizontal.z) / groundNormal.y - groundStickSpeed;
+            {
+                vertical = -(groundNormal.x * horizontal.x + groundNormal.z * horizontal.z) / groundNormal.y;
+                bool standing = targetVelocity.sqrMagnitude < 0.0001f && horizontal.sqrMagnitude < 0.0001f;
+                if (standing)
+                {
+                    rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+                }
+                else
+                {
+                    stick = -groundNormal * groundStickSpeed;
+                    rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
+                }
+            }
 
             // Naklad sa aplikuje v PlayerStats. Pri tlaceni do steny sprint neuctujeme.
             if (IsSprinting() && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
-            rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z);
+            rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z) + stick;
         }
 
         private void FindMovementReference() {
