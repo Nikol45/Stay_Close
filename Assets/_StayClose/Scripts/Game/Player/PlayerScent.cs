@@ -13,7 +13,7 @@ namespace StayClose.Game.Player
     {
         [Header("Scent Pulse")]
         [SerializeField, Min(0.1f)] private float scentRadius = 15f;
-        [SerializeField, Min(0.1f)] private float revealDuration = 3f;
+        [SerializeField, Min(0.1f)] private float revealDuration = 5f;
         [SerializeField, Min(0f)] private float fadeDuration = 0.4f;
         [SerializeField, Min(0f)] private float scentCooldown = 8f;
 
@@ -24,6 +24,8 @@ namespace StayClose.Game.Player
         [Header("Prey Tracks")]
         [SerializeField, Range(16, 1024)] private int maximumTracks = 160;
         [SerializeField, Min(0.1f)] private float trackLifetime = 20f;
+        [SerializeField, Min(0.1f)] private float trackDisplayScale = 1.35f;
+        [SerializeField, Min(0.5f)] private float guideArrivalDistance = 1.5f;
 
         private readonly List<ScentTarget> targets = new List<ScentTarget>();
         private PlayerController playerController;
@@ -112,6 +114,7 @@ namespace StayClose.Game.Player
             
             EnsureTrackPool();
             
+            tracks?.ResetGuide();
             revealUntil = now + pulseDuration;
 
             // start cooldown for activated scent
@@ -151,7 +154,7 @@ namespace StayClose.Game.Player
             }
 
             if (tracks != null)
-                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha);
+                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha, guideArrivalDistance);
         }
 
         public void StopScent()
@@ -197,7 +200,7 @@ namespace StayClose.Game.Player
             EnsureTrackPool();
             
             if (tracks != null)
-                tracks.Add(source, position, normal, forward, size, Time.time);
+                tracks.Add(source, position, normal, forward, size * trackDisplayScale, Time.time, scentRadius);
         }
 
         private void EnsureTrackPool()

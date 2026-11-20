@@ -2,8 +2,9 @@ Shader "Stay Close/Scent/Prey Track URP"
 {
     Properties
     {
-        _TrackColor ("Track Color", Color) = (0.15, 1, 0.25, 1)
+        _TrackColor ("Track Color", Color) = (1, 0.90, 0.68, 1)
         [HideInInspector] _TrackStyle ("Track Style", Float) = 0
+        [HideInInspector] _DustMode ("Dust Mode", Float) = 0
     }
     SubShader
     {
@@ -16,7 +17,7 @@ Shader "Stay Close/Scent/Prey Track URP"
             Cull Off
             ZWrite Off
             ZTest LEqual
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             
             #pragma target 3.0
@@ -29,11 +30,13 @@ Shader "Stay Close/Scent/Prey Track URP"
             CBUFFER_START(UnityPerMaterial)
                 float4 _TrackColor;
                 float _TrackStyle;
+                float _DustMode;
             CBUFFER_END
             
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                half4 color : COLOR;
                 float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -41,6 +44,7 @@ Shader "Stay Close/Scent/Prey Track URP"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                half4 color : COLOR;
                 float2 uv : TEXCOORD0;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -52,12 +56,13 @@ Shader "Stay Close/Scent/Prey Track URP"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
+                output.color = input.color;
                 return output;
             }
 
             float Pad(float2 sampleUV, float2 center, float2 padSize)
             {
-                return 1.0 - smoothstep(0.86, 1.0, length((sampleUV - center) / padSize));
+                return (1.0 - length((sampleUV - center) / padSize)) * min(padSize.x, padSize.y);
             }
 
             float Toe(float2 sampleUV, float2 startUV, float2 endUV, float radius)
@@ -66,7 +71,7 @@ Shader "Stay Close/Scent/Prey Track URP"
                 float along = saturate(dot(sampleUV - startUV, spanUV) / max(dot(spanUV, spanUV), 0.00001));
                 float distanceToToe = length(sampleUV - (startUV + spanUV * along));
                 
-                return 1.0 - smoothstep(radius * 0.8, radius, distanceToToe);
+                return radius - distanceToToe;
             }
 
             float Cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
@@ -78,7 +83,7 @@ Shader "Stay Close/Scent/Prey Track URP"
                 float bc = orientation * Cross2(c - b, sampleUV - b) / max(length(c - b), 0.00001);
                 float ca = orientation * Cross2(a - c, sampleUV - c) / max(length(a - c), 0.00001);
                 
-                return smoothstep(-0.02, 0.02, min(ab, min(bc, ca)));
+                return min(ab, min(bc, ca));
             }
 
             float MouseMask(float2 sampleUV)
@@ -98,10 +103,10 @@ Shader "Stay Close/Scent/Prey Track URP"
                 float2 heelUV = float2(0, -0.45);
                 float mask = Pad(sampleUV, heelUV, float2(0.17, 0.22));
                 
-                mask = saturate(mask + WebTriangle(sampleUV, heelUV, float2(-0.62, 0.05), float2(-0.37, 0.4)));
-                mask = saturate(mask + WebTriangle(sampleUV, heelUV, float2(-0.37, 0.4), float2(0, 0.55)));
-                mask = saturate(mask + WebTriangle(sampleUV, heelUV, float2(0, 0.55), float2(0.37, 0.4)));
-                mask = saturate(mask + WebTriangle(sampleUV, heelUV, float2(0.37, 0.4), float2(0.62, 0.05)));
+                mask = max(mask, WebTriangle(sampleUV, heelUV, float2(-0.62, 0.05), float2(-0.37, 0.4)));
+                mask = max(mask, WebTriangle(sampleUV, heelUV, float2(-0.37, 0.4), float2(0, 0.55)));
+                mask = max(mask, WebTriangle(sampleUV, heelUV, float2(0, 0.55), float2(0.37, 0.4)));
+                mask = max(mask, WebTriangle(sampleUV, heelUV, float2(0.37, 0.4), float2(0.62, 0.05)));
                 mask = max(mask, Toe(sampleUV, float2(-0.05, -0.25), float2(-0.84, 0.21), 0.065));
                 mask = max(mask, Toe(sampleUV, float2(-0.10, -0.17), float2(-0.46, 0.68), 0.065));
                 mask = max(mask, Toe(sampleUV, float2(0, -0.08), float2(0, 0.87), 0.07));
@@ -144,18 +149,27 @@ Shader "Stay Close/Scent/Prey Track URP"
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 sampleUV = input.uv * 2.0 - 1.0;
-                float mask;
+                if (_DustMode > 0.5)
+                {
+                    half dust = input.color.a * (1.0 - smoothstep(0.08, 1.0, length(sampleUV)));
+                    return half4(input.color.rgb * dust, dust);
+                }
 
+                float edgeDistance;
                 if (_TrackStyle < 0.5)
-                    mask = MouseMask(sampleUV);
+                    edgeDistance = MouseMask(sampleUV);
                 else if (_TrackStyle < 1.5)
-                    mask = FrogMask(sampleUV);
+                    edgeDistance = FrogMask(sampleUV);
                 else if (_TrackStyle < 2.5)
-                    mask = RabbitMask(sampleUV);
+                    edgeDistance = RabbitMask(sampleUV);
                 else
-                    mask = ChickenMask(sampleUV);
+                    edgeDistance = ChickenMask(sampleUV);
 
-                return half4(_TrackColor.rgb, _TrackColor.a * mask);
+                float antialias = clamp(fwidth(edgeDistance), 0.008, 0.035);
+                half core = smoothstep(-antialias, antialias, edgeDistance);
+                half outline = smoothstep(-antialias, antialias, edgeDistance + 0.045);
+                half3 ink = core * _TrackColor.rgb + (outline - core) * half3(0.12, 0.07, 0.035);
+                return half4(ink * _TrackColor.a, outline * _TrackColor.a);
             }
             ENDHLSL
         }

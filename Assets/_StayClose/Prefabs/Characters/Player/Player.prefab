@@ -255,7 +255,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 537181773991fbc409aa2e7262343dea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerController
-  stealthSpeed: 0.6
+  stealthSpeed: 0.4
   walkSpeed: 1
   sprintSpeed: 2.7
   jumpForce: 3.535534
@@ -1666,13 +1666,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Player.PlayerScent
   scentRadius: 12
-  revealDuration: 4
+  revealDuration: 5
   fadeDuration: 2
   scentCooldown: 8
   outlineMaterial: {fileID: 2100000, guid: 299e081c1a2f7b64c9e56020c954a698, type: 2}
   trackMaterial: {fileID: 2100000, guid: 8822816870390b64da74f9e8e18e7a58, type: 2}
   maximumTracks: 70
   trackLifetime: 20
+  trackDisplayScale: 1.35
+  guideArrivalDistance: 1.5
 --- !u!114 &5826419073514492317
 MonoBehaviour:
   m_ObjectHideFlags: 0

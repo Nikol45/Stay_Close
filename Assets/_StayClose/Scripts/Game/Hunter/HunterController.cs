@@ -3,13 +3,14 @@ using UnityEngine.AI;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
+using StayClose.Game.UI;
 
 namespace StayClose.Game.Hunter
 {
     [DisallowMultipleComponent]
     public class HunterController : MonoBehaviour
     {
-        public enum State
+        private enum State
         {
             Sitting,
             Sleeping,
@@ -29,16 +30,31 @@ namespace StayClose.Game.Hunter
         [SerializeField] private Transform coopPoint;
         [SerializeField] private Transform[] patrolPoints;
 
-        [Header("Settings")]
-        [SerializeField] private float sightRange = 18f;
+        [Header("Movement")]
+        [SerializeField, Min(0.1f)] private float wanderingSpeed = 1f;
+        [SerializeField, Min(0.1f)] private float walkSpeed = 1.4f;
+        [SerializeField, Min(0.1f)] private float chaseSpeed = 3f;
+        [Header("Sight")]
+        [SerializeField, InspectorName("Outer Range (m)"), Min(0.1f)] private float sightRange = 14f;
+        [Tooltip("Walking is heard in this range. Running here is detected immediately and is audible halfway to the outer range.")]
+        [SerializeField, InspectorName("Close Range (m)"), Min(0f)] private float closeSightRange = 3.5f;
+        [SerializeField, InspectorName("Outer Detection Time (s)"), Min(0f)] private float sightConfirmationTime = 1.5f;
         [SerializeField, Range(1f, 360f)] private float sightFieldOfView = 120f;
-        [SerializeField, Range(0f, 1f)] private float walkHearingFraction = 0.45f;
-        [SerializeField] private float hearingRange = 25f;
-        [SerializeField] private float shotRange = 12f;
-        [SerializeField] private float shotDamage = 20f;
+        [SerializeField, Min(1f)] private float sneakDetectionTimeMultiplier = 2f;
 
-        [Header("Runtime")]
-        [SerializeField] private State state;
+        [Header("Coop Alarm")]
+        [SerializeField, InspectorName("Coop Alarm Range (m)"), Min(0f)] private float hearingRange = 25f;
+
+        [Header("Combat")]
+        [SerializeField, InspectorName("Shot Range (m)"), Min(0f)] private float shotRange = 12f;
+        [SerializeField, Min(0f)] private float shotDamage = 20f;
+
+        private const float CloseDetectionTime = 0.2f;
+        private const float SuspicionDecayTime = 2f;
+        private State state;
+        private float suspicion;
+        private bool searchingForPlayer;
+        private DetectionIndicator detectionIndicator;
 
         private PlayerStats player;
         private PlayerController playerMovement;
@@ -55,6 +71,9 @@ namespace StayClose.Game.Hunter
         private float lostTime;
         private float shotTimer;
         private float moveTimer;
+        private RunAcceleration runAcceleration;
+        private float navigationAcceleration;
+        private bool chaseRunning;
         private Vector3 lastDestination;
         private bool hasDestination;
         private readonly RaycastHit[] sightHits = new RaycastHit[16];
@@ -68,6 +87,12 @@ namespace StayClose.Game.Hunter
             actor != null &&
             actor.isActiveAndEnabled &&
             actor.isOnNavMesh;
+
+        private void Awake()
+        {
+            if (actor != null)
+                navigationAcceleration = actor.acceleration;
+        }
 
         private void Start()
         {
@@ -116,10 +141,17 @@ namespace StayClose.Game.Hunter
         private void Update()
         {
             if (!AgentReady || player == null || !player.isActiveAndEnabled || !player.IsAlive() ||
-                player.GetHealth() <= 0f || Time.deltaTime <= 0f)
+                player.GetHealth() <= 0f)
+            {
+                if (detectionIndicator != null)
+                    detectionIndicator.Hide();
+                Stop();
+                return;
+            }
+
+            if (Time.deltaTime <= 0f)
             {
                 Stop();
-                
                 return;
             }
 
@@ -131,19 +163,53 @@ namespace StayClose.Game.Hunter
 
             CheckChickens(delta);
 
-            bool visible = CanSeePlayer();
-            bool heard = !visible && CanHearPlayer();
+            bool visible = CanSeePlayer(out bool close);
+            FootstepDetection footsteps = playerMovement != null
+                ? playerMovement.GetFootstepDetection(actor.transform.position, sightRange, closeSightRange)
+                : FootstepDetection.None;
+            bool heard = footsteps != FootstepDetection.None;
+
+            if (visible || heard)
+            {
+                float detectionTime = close ? CloseDetectionTime : sightConfirmationTime;
+                if (visible && !close && !heard && playerMovement != null && playerMovement.IsCrouching())
+                    detectionTime *= sneakDetectionTimeMultiplier;
+
+                suspicion = footsteps == FootstepDetection.Immediate || detectionTime <= 0f
+                    ? 1f
+                    : Mathf.MoveTowards(suspicion, 1f, delta / detectionTime);
+            }
+            else
+            {
+                suspicion = Mathf.MoveTowards(suspicion, 0f, delta / SuspicionDecayTime);
+            }
 
             if (visible)
             {
                 lastKnownPosition = player.transform.position;
-                
                 lostTime = 0f;
 
-                if (state != State.ChaseShoot)
+                if (state == State.ChaseShoot)
+                {
+                    suspicion = 1f;
+                }
+                else if (suspicion >= 1f)
+                {
                     ChangeState(State.ChaseShoot);
+                }
+                else
+                {
+                    if (hasDestination)
+                    {
+                        Stop();
+                        moveTimer = 0f;
+                    }
+                    FacePoint(lastKnownPosition, delta);
+                    UpdateDetectionIndicator();
+                    return;
+                }
             }
-            else if (heard)
+            else if (heard && suspicion >= 1f)
             {
                 NoticeFootsteps();
             }
@@ -166,7 +232,7 @@ namespace StayClose.Game.Hunter
                     break;
 
                 case State.CheckingCoop:
-                    Move(coopPoint.position, 1.5f);
+                    Move(coopPoint.position, walkSpeed);
 
                     if (Near(coopPoint.position))
                     {
@@ -191,7 +257,7 @@ namespace StayClose.Game.Hunter
                     {
                         lostTime += delta;
                         
-                        Move(lastKnownPosition, 4f);
+                        MoveToChase(lastKnownPosition);
 
                         if (lostTime >= 2.5f)
                             ChangeState(State.Search);
@@ -201,7 +267,7 @@ namespace StayClose.Game.Hunter
 
                     if (!Near(player.transform.position, shotRange))
                     {
-                        Move(player.transform.position, 4f);
+                        MoveToChase(player.transform.position);
                         
                         break;
                     }
@@ -235,15 +301,11 @@ namespace StayClose.Game.Hunter
                     if (Near(lastKnownPosition))
                     {
                         Stop();
-                        Vector3 bearing = lastKnownPosition - actor.transform.position;
-                        bearing.y = 0f;
-                        if (bearing.sqrMagnitude > 0.001f)
-                            actor.transform.rotation = Quaternion.RotateTowards(actor.transform.rotation,
-                                Quaternion.LookRotation(bearing), actor.angularSpeed * delta);
+                        FacePoint(lastKnownPosition, delta);
                     }
                     else
                     {
-                        Move(lastKnownPosition, 2.5f);
+                        Move(lastKnownPosition, walkSpeed);
                     }
                     break;
 
@@ -272,7 +334,7 @@ namespace StayClose.Game.Hunter
 
                         Vector2 offset = Random.insideUnitCircle * (expanded ? 12f : 5f);
 
-                        Move(lastKnownPosition + new Vector3(offset.x, 0f, offset.y), 1.5f);
+                        Move(lastKnownPosition + new Vector3(offset.x, 0f, offset.y), walkSpeed);
                     }
                     break;
 
@@ -285,7 +347,7 @@ namespace StayClose.Game.Hunter
 
                     Vector3 point = patrolPoints[patrolIndex].position;
                     
-                    Move(point, 1.5f);
+                    Move(point, wanderingSpeed);
 
                     if (Near(point))
                     {
@@ -296,12 +358,28 @@ namespace StayClose.Game.Hunter
                     break;
 
                 case State.ReturningHome:
-                    Move(home, 1.5f);
+                    Move(home, walkSpeed);
 
                     if (Near(home))
                         ChangeState(State.Sitting);
                     break;
             }
+
+            UpdateDetectionIndicator();
+        }
+
+        private void UpdateDetectionIndicator()
+        {
+            if (!searchingForPlayer && suspicion <= 0f)
+            {
+                if (detectionIndicator != null)
+                    detectionIndicator.Hide();
+                return;
+            }
+
+            if (detectionIndicator == null)
+                detectionIndicator = DetectionIndicator.Create(actor.transform, actor.GetComponent<Collider>());
+            detectionIndicator.Show(suspicion);
         }
 
         private void CheckChickens(float delta)
@@ -365,17 +443,18 @@ namespace StayClose.Game.Hunter
                 ChangeState(State.InvestigateFootsteps);
         }
 
-        private bool CanHearPlayer()
+        private void FacePoint(Vector3 point, float delta)
         {
-            if (playerMovement == null || !playerMovement.isActiveAndEnabled)
-                return false;
-
-            float range = sightRange * playerMovement.GetFootstepAudibility(walkHearingFraction);
-            return range > 0f && (playerMovement.transform.position - actor.transform.position).sqrMagnitude <= range * range;
+            Vector3 bearing = point - actor.transform.position;
+            bearing.y = 0f;
+            if (bearing.sqrMagnitude > 0.001f)
+                actor.transform.rotation = Quaternion.RotateTowards(actor.transform.rotation,
+                    Quaternion.LookRotation(bearing), actor.angularSpeed * delta);
         }
 
-        private bool CanSeePlayer()
+        private bool CanSeePlayer(out bool close)
         {
+            close = false;
             Vector3 eye = actor.transform.position + Vector3.up * 0.7f;
 
             Vector3 target = playerBody != null ? playerBody.bounds.center : player.transform.position;
@@ -388,7 +467,10 @@ namespace StayClose.Game.Hunter
                 return false;
 
             if (distance < 0.001f)
+            {
+                close = closeSightRange > 0f;
                 return true;
+            }
 
             var ray = new Ray(eye, direction / distance);
             RaycastHit[] hits = PhysicsQueries.Raycast(ray, distance, sightHits, out int count,
@@ -407,21 +489,36 @@ namespace StayClose.Game.Hunter
                 return false;
             }
 
+            close = closeSightRange > 0f && distance <= closeSightRange;
             return true;
+        }
+
+        private void MoveToChase(Vector3 destination)
+        {
+            if (!chaseRunning)
+            {
+                chaseRunning = true;
+                runAcceleration.Begin(actor.velocity.magnitude, chaseSpeed);
+                moveTimer = 0f;
+            }
+
+            actor.acceleration = Mathf.Max(navigationAcceleration, runAcceleration.AccelerationFloor);
+            Move(destination, runAcceleration.Speed);
         }
 
         private void Move(Vector3 destination, float speed)
         {
-            if (!AgentReady || moveTimer > 0f)
+            if (!AgentReady)
+                return;
+
+            actor.speed = speed;
+            if (moveTimer > 0f)
                 return;
 
             moveTimer = 0.4f;
             if (hasDestination && (lastDestination - destination).sqrMagnitude < 0.04f
                 && actor.hasPath && !actor.isStopped && !actor.isPathStale && actor.pathStatus == NavMeshPathStatus.PathComplete)
-            {
-                actor.speed = speed;
                 return;
-            }
 
             var filter = new NavMeshQueryFilter
             {
@@ -434,12 +531,11 @@ namespace StayClose.Game.Hunter
                 !actor.CalculatePath(hit.position, path) ||
                 path.status != NavMeshPathStatus.PathComplete)
             {
-                Stop();
+                StopMovement();
                 
                 return;
             }
 
-            actor.speed = speed;
             actor.isStopped = false;
             hasDestination = actor.SetPath(path);
             lastDestination = destination;
@@ -466,9 +562,14 @@ namespace StayClose.Game.Hunter
 
             if (next == State.ChaseShoot)
             {
+                searchingForPlayer = true;
                 shotTimer = 1.5f;
                 
                 lostTime = 0f;
+            }
+            else if (next != State.Search)
+            {
+                searchingForPlayer = false;
             }
 
             if (next == State.Patrol)
@@ -481,6 +582,14 @@ namespace StayClose.Game.Hunter
 
         private void Stop()
         {
+            chaseRunning = false;
+            if (AgentReady)
+                actor.acceleration = navigationAcceleration;
+            StopMovement();
+        }
+
+        private void StopMovement()
+        {
             hasDestination = false;
             if (!AgentReady)
                 return;
@@ -489,9 +598,19 @@ namespace StayClose.Game.Hunter
             actor.ResetPath();
         }
 
+        private void OnValidate() => closeSightRange = Mathf.Clamp(closeSightRange, 0f, sightRange);
+
         private void OnDisable()
         {
+            if (detectionIndicator != null)
+                detectionIndicator.Hide();
             Stop();
+        }
+
+        private void OnDestroy()
+        {
+            if (detectionIndicator != null)
+                Destroy(detectionIndicator.gameObject);
         }
     }
 }

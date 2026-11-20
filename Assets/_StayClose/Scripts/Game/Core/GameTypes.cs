@@ -14,6 +14,8 @@ namespace StayClose.Game.Core
     {
     }
 
+    internal enum FootstepDetection { None, Delayed, Immediate }
+
     public enum CubStage
     {
         Newborn = 0,

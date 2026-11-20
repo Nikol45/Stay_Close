@@ -25,7 +25,7 @@ namespace StayClose.Game.Player
         [Header("Movement Settings")]
         [Tooltip("Rýchlosť zakrádania v m/s.")]
         [SerializeField, Min(0f)]
-        private float stealthSpeed = 0.6f;
+        private float stealthSpeed = 0.4f;
         [SerializeField]
         private float walkSpeed = 1f;
         [SerializeField]
@@ -602,12 +602,25 @@ namespace StayClose.Game.Player
             return !movementLocked && !isPouncing && GetGroundRelativeVelocity().sqrMagnitude > 0.06f * 0.06f;
         }
 
-        internal float GetFootstepAudibility(float walkFraction)
+        internal FootstepDetection GetFootstepDetection(Vector3 listener, float outerRange, float closeRange)
         {
-            if (!isGrounded || !HasLocomotionInput || IsCrouching() || !IsMoving())
-                return 0f;
+            if (!isActiveAndEnabled || !isGrounded || !HasLocomotionInput || IsCrouching() || !IsMoving())
+                return FootstepDetection.None;
 
-            return (IsSprinting() ? 1f : walkFraction) * Mathf.Clamp01(NoiseMultiplier);
+            float noise = Mathf.Clamp01(NoiseMultiplier);
+            if (noise <= 0f)
+                return FootstepDetection.None;
+
+            bool sprinting = IsSprinting();
+            float distanceSquared = (transform.position - listener).sqrMagnitude;
+            float close = closeRange * noise;
+            if (close > 0f && distanceSquared <= close * close)
+                return sprinting ? FootstepDetection.Immediate : FootstepDetection.Delayed;
+
+            float middle = Mathf.Lerp(closeRange, outerRange, 0.5f) * noise;
+            return sprinting && middle > 0f && distanceSquared <= middle * middle
+                ? FootstepDetection.Delayed
+                : FootstepDetection.None;
         }
 
         public bool IsMovingBackwards()

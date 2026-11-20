@@ -40,12 +40,12 @@ namespace StayClose.Game.UI
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
                 "G   Položiť", "E   Zdvihnúť vybraný predmet", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
-                "Esc   Pauza / späť v menu"
+                "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone"
             };
             for (int i = 0; i < movement.Length; i++)
-                Label(movement[i], new Vector2(-195, 164 - i * 32), new Vector2(360, 32), 16);
+                Label(movement[i], new Vector2(-195, 164 - i * 30), new Vector2(360, 30), 16);
             for (int i = 0; i < items.Length; i++)
-                Label(items[i], new Vector2(195, 164 - i * 32), new Vector2(360, 32), 16);
+                Label(items[i], new Vector2(195, 164 - i * 30), new Vector2(360, 30), 16);
             Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
                 new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
             Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);

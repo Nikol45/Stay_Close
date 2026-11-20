@@ -13,15 +13,16 @@ MonoBehaviour:
   m_Name: ChickenData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   lootItem: {fileID: 11400000, guid: 2cfcc53a8c9d574b93b620b1536e4633, type: 2}
-  walkSpeed: 0.9
-  fleeSpeed: 3
+  wanderingSpeed: 0.35
+  walkSpeed: 0.56
+  runSpeed: 1.08
   wanderRadius: 2
   minPauseDuration: 1
   maxPauseDuration: 3
   detectionDistance: 5
+  closeSightRange: 1.5
   fieldOfView: 280
-  walkHearingFraction: 0.45
-  detectionTime: 0.3
+  detectionTime: 0.7
   crouchDetectionTimeMultiplier: 4
   escapeMode: 1
   safeDistance: 12
@@ -31,7 +32,6 @@ MonoBehaviour:
   frogCalmHopDuration: 0.35
   frogCalmHopHeight: 0.12
   frogFleeHopDistance: 1.4
-  frogFleeHopDuration: 0.28
   frogFleeHopHeight: 0.35
   frogFleeHopPause: 0.08
   waterShoreOffset: 0.6
