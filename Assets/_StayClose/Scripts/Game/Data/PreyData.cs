@@ -23,7 +23,9 @@ namespace StayClose.Game.Data
 
         [Header("Detection")]
         [Min(0.1f)] public float detectionDistance = 4f;
-        [Tooltip("Seconds of visible exposure before fleeing. Zero preserves immediate detection.")]
+        [Range(1f, 360f)] public float fieldOfView = 270f;
+        [Range(0f, 1f)] public float walkHearingFraction = 0.45f;
+        [Tooltip("Seconds of exposure to sight or footsteps before fleeing. Zero detects immediately.")]
         [Min(0f)] public float detectionTime = 1f;
         [Tooltip("Nasobok casu odhalenia matky pri prikrceni.")]
         [Min(1f)] public float crouchDetectionTimeMultiplier = 4f;

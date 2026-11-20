@@ -28,7 +28,10 @@ namespace StayClose.Game.UI
         private const float DenFooterHeight = 42f;
         public const float DenColumnWidth = (DenWindowWidth - 3 * DenMargin) * 0.5f;
         private RectTransform overlay, window, mouthRoot, storageRoot, tooltipRoot, storageFrame, denArea, denFooter;
-        private Text mouthHeading, storageHeading, message, transferHint, tooltip, dragLabel;
+        private Text mouthHeading, storageHeading, message, transferHint, tooltip, dragCount;
+        private RectTransform dragPreview;
+        private Image dragIcon;
+        private int shownDragCount;
         private Button storeAll, takeAll;
         private Button feedCub, nurseCub;
         private Image cooling;
@@ -93,8 +96,14 @@ namespace StayClose.Game.UI
             tooltip = Label("Text", tooltipRoot, Vector2.zero, new Vector2(325, 80), "", 17);
             tooltip.alignment = TextAnchor.MiddleLeft;
             tooltipRoot.gameObject.SetActive(false);
-            dragLabel = Label("DraggedItem", overlay, Vector2.zero, new Vector2(280, 45), "", 20);
-            dragLabel.gameObject.SetActive(false);
+            dragPreview = (RectTransform)new GameObject("DraggedItem", typeof(RectTransform)).transform;
+            dragPreview.SetParent(overlay, false);
+            dragCount = UIFactory.Label(dragPreview, font, string.Empty, new Vector2(-26, 0), new Vector2(46, 40),
+                20, TextAnchor.MiddleRight);
+            dragIcon = UIFactory.Box("Icon", dragPreview, new Vector2(23, 0), new Vector2(44, 44), Color.white, false)
+                .GetComponent<Image>();
+            dragIcon.preserveAspect = true;
+            dragPreview.gameObject.SetActive(false);
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
             moveSound = Resources.Load<AudioClip>("UI/InventoryMove");
@@ -351,28 +360,38 @@ namespace StayClose.Game.UI
         public void HideTooltip() { tooltipText = null; if (tooltipRoot != null) tooltipRoot.gameObject.SetActive(false); }
         public void BeginDrag(InventoryDragTarget source)
         {
-            if (!panel.CanInteract || Items(source.InStorage).GetSlot(source.Index).Count == 0) return;
+            if (!panel.CanInteract || dragSource != null) return;
             if (hovered != source) Hover(source);
+            List<ItemInstance> selection = Items(source.InStorage)?.GetSelection(source.Index, quantity);
+            if (selection == null) return;
             dragSource = source;
             heldPieces.Clear();
-            heldPieces.AddRange(Items(source.InStorage).GetSelection(source.Index, quantity));
-            dragLabel.text = HeldLabel();
-            dragLabel.gameObject.SetActive(true);
+            heldPieces.AddRange(selection);
+            dragIcon.sprite = heldPieces[0].GetDefinition().Icon;
+            dragIcon.enabled = dragIcon.sprite != null;
+            RefreshDragCount();
             HideTooltip();
+            dragPreview.SetAsLastSibling();
+            dragPreview.gameObject.SetActive(true);
         }
         public void MoveDrag(Vector2 position)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(overlay, position, CanvasCamera, out Vector2 local);
-            dragLabel.rectTransform.anchoredPosition = local;
+            dragPreview.anchoredPosition = local;
         }
-        private string HeldLabel() => heldPieces.Count > 0 ? heldPieces[0].GetDefinition().DisplayName + " · " + heldPieces.Count + " ks" : string.Empty;
+        private void RefreshDragCount()
+        {
+            if (shownDragCount == heldPieces.Count) return;
+            shownDragCount = heldPieces.Count;
+            dragCount.text = shownDragCount + " \u00b7";
+        }
         private void RemoveInvalidHeldPieces()
         {
             if (dragSource == null) return;
             var source = Items(dragSource.InStorage);
             heldPieces.RemoveAll(item => source == null || !source.Contains(item) || item.IsSpoiled());
             if (heldPieces.Count == 0) EndDrag();
-            else dragLabel.text = HeldLabel();
+            else RefreshDragCount();
         }
         public void PlaceOne(InventoryDragTarget target)
         {
@@ -399,7 +418,12 @@ namespace StayClose.Game.UI
                     }
             EndDrag();
         }
-        public void EndDrag() { dragSource = null; heldPieces.Clear(); if (dragLabel != null) dragLabel.gameObject.SetActive(false); }
+        public void EndDrag()
+        {
+            dragSource = null;
+            heldPieces.Clear();
+            if (dragPreview != null) dragPreview.gameObject.SetActive(false);
+        }
         private static RectTransform Box(string name, Transform parent, Vector2 position, Vector2 size, Color color) =>
             UIFactory.Box(name, parent, position, size, color);
 

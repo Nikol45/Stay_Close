@@ -390,6 +390,12 @@ MonoBehaviour:
   player: {fileID: 9106428045199874351}
   actorAnimation: {fileID: 2013136938508903849}
   visualRig: {fileID: 5212718135413229294}
+  paws:
+  - {fileID: 1241280076669168456}
+  - {fileID: 8218290937830509266}
+  - {fileID: 7559845786784409005}
+  - {fileID: 6737941317036363739}
+  maxPawLift: 0.22
   maxBodyRaise: 0.07
   maxBodyLower: 0.25
   maxBodyTilt: 26

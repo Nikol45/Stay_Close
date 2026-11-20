@@ -121,6 +121,13 @@ namespace StayClose.Game.Inventory
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
             1f + Mathf.Max(0f, GetCarriedWeight() - CarryingCapacityKg) * Mathf.Max(0f, staminaCostPerKg));
 
+        internal bool TryPickupHuntLoot(ItemInstance item)
+        {
+            if (!CanUseItems()) return false;
+            if (decay != null) decay.UpdateFreshness();
+            return GetContainer()?.TryAdd(item) == true;
+        }
+
         public bool TryPickup(WorldItem worldItem)
         {
             if (!CanUseItems() || GetContainer() == null) return false;

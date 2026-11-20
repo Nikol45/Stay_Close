@@ -54,6 +54,7 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float groundStickSpeed = 0.4f;
         private Vector3 groundNormal = Vector3.up;
         private Vector3? terrainTiltNormal;
+        private TerrainCollider groundTerrain;
         private Vector3 groundPoint;
         private float groundSeatSpeed;
         private bool uphillBlocked;
@@ -294,6 +295,7 @@ namespace StayClose.Game.Player
             groundSeatSpeed = 0f;
             groundNormal = Vector3.up;
             terrainTiltNormal = null;
+            groundTerrain = null;
             groundVelocity = Vector3.zero;
             groundSupport = null;
             if (isPouncing || Time.time < ignoreGroundUntil || (!previouslyGrounded && rb.linearVelocity.y > 1f))
@@ -343,7 +345,10 @@ namespace StayClose.Game.Player
             groundSeatSpeed = gap > 0.003f ? Mathf.Min(groundStickSpeed, gap / Time.fixedDeltaTime) : 0f;
             UpdateGroundVelocity(support, previousSupport);
             if (support.collider is TerrainCollider terrain)
+            {
+                groundTerrain = terrain;
                 terrainTiltNormal = SampleTerrainNormal(terrain);
+            }
         }
 
         private Vector3 SampleTerrainNormal(TerrainCollider terrain)
@@ -398,6 +403,7 @@ namespace StayClose.Game.Player
 
         public bool IsGrounded => isGrounded;
         internal Vector3? TerrainTiltNormal => isGrounded ? terrainTiltNormal : null;
+        internal TerrainCollider GroundTerrain => isGrounded ? groundTerrain : null;
         internal float MaximumSlope => maximumSlope;
         internal float GetGroundHeight(Vector3 point) =>
             point.y - Vector3.Dot(point - groundPoint, groundNormal) / groundNormal.y;
@@ -594,6 +600,14 @@ namespace StayClose.Game.Player
 
         public bool IsMoving() {
             return !movementLocked && !isPouncing && GetGroundRelativeVelocity().sqrMagnitude > 0.06f * 0.06f;
+        }
+
+        internal float GetFootstepAudibility(float walkFraction)
+        {
+            if (!isGrounded || !HasLocomotionInput || IsCrouching() || !IsMoving())
+                return 0f;
+
+            return (IsSprinting() ? 1f : walkFraction) * Mathf.Clamp01(NoiseMultiplier);
         }
 
         public bool IsMovingBackwards()

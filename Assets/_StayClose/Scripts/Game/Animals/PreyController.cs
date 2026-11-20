@@ -306,22 +306,21 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            // detect the player or cub while the prey is not already fleeing
             bool seesPlayer = CanSeeTarget(player);
             bool seesCub = CanSeeTarget(cub);
-            bool seesThreat = seesPlayer || seesCub;
+            bool hearsPlayer = CanHearPlayer();
+            bool detectsThreat = seesPlayer || seesCub || hearsPlayer;
             float detectionTime = data.detectionTime;
-            // prey can see the cub independently of the mother's crouch bonus
-            if (seesPlayer && !seesCub && playerMovement != null && playerMovement.IsCrouching())
+            if (seesPlayer && !seesCub && !hearsPlayer && playerMovement != null && playerMovement.IsCrouching())
                 detectionTime *= Mathf.Max(1f, data.crouchDetectionTimeMultiplier);
 
-            if (seesThreat && detectionTime <= 0f)
+            if (detectsThreat && detectionTime <= 0f)
             {
                 detectionLevel = 1f;
             }
             else
             {
-                detectionLevel = Mathf.MoveTowards(detectionLevel, seesThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, detectionTime));
+                detectionLevel = Mathf.MoveTowards(detectionLevel, detectsThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, detectionTime));
             }
 
             if (detectionLevel >= 1f)
@@ -989,16 +988,23 @@ namespace StayClose.Game.Animals
 
             Vector3 preyPosition = hasBody ? body.bounds.center : transform.position;
             Vector3 targetPosition = hasTargetBody ? targetBody.bounds.center : target.position;
+            Vector3 forward = Quaternion.AngleAxis(-modelYawOffset, Vector3.up) * transform.forward;
+            if (!PhysicsQueries.IsInsideViewCone(forward, targetPosition - preyPosition, data.fieldOfView))
+                return false;
+
             Vector3 nearTarget = hasTargetBody ? targetBody.ClosestPoint(preyPosition) : targetPosition;
             Vector3 nearPrey = hasBody ? body.ClosestPoint(nearTarget) : preyPosition;
+            return FlatDistanceSquared(nearTarget, nearPrey) <= data.detectionDistance * data.detectionDistance
+                && HasClearSight(target, targetPosition);
+        }
 
-            // quieter movement reduces the distance at which prey can detect the mother
-            float detectionDistance = data.detectionDistance
-                * (target == player && playerMovement != null ? playerMovement.NoiseMultiplier : 1f);
+        private bool CanHearPlayer()
+        {
+            if (playerMovement == null || !playerMovement.isActiveAndEnabled)
+                return false;
 
-            // measure close-range detection between bodies on the ground, not pivots during a jump
-            return FlatDistanceSquared(nearTarget, nearPrey) <=
-                detectionDistance * detectionDistance && HasClearSight(target, targetPosition);
+            float range = data.detectionDistance * playerMovement.GetFootstepAudibility(data.walkHearingFraction);
+            return range > 0f && (playerMovement.transform.position - transform.position).sqrMagnitude <= range * range;
         }
 
         public bool HasLineOfSightTo(Transform target)
@@ -1083,21 +1089,21 @@ namespace StayClose.Game.Animals
                 Debug.LogWarning(name + ": PreyData nema priradeny lootItem.", this);
                 return false;
             }
-            if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world))
-                return false;
-
+            var item = new ItemInstance(data.lootItem);
+            SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false);
             caught = true;
-            if (!world.TrySpawnLoot(new ItemInstance(data.lootItem), transform, out WorldItem loot, fallbackGround, fallbackNormal))
+            if (inventory == null || !inventory.TryPickupHuntLoot(item))
             {
-                caught = false;
-                return false;
+                if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world)
+                    || !world.TrySpawnLoot(item, transform, out _, fallbackGround, fallbackNormal))
+                {
+                    caught = false;
+                    return false;
+                }
             }
 
             ReleasePounceLock();
             StopAgent();
-            if (!loot.IsFood && SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false))
-                inventory.TryPickup(loot);
-
             gameObject.SetActive(false);
             Destroy(gameObject);
             return true;

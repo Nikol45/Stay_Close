@@ -9,6 +9,8 @@ namespace StayClose.Game.Presentation
         [SerializeField] private PlayerController player;
         [SerializeField] private ActorAnimation actorAnimation;
         [SerializeField] private Transform visualRig;
+        [SerializeField] private Transform[] paws;
+        [SerializeField, Min(0f)] private float maxPawLift = 0.22f;
         [SerializeField, Min(0f)] private float maxBodyRaise = 0.07f;
         [SerializeField, Min(0f)] private float maxBodyLower = 0.25f;
         [SerializeField, Range(0f, 45f)] private float maxBodyTilt = 26f;
@@ -23,6 +25,7 @@ namespace StayClose.Game.Presentation
         private Vector3 posePosition;
         private Quaternion tilt = Quaternion.identity;
         private float height;
+        private float pawOffset;
         private bool applied;
         private uint teleportVersion;
 
@@ -61,12 +64,15 @@ namespace StayClose.Game.Presentation
                 teleportVersion = player.TeleportVersion;
                 tilt = Quaternion.identity;
                 height = 0f;
+                pawOffset = 0f;
             }
 
             Quaternion targetTilt = player.IsJumping ? tilt : Quaternion.identity;
             float targetHeight = 0f;
-            if (player.isActiveAndEnabled && !player.IsJumping && !player.IsFlying && !player.IsPouncing()
-                && (!actorAnimation || !actorAnimation.IsBusy) && player.TerrainTiltNormal is Vector3 terrainNormal)
+            bool fitTerrain = player.isActiveAndEnabled && !player.IsJumping && !player.IsFlying
+                && !player.IsPouncing() && (!actorAnimation || !actorAnimation.IsBusy);
+            TerrainCollider terrain = fitTerrain ? player.GroundTerrain : null;
+            if (terrain && player.TerrainTiltNormal is Vector3 terrainNormal)
             {
                 Vector3 normal = transform.InverseTransformDirection(terrainNormal);
                 float pitch = Mathf.Atan2(-normal.z, normal.y) * Mathf.Rad2Deg;
@@ -89,9 +95,50 @@ namespace StayClose.Game.Presentation
             tilt = Quaternion.RotateTowards(tilt, Quaternion.Slerp(tilt, targetTilt, blend), bodyTiltSpeed * dt);
             posePosition = visualRig.localPosition;
             poseRotation = visualRig.localRotation;
-            visualRig.SetLocalPositionAndRotation(posePosition + transform.InverseTransformVector(Vector3.up * height),
-                tilt * poseRotation);
+            Vector3 localUp = transform.InverseTransformVector(Vector3.up);
+            visualRig.SetLocalPositionAndRotation(posePosition + localUp * height, tilt * poseRotation);
+            float targetOffset = terrain ? GetPawOffset(terrain) : 0f;
+            pawOffset = Mathf.MoveTowards(pawOffset, Mathf.Lerp(pawOffset, targetOffset, blend), bodyHeightSpeed * dt);
+            if (terrain)
+                pawOffset = Mathf.Max(pawOffset, targetOffset);
+            visualRig.localPosition += localUp * pawOffset;
             applied = true;
+        }
+
+        private float GetPawOffset(TerrainCollider terrain)
+        {
+            if (paws == null || paws.Length == 0)
+                return 0f;
+
+            float clearance = float.PositiveInfinity;
+            int supported = 0;
+            foreach (Transform paw in paws)
+            {
+                if (!paw) continue;
+
+                // the foot bone's forward axis points through the pad and up points toward the toes
+                Vector3 pad = paw.position + paw.forward * 0.017f;
+                float pawClearance = Mathf.Min(GetClearance(terrain, pad), GetClearance(terrain, pad + paw.up * 0.018f));
+                if (float.IsPositiveInfinity(pawClearance)) continue;
+
+                clearance = Mathf.Min(clearance, pawClearance);
+                supported++;
+            }
+
+            if (supported == 0)
+                return 0f;
+
+            float maxLower = supported == paws.Length && !player.IsMoving() ? 0.04f : 0f;
+            return Mathf.Clamp(-clearance, -maxLower, maxPawLift);
+        }
+
+        private static float GetClearance(TerrainCollider terrain, Vector3 point)
+        {
+            const float probeHeight = 0.4f;
+            var ray = new Ray(point + Vector3.up * probeHeight, Vector3.down);
+            return terrain.Raycast(ray, out RaycastHit hit, 2f * probeHeight)
+                ? point.y - hit.point.y
+                : float.PositiveInfinity;
         }
     }
 }

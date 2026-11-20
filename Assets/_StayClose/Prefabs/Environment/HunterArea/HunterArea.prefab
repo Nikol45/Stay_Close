@@ -92,6 +92,8 @@ MonoBehaviour:
   - {fileID: 8582367333966186192}
   - {fileID: 2129303462391539865}
   sightRange: 14
+  sightFieldOfView: 120
+  walkHearingFraction: 0.45
   hearingRange: 12
   shotRange: 24
   shotDamage: 25

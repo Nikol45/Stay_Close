@@ -20,7 +20,8 @@ namespace StayClose.Game.Hunter
             Search,
             Patrol,
             PostTheftSearch,
-            ReturningHome
+            ReturningHome,
+            InvestigateFootsteps
         }
 
         [Header("Objects Inside This Prefab")]
@@ -30,6 +31,8 @@ namespace StayClose.Game.Hunter
 
         [Header("Settings")]
         [SerializeField] private float sightRange = 18f;
+        [SerializeField, Range(1f, 360f)] private float sightFieldOfView = 120f;
+        [SerializeField, Range(0f, 1f)] private float walkHearingFraction = 0.45f;
         [SerializeField] private float hearingRange = 25f;
         [SerializeField] private float shotRange = 12f;
         [SerializeField] private float shotDamage = 20f;
@@ -38,6 +41,7 @@ namespace StayClose.Game.Hunter
         [SerializeField] private State state;
 
         private PlayerStats player;
+        private PlayerController playerMovement;
         private Collider playerBody;
         private PreyController[] chickens;
         private bool[] missing;
@@ -95,7 +99,8 @@ namespace StayClose.Game.Hunter
                 return;
             }
 
-            playerBody = player.GetComponent<Collider>();
+            player.TryGetComponent(out playerBody);
+            player.TryGetComponent(out playerMovement);
             chickens = GetComponentsInChildren<PreyController>();
             
             missing = new bool[chickens.Length];
@@ -127,6 +132,7 @@ namespace StayClose.Game.Hunter
             CheckChickens(delta);
 
             bool visible = CanSeePlayer();
+            bool heard = !visible && CanHearPlayer();
 
             if (visible)
             {
@@ -136,6 +142,10 @@ namespace StayClose.Game.Hunter
 
                 if (state != State.ChaseShoot)
                     ChangeState(State.ChaseShoot);
+            }
+            else if (heard)
+            {
+                NoticeFootsteps();
             }
 
             switch (state)
@@ -212,6 +222,28 @@ namespace StayClose.Game.Hunter
                         shotTimer = 3f;
                         
                         Debug.Log("Hunter fired.", this);
+                    }
+                    break;
+
+                case State.InvestigateFootsteps:
+                    if (!heard && (Near(lastKnownPosition) || age >= 6f))
+                    {
+                        ChangeState(State.Search);
+                        break;
+                    }
+
+                    if (Near(lastKnownPosition))
+                    {
+                        Stop();
+                        Vector3 bearing = lastKnownPosition - actor.transform.position;
+                        bearing.y = 0f;
+                        if (bearing.sqrMagnitude > 0.001f)
+                            actor.transform.rotation = Quaternion.RotateTowards(actor.transform.rotation,
+                                Quaternion.LookRotation(bearing), actor.angularSpeed * delta);
+                    }
+                    else
+                    {
+                        Move(lastKnownPosition, 2.5f);
                     }
                     break;
 
@@ -321,6 +353,27 @@ namespace StayClose.Game.Hunter
             ChangeState(strong ? State.StrongAlarm : State.WeakAlarm);
         }
 
+        private void NoticeFootsteps()
+        {
+            if (state is State.WeakAlarm or State.CheckingCoop or State.StrongAlarm or State.PostTheftSearch)
+                return;
+
+            lastKnownPosition = player.transform.position;
+            if (state == State.ChaseShoot)
+                lostTime = 0f;
+            else if (state != State.InvestigateFootsteps)
+                ChangeState(State.InvestigateFootsteps);
+        }
+
+        private bool CanHearPlayer()
+        {
+            if (playerMovement == null || !playerMovement.isActiveAndEnabled)
+                return false;
+
+            float range = sightRange * playerMovement.GetFootstepAudibility(walkHearingFraction);
+            return range > 0f && (playerMovement.transform.position - actor.transform.position).sqrMagnitude <= range * range;
+        }
+
         private bool CanSeePlayer()
         {
             Vector3 eye = actor.transform.position + Vector3.up * 0.7f;
@@ -330,7 +383,8 @@ namespace StayClose.Game.Hunter
             Vector3 direction = target - eye;
             float distance = direction.magnitude;
 
-            if (distance > sightRange || (state == State.Sleeping && distance > 2f))
+            if (distance > sightRange || (state == State.Sleeping && distance > 2f)
+                || !PhysicsQueries.IsInsideViewCone(actor.transform.forward, direction, sightFieldOfView))
                 return false;
 
             if (distance < 0.001f)

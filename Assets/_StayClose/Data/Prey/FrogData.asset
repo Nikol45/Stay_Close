@@ -19,6 +19,8 @@ MonoBehaviour:
   minPauseDuration: 1
   maxPauseDuration: 4
   detectionDistance: 4
+  fieldOfView: 250
+  walkHearingFraction: 0.45
   detectionTime: 1
   crouchDetectionTimeMultiplier: 4
   escapeMode: 2
