@@ -170,10 +170,15 @@ MonoBehaviour:
   closeLookAhead: 0.45
   closeCameraHeight: 0.6
   farHeightOffset: 0.1
+  centeredLookDownDistance: 1.15
+  centeredLookDownHeight: 0.25
   closeFramingStartPitch: 16
   closeFramingFullPitch: 30
   framingChangeDelay: 0.5
   framingTransitionTime: 0.48
+  terrainTiltStartGrade: 15
+  terrainTiltFullGrade: 35
+  terrainTiltStrength: 0.5
   obstacleMask:
     serializedVersion: 2
     m_Bits: 55

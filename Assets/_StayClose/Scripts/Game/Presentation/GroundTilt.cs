@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace StayClose.Game.Presentation
 {
-    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-110), DisallowMultipleComponent]
     public sealed class GroundTilt : MonoBehaviour
     {
         [SerializeField] private PlayerController player;
@@ -25,6 +25,19 @@ namespace StayClose.Game.Presentation
         private float height;
         private bool applied;
         private uint teleportVersion;
+
+        internal Quaternion WorldTilt
+        {
+            get
+            {
+                if (!applied || !player || !visualRig || teleportVersion != player.TeleportVersion)
+                    return Quaternion.identity;
+
+                Transform parent = visualRig.parent;
+                Quaternion parentRotation = parent != null ? parent.rotation : Quaternion.identity;
+                return parentRotation * tilt * Quaternion.Inverse(parentRotation);
+            }
+        }
 
         private void Update() => RestorePose();
         private void OnDisable() => RestorePose();

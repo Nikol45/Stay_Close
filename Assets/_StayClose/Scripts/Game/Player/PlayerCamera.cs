@@ -59,10 +59,19 @@ namespace StayClose.Game.Player
         [FormerlySerializedAs("movingCameraHeight")]
         [SerializeField, Min(0f)] private float closeCameraHeight = 0.6f;
         [SerializeField, Min(0f)] private float farHeightOffset = 0.1f;
+        [SerializeField, Min(0.1f)] private float centeredLookDownDistance = 1.15f;
+        [SerializeField, Min(0f)] private float centeredLookDownHeight = 0.25f;
         [SerializeField, Range(0f, 88f)] private float closeFramingStartPitch = 16f;
         [SerializeField, Range(1f, 89f)] private float closeFramingFullPitch = 30f;
         [SerializeField, Min(0f)] private float framingChangeDelay = 0.5f;
         [SerializeField, Min(0.01f)] private float framingTransitionTime = 0.48f;
+
+        [Tooltip("Slope grade in percent before the third-person camera starts tilting.")]
+        [SerializeField, Min(0f)] private float terrainTiltStartGrade = 15f;
+        [Tooltip("Slope grade in percent at which the camera reaches the configured tilt strength.")]
+        [SerializeField, Min(1f)] private float terrainTiltFullGrade = 35f;
+        [Tooltip("Fraction of the terrain pitch applied to the camera.")]
+        [SerializeField, Range(0f, 1f)] private float terrainTiltStrength = 0.5f;
 
         [Header("Obstacles")]
         [SerializeField] private LayerMask obstacleMask = ~0;
@@ -71,6 +80,7 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0.01f)] private float collisionReturnTime = 0.1f;
 
         private Transform target;
+        private GroundTilt groundTilt;
         private GameInput gameInput;
         private InventoryPanel inventoryPanel;
         private CubCare cubCare;
@@ -81,6 +91,8 @@ namespace StayClose.Game.Player
         private float yaw;
         private float framingBlend;
         private float framingVelocity;
+        private float centeredFramingBlend;
+        private float centeredFramingVelocity;
         private float framingDelayRemaining;
         private bool framingHeld;
         private float collisionOffset;
@@ -239,7 +251,15 @@ namespace StayClose.Game.Player
             float orbitDistance = new Vector2(frameDistance + frameAhead, frameHeight - frameFocus).magnitude;
             Vector3 desiredPosition = lookPoint - viewRotation * Vector3.forward * orbitDistance;
             desiredPosition.y += farHeightOffset * (1f - framingBlend);
-            Vector3 direction = desiredPosition - pivot;
+            float centeredWeight = framingBlend * centeredFramingBlend;
+            Vector3 centeredPivot = target.position + Vector3.up * centeredLookDownHeight;
+            Vector3 centeredPosition = centeredPivot - viewRotation * Vector3.forward * centeredLookDownDistance;
+            desiredPosition = Vector3.Lerp(desiredPosition, centeredPosition, centeredWeight);
+            pivot = Vector3.Lerp(pivot, centeredPivot, centeredWeight);
+            Quaternion terrainTilt = GetCameraTerrainTilt();
+            Vector3 direction = terrainTilt * (desiredPosition - pivot);
+            pivot = target.position + terrainTilt * (pivot - target.position);
+            viewRotation = terrainTilt * viewRotation;
             float availableDistance = FindClearDistance(pivot, direction);
             float blockedDistance = direction.magnitude - availableDistance;
 
@@ -256,10 +276,24 @@ namespace StayClose.Game.Player
             }
 
             float clearDistance = Mathf.Max(0f, direction.magnitude - collisionOffset);
-            // Keep the framing adjustment out of the view rotation.
             transform.SetPositionAndRotation(pivot + direction.normalized * clearDistance, viewRotation);
 
             initialized = true;
+        }
+
+        private Quaternion GetCameraTerrainTilt()
+        {
+            if (groundTilt == null)
+                return Quaternion.identity;
+
+            Quaternion planarRotation = PlanarRotation;
+            Vector3 up = groundTilt.WorldTilt * Vector3.up;
+            float pitchTangent = Vector3.Dot(up, planarRotation * Vector3.forward) / Mathf.Max(up.y, 0.01f);
+            float grade = Mathf.Abs(pitchTangent) * 100f;
+            float blend = Mathf.InverseLerp(terrainTiltStartGrade, terrainTiltFullGrade, grade);
+            float pitchOffset = Mathf.Atan(pitchTangent) * Mathf.Rad2Deg * terrainTiltStrength * Mathf.SmoothStep(0f, 1f, blend);
+            pitchOffset = Mathf.Clamp(pitch + pitchOffset, -89f, 89f) - pitch;
+            return Quaternion.AngleAxis(pitchOffset, planarRotation * Vector3.right);
         }
 
         private void UpdateFraming(float deltaTime)
@@ -275,7 +309,7 @@ namespace StayClose.Game.Player
             if (inventoryOpen || (!switchingView && watchingLoot))
             {
                 framingHeld = true;
-                framingVelocity = 0f;
+                framingVelocity = centeredFramingVelocity = 0f;
                 framingDelayRemaining = framingChangeDelay;
                 return;
             }
@@ -295,6 +329,22 @@ namespace StayClose.Game.Player
                 Mathf.InverseLerp(closeFramingStartPitch, closeFramingFullPitch, pitch));
             framingBlend = Mathf.Clamp01(Mathf.SmoothDamp(framingBlend, closeBlend, ref framingVelocity,
                 framingTransitionTime, Mathf.Infinity, blendDelta));
+
+            float centeredBlend = nursing ? 0f : GetCenteredFraming();
+            centeredFramingBlend = Mathf.SmoothDamp(centeredFramingBlend, centeredBlend,
+                ref centeredFramingVelocity, framingTransitionTime, Mathf.Infinity, blendDelta);
+        }
+
+        private float GetCenteredFraming()
+        {
+            Vector2 movement = gameInput == null || gameInput.GameplayEnabled
+                ? GameInput.ReadMovement() : Vector2.zero;
+            if (movement.sqrMagnitude > 0.01f)
+                return movement.y > 0f ? 0f : 1f;
+
+            Vector3 bodyForward = Vector3.ProjectOnPlane(target.forward, Vector3.up).normalized;
+            float alignment = Vector3.Dot(bodyForward, PlanarRotation * Vector3.forward);
+            return 1f - Mathf.InverseLerp(0.35f, 0.7f, alignment);
         }
 
         private float FindClearDistance(Vector3 pivot, Vector3 direction)
@@ -350,9 +400,11 @@ namespace StayClose.Game.Player
 
         private void ResetFollow()
         {
+            groundTilt = target != null ? target.GetComponentInParent<GroundTilt>() : null;
             interaction = target != null ? target.GetComponentInParent<PlayerInteraction>() : null;
             animationState = target != null ? target.GetComponentInParent<ActorAnimation>() : null;
             framingBlend = framingVelocity = 0f;
+            centeredFramingBlend = centeredFramingVelocity = 0f;
             framingDelayRemaining = 0f;
             framingHeld = false;
             frontLegs = target != null ? target.GetComponentInParent<FirstPersonLegs>() : null;
@@ -410,6 +462,7 @@ namespace StayClose.Game.Player
         private void OnValidate()
         {
             maxPitch = Mathf.Max(minPitch, maxPitch);
+            terrainTiltFullGrade = Mathf.Max(terrainTiltStartGrade + 1f, terrainTiltFullGrade);
             closeFramingFullPitch = Mathf.Max(closeFramingStartPitch + 1f, closeFramingFullPitch);
             pitch = Mathf.Clamp(pitch, firstPerson ? firstPersonMinPitch : minPitch,
                 firstPerson ? firstPersonMaxPitch : maxPitch);
