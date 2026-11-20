@@ -460,10 +460,6 @@ MonoBehaviour:
   currentTarget: {fileID: 0}
   aimCircleSize: 16
   lootAimMultiplier: 4
-  useMouthPickup: 0
-  pickupHead: {fileID: 6839973129902353596}
-  pickupOffset: {x: 0, y: -0.235, z: 0.12}
-  pickupRadius: 0.22
 --- !u!114 &7015102900001
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -145,11 +145,9 @@ namespace StayClose.Game.Player
             hydration = Mathf.Max(0, hydration - GetHydrationDrainPerGameHour() * gameHours);
 
             // one empty need causes 20% damage and two empty needs cause full damage
-            if (satiety == 0 || hydration == 0)
-            {
-                float damageMultiplier = satiety == 0 && hydration == 0 ? 1f : 0.2f;
+            float damageMultiplier = NeedRules.EmptyNeedsDamage(satiety, hydration);
+            if (damageMultiplier > 0f)
                 TakeDamage(Mathf.Max(0f, healthDamagePerGameHour) * damageMultiplier * gameHours);
-            }
         }
 
         private void RecoverWithFullNeeds(float elapsedSeconds)
@@ -266,11 +264,9 @@ namespace StayClose.Game.Player
             hydration = Mathf.Min(maxHydration, hydration + amount);
         }
 
-        public bool CanSpendStamina(float amount)
-        {
-            return CanUseStamina()
-                && (IsCreativeMode || (!isExhausted && Mathf.Min(stamina, GetMaximumStamina()) >= GetStaminaCost(amount)));
-        }
+        public bool CanSpendStamina(float amount) => CanUseStamina() && (IsCreativeMode || HasStamina(GetStaminaCost(amount)));
+
+        private bool HasStamina(float cost) => !isExhausted && Mathf.Min(stamina, GetMaximumStamina()) >= cost;
 
         private bool CanUseStamina() => IsAlive() && Time.timeScale > 0f && clock != null && clock.IsRunning();
 
@@ -283,10 +279,11 @@ namespace StayClose.Game.Player
         public bool TrySpendStamina(float amount)
         {
             // sprinting and regular jumps respect the exhaustion lock
-            if (!CanSpendStamina(amount))
-                return false;
+            if (!CanUseStamina()) return false;
+            float cost = GetStaminaCost(amount);
+            if (!IsCreativeMode && !HasStamina(cost)) return false;
 
-            SpendStamina(GetStaminaCost(amount));
+            SpendStamina(cost);
             return true;
         }
 

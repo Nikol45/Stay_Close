@@ -34,6 +34,7 @@ namespace StayClose.Game.Player
         private bool cooldownHintRequested;
         private bool hasStarted;
         private bool isShuttingDown;
+        private bool scentVisible;
 
         public bool IsScentActive => CanUseScent() && Time.time < revealUntil;
         public float CooldownRemaining => Mathf.Max(0f, nextScentTime - Time.time);
@@ -121,11 +122,13 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
-            bool active = IsScentActive;
-            
-            float alpha = active && fadeDuration > 0f
-                ? Mathf.Clamp01((revealUntil - Time.time) / fadeDuration)
-                : (active ? 1f : 0f);
+            if (!IsScentActive)
+            {
+                HideScent();
+                return;
+            }
+            scentVisible = true;
+            float alpha = fadeDuration > 0f ? Mathf.Clamp01((revealUntil - Time.time) / fadeDuration) : 1f;
             
             Vector3 origin = transform.position;
             
@@ -142,13 +145,13 @@ namespace StayClose.Game.Player
                     continue;
                 }
 
-                bool reveal = active && target.CanRevealOutline && target.DistanceSquaredFrom(origin) <= radiusSquared;
+                bool reveal = target.CanRevealOutline && target.DistanceSquaredFrom(origin) <= radiusSquared;
                 
                 target.SetScentVisible(reveal, outlineMaterial, alpha);
             }
 
             if (tracks != null)
-                tracks.UpdateVisibility(Time.time, origin, scentRadius, active, alpha);
+                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha);
         }
 
         public void StopScent()
@@ -157,7 +160,13 @@ namespace StayClose.Game.Player
             revealUntil = float.NegativeInfinity;
             
             cooldownHintRequested = false;
-            
+            HideScent();
+        }
+
+        private void HideScent()
+        {
+            if (!scentVisible) return;
+            scentVisible = false;
             foreach (ScentTarget target in targets)
                 if (target != null)
                     target.SetScentVisible(false, null, 0f);

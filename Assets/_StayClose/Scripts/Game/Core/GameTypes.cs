@@ -76,6 +76,16 @@ namespace StayClose.Game.Core
     {
     }
 
+    internal static class NeedRules
+    {
+        internal static float EmptyNeedsDamage(float satiety, float hydration)
+        {
+            if (satiety <= 0f && hydration <= 0f) return 1f;
+            if (satiety <= 0f || hydration <= 0f) return 0.2f;
+            return 0f;
+        }
+    }
+
     public struct GameEventData
     {
     }

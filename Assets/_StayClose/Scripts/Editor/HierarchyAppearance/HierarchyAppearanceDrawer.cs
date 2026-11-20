@@ -48,16 +48,22 @@ namespace StayClose.EditorTools.HierarchyAppearance
         private static void DrawItem(EntityId entityId, Rect rect)
         {
             if (!Enabled || EditorApplication.isPlayingOrWillChangePlaymode) return;
-            var target = EditorUtility.EntityIdToObject(entityId) as GameObject;
-            if (target == null) return;
             // callback rect begins at the native icon and retains the visible right edge
             // extending left inside Unity's GUI clip preserves scrolling and hierarchy indentation
             var row = new Rect(0, rect.y, rect.xMax, rect.height);
-            var hovered = row.Contains(Event.current.mousePosition);
-            if (hovered && Event.current.type == EventType.MouseMove) EditorApplication.RepaintHierarchyWindow();
-            var entry = HierarchyAppearanceStore.instance.Get(target);
+            Event current = Event.current;
+            bool hovered = row.Contains(current.mousePosition);
+            if (current.type == EventType.MouseMove)
+            {
+                if (hovered) EditorApplication.RepaintHierarchyWindow();
+                return;
+            }
+            if (current.type != EventType.Repaint && !(hovered && current.type == EventType.MouseDown)) return;
+            var target = EditorUtility.EntityIdToObject(entityId) as GameObject;
+            if (target == null) return;
             var isSelected = selected.Contains(entityId);
-            if (Event.current.type == EventType.Repaint && entry != null)
+            var entry = current.type == EventType.Repaint ? HierarchyAppearanceStore.instance.Get(target) : null;
+            if (entry != null)
             {
                 if (entry.hasColor)
                 {

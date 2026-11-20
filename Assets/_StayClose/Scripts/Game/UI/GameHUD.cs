@@ -67,6 +67,9 @@ namespace StayClose.Game.UI
         private Color origCubHealth, origCubSatiety, origCubHydration;
         private PlayerUpgrades playerUpgrades;
         private readonly List<UpgradeIcon> upgradeIcons = new List<UpgradeIcon>();
+        private readonly Vector3[] tooltipCorners = new Vector3[4];
+        private UpgradeIcon tooltipIcon;
+        private int upgradeIconVersion = -1;
         private RectTransform upgradeTooltip;
         private Text upgradeTooltipText;
 
@@ -495,7 +498,8 @@ namespace StayClose.Game.UI
 
         private void RefreshUpgradeIcons()
         {
-            if (playerUpgrades == null) return;
+            if (playerUpgrades == null || upgradeIconVersion == playerUpgrades.UnlockVersion) return;
+            upgradeIconVersion = playerUpgrades.UnlockVersion;
             float x = 15f;
             foreach (UpgradeIcon icon in upgradeIcons)
             {
@@ -519,14 +523,20 @@ namespace StayClose.Game.UI
                         hovered = icon;
                 }
             }
-            upgradeTooltip.gameObject.SetActive(hovered != null);
+            if (tooltipIcon != hovered)
+            {
+                tooltipIcon = hovered;
+                upgradeTooltip.gameObject.SetActive(hovered != null);
+                if (hovered != null)
+                {
+                    upgradeTooltipText.text = hovered.Data.DisplayName + "\n" + hovered.Data.Description;
+                    upgradeTooltip.SetAsLastSibling();
+                }
+            }
             if (hovered == null) return;
-            upgradeTooltipText.text = hovered.Data.DisplayName + "\n" + hovered.Data.Description;
-            var corners = new Vector3[4];
-            hovered.Rect.GetWorldCorners(corners);
-            upgradeTooltip.position = corners[0];
+            hovered.Rect.GetWorldCorners(tooltipCorners);
+            upgradeTooltip.position = tooltipCorners[0];
             upgradeTooltip.anchoredPosition += new Vector2(0f, -8f);
-            upgradeTooltip.SetAsLastSibling();
         }
     }
 }

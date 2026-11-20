@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
+using StayClose.Game.Core;
 
 namespace StayClose.Game.Animals
 {
@@ -102,7 +103,7 @@ namespace StayClose.Game.Animals
             yawOffset = modelYawOffset;
             
             UpdateRayHeight();
-            RefreshWaterAreas(false);
+            RefreshWaterAreas();
 
             if (shoreHopping)
             {
@@ -181,7 +182,7 @@ namespace StayClose.Game.Animals
 
             if (state == EscapeState.ApproachingWater)
             {
-                RefreshWaterAreas(false);
+                RefreshWaterAreas();
                 planTimer = Mathf.Max(0f, planTimer - Time.deltaTime);
                 
                 if (!IsAgentReady())
@@ -268,20 +269,16 @@ namespace StayClose.Game.Animals
             rayHeight = body != null && body.enabled ? Mathf.Max(0.05f, body.bounds.extents.y * 0.5f) : 0.05f;
         }
 
-        private void RefreshWaterAreas(bool force)
+        private void RefreshWaterAreas()
         {
-            if (!force)
-            {
-                waterLookupTimer -= Time.unscaledDeltaTime;
-                if (waterLookupTimer > 0f)
-                    return;
-            }
-            
-            waterLookupTimer = 1f;
-            
+            if (Time.unscaledTime < waterLookupTimer) return;
+            waterLookupTimer = Time.unscaledTime + 1f;
+
             try
             {
-                waterObjects = GameObject.FindGameObjectsWithTag("FrogWater");
+                GameObject[] found = SceneReferences.FindTaggedThisFrame("FrogWater");
+                if (found == waterObjects) return;
+                waterObjects = found;
                 waterTagMissing = false;
             }
             catch (UnityException)
@@ -290,7 +287,7 @@ namespace StayClose.Game.Animals
                 waterTagMissing = true;
             }
             
-            waterAreas = new FrogWaterArea[waterObjects.Length];
+            if (waterAreas.Length != waterObjects.Length) waterAreas = new FrogWaterArea[waterObjects.Length];
             
             for (int i = 0; i < waterObjects.Length; i++)
                 waterAreas[i] = waterObjects[i].GetComponent<FrogWaterArea>();
@@ -298,7 +295,7 @@ namespace StayClose.Game.Animals
 
         private bool FindWaterPlan(PreyData data)
         {
-            RefreshWaterAreas(true);
+            RefreshWaterAreas();
             
             planValid = false;
             waterPoint = null;
@@ -318,12 +315,13 @@ namespace StayClose.Game.Animals
             float shoreOffset = Mathf.Max(data.waterShoreOffset, agent.radius + 0.05f);
             float maximumJump = Mathf.Max(0.5f, data.waterJumpDistance);
             
-            foreach (GameObject point in waterObjects)
+            for (int areaIndex = 0; areaIndex < waterObjects.Length; areaIndex++)
             {
+                GameObject point = waterObjects[areaIndex];
                 if (point == null || !point.activeInHierarchy)
                     continue;
                 
-                FrogWaterArea area = point.GetComponent<FrogWaterArea>();
+                FrogWaterArea area = waterAreas[areaIndex];
                 
                 if (area == null)
                 {
@@ -358,17 +356,19 @@ namespace StayClose.Game.Animals
                     
                     if (!NavMesh.SamplePosition(shoreCandidates[i], out bank, 0.5f, QueryFilter()) ||
                         !IsDryPoint(bank.position) || !agent.CalculatePath(bank.position, approachPath) ||
-                        approachPath.status != NavMeshPathStatus.PathComplete || approachPath.corners.Length == 0 ||
-                        !IsDryPath(approachPath.corners))
+                        approachPath.status != NavMeshPathStatus.PathComplete)
                         continue;
                     
+                    Vector3[] corners = approachPath.corners;
+                    if (corners.Length == 0 || !IsDryPath(corners)) continue;
+
                     Vector3 bankRoot = transform.position + bank.position - currentNav.position;
                     
                     if ((waterCandidates[i] - bankRoot).sqrMagnitude > maximumJump * maximumJump ||
                         !IsArcClear(bankRoot, waterCandidates[i], data.waterJumpHeight, point.transform))
                         continue;
                     
-                    float score = PathLength(approachPath.corners);
+                    float score = PathLength(corners);
                     
                     if (score >= bestScore)
                         continue;
@@ -465,11 +465,12 @@ namespace StayClose.Game.Animals
             
             if (!NavMesh.SamplePosition(transform.position, out start, 1.5f, QueryFilter()) ||
                 !NavMesh.SamplePosition(wanted, out target, 0.5f, QueryFilter()) ||
-                !agent.CalculatePath(target.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete ||
-                landPath.corners.Length < 2)
+                !agent.CalculatePath(target.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete)
                 return false;
             
-            Vector3 firstLeg = landPath.corners[1] - start.position;
+            Vector3[] corners = landPath.corners;
+            if (corners.Length < 2) return false;
+            Vector3 firstLeg = corners[1] - start.position;
             
             float length = firstLeg.magnitude;
             
@@ -481,8 +482,11 @@ namespace StayClose.Game.Animals
             
             if (!NavMesh.SamplePosition(step, out landing, 0.25f, QueryFilter()) ||
                 !agent.CalculatePath(landing.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete ||
-                landPath.corners.Length < 2 || PathLength(landPath.corners) > Mathf.Max(0.1f, distance) + 0.15f ||
-                !IsDryPath(landPath.corners) || !IsDrySegment(start.position, landing.position))
+                !IsDrySegment(start.position, landing.position))
+                return false;
+
+            corners = landPath.corners;
+            if (corners.Length < 2 || PathLength(corners) > Mathf.Max(0.1f, distance) + 0.15f || !IsDryPath(corners))
                 return false;
             
             Vector3 rootGoal = transform.position + landing.position - start.position;

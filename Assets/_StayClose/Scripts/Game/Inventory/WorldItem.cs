@@ -20,6 +20,7 @@ namespace StayClose.Game.Inventory
         [SerializeField] private string objectId;
         private ItemInstance item;
         private ScentTarget highlight;
+        private BoxCollider shape;
         private bool collected;
         [SerializeField, Min(0f)] private float dropHeight = 0.25f;
         private Vector3? landingPosition;
@@ -29,10 +30,7 @@ namespace StayClose.Game.Inventory
 
         internal void SetDropLanding(Vector3? position) => landingPosition = position;
 
-        public void PlayDropAnimation()
-        {
-            StartCoroutine(AnimateDrop());
-        }
+        public void PlayDropAnimation() => StartCoroutine(AnimateDrop());
 
         private System.Collections.IEnumerator AnimateDrop()
         {
@@ -63,7 +61,14 @@ namespace StayClose.Game.Inventory
         private WorldController world;
         public ItemData Definition => definition;
         internal bool IsFood => definition != null && definition.IsEdible;
-        public BoxCollider Shape => GetComponent<BoxCollider>();
+        public BoxCollider Shape
+        {
+            get
+            {
+                if (shape == null) TryGetComponent(out shape);
+                return shape;
+            }
+        }
 
         private void Awake() => highlight = GetComponent<ScentTarget>();
 
@@ -114,8 +119,8 @@ namespace StayClose.Game.Inventory
 
         public override void SetInteractionHighlight(bool highlighted)
         {
-            if (highlight == null) highlight = GetComponent<ScentTarget>();
-            highlight.SetInteractionHighlight(highlighted);
+            if (highlight != null || TryGetComponent(out highlight))
+                highlight.SetInteractionHighlight(highlighted);
         }
 
         public void RemoveFromWorld()

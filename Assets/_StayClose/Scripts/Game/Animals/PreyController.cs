@@ -33,6 +33,8 @@ namespace StayClose.Game.Animals
 
         private Transform player;
         private PlayerController playerMovement;
+        private Collider playerBody;
+        private Collider cubBody;
         private Transform cub;
         private Transform[] burrows = new Transform[0];
         private Transform burrow;
@@ -58,6 +60,8 @@ namespace StayClose.Game.Animals
         private float pauseTimer;
         private float fleeRepathTimer;
         private float referenceTimer;
+        private GameObject[] burrowObjects;
+        private readonly RaycastHit[] sightHits = new RaycastHit[16];
         private float calmTimer;
         private float detectionLevel;
 
@@ -155,10 +159,11 @@ namespace StayClose.Game.Animals
                 transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
         }
 
+        internal bool CanLockForPounce => CanBeCaught() && !isPounceLocked && IsAgentReady();
+
         public bool TryLockForPounce(PlayerController hunter)
         {
-            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || !IsAgentReady() ||
-                hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
+            if (!CanLockForPounce || hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
                 return false;
 
             isPounceLocked = true;
@@ -200,8 +205,7 @@ namespace StayClose.Game.Animals
         {
             if (isPounceLocked)
             {
-                if (pounceHunter != null && pounceHunter.isActiveAndEnabled &&
-                    pounceHunter.IsPouncing())
+                if (pounceHunter != null && pounceHunter.isActiveAndEnabled)
                     return;
 
                 ReleasePounceLock();
@@ -308,12 +312,8 @@ namespace StayClose.Game.Animals
             bool seesThreat = seesPlayer || seesCub;
             float detectionTime = data.detectionTime;
             // prey can see the cub independently of the mother's crouch bonus
-            if (seesPlayer && !seesCub && player != null)
-            {
-                var movement = player.GetComponent<PlayerController>();
-                if (movement != null && movement.IsCrouching())
-                    detectionTime *= Mathf.Max(1f, data.crouchDetectionTimeMultiplier);
-            }
+            if (seesPlayer && !seesCub && playerMovement != null && playerMovement.IsCrouching())
+                detectionTime *= Mathf.Max(1f, data.crouchDetectionTimeMultiplier);
 
             if (seesThreat && detectionTime <= 0f)
             {
@@ -356,10 +356,24 @@ namespace StayClose.Game.Animals
 
         private void RefreshSceneReferences()
         {
-            player = FindUniqueTagged("Player", true, ref playerIssue);
-            playerMovement = player != null ? player.GetComponent<PlayerController>() : null;
+            if (!IsActive(player))
+            {
+                player = FindUniqueTagged(SceneReferences.PlayerTag, true, ref playerIssue);
+                playerMovement = null;
+                playerBody = null;
+            }
+            if (player != null)
+            {
+                if (playerMovement == null) player.TryGetComponent(out playerMovement);
+                if (playerBody == null) player.TryGetComponent(out playerBody);
+            }
 
-            cub = FindUniqueTagged("Cub", false, ref cubIssue);
+            if (!IsActive(cub))
+            {
+                cub = FindUniqueTagged(SceneReferences.CubTag, false, ref cubIssue);
+                cubBody = null;
+            }
+            if (cub != null && cubBody == null) cub.TryGetComponent(out cubBody);
 
             // only burrow prey depend on MouseBurrow tags or objects
             if (data.escapeMode != PreyEscapeMode.Burrow)
@@ -367,9 +381,10 @@ namespace StayClose.Game.Animals
 
             try
             {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag("MouseBurrow");
-
-                burrows = new Transform[matches.Length];
+                GameObject[] matches = SceneReferences.FindTaggedThisFrame(SceneReferences.MouseBurrowTag);
+                if (matches == burrowObjects) return;
+                burrowObjects = matches;
+                if (burrows.Length != matches.Length) burrows = new Transform[matches.Length];
 
                 for (int i = 0; i < matches.Length; i++)
                     burrows[i] = matches[i].transform;
@@ -388,7 +403,7 @@ namespace StayClose.Game.Animals
         {
             try
             {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag(tag);
+                GameObject[] matches = SceneReferences.FindTaggedThisFrame(tag);
 
                 if (matches.Length == 1)
                 {
@@ -622,14 +637,7 @@ namespace StayClose.Game.Animals
             }
 
             // colliders remain disabled until the body reaches the navigable exit
-            if (hiddenRenderers != null)
-            {
-                for (int i = 0; i < hiddenRenderers.Length; i++)
-                {
-                    if (hiddenRenderers[i] != null)
-                        hiddenRenderers[i].enabled = rendererEnabledStates[i];
-                }
-            }
+            RestoreHiddenRenderers();
         }
 
         private void UpdateEmergence()
@@ -718,7 +726,7 @@ namespace StayClose.Game.Animals
             emergenceElapsed = 0f;
         }
 
-        private void RestoreHiddenComponents()
+        private void RestoreHiddenRenderers()
         {
             if (hiddenRenderers != null)
             {
@@ -728,6 +736,11 @@ namespace StayClose.Game.Animals
                         hiddenRenderers[i].enabled = rendererEnabledStates[i];
                 }
             }
+        }
+
+        private void RestoreHiddenComponents()
+        {
+            RestoreHiddenRenderers();
 
             if (hiddenColliders != null)
             {
@@ -969,7 +982,7 @@ namespace StayClose.Game.Animals
             if (!IsActive(target) || data == null)
                 return false;
 
-            Collider targetBody = target.GetComponent<Collider>();
+            Collider targetBody = GetSightCollider(target);
             
             bool hasBody = body != null && body.enabled;
             bool hasTargetBody = targetBody != null && targetBody.enabled;
@@ -985,7 +998,7 @@ namespace StayClose.Game.Animals
 
             // measure close-range detection between bodies on the ground, not pivots during a jump
             return FlatDistanceSquared(nearTarget, nearPrey) <=
-                detectionDistance * detectionDistance && HasLineOfSightTo(target);
+                detectionDistance * detectionDistance && HasClearSight(target, targetPosition);
         }
 
         public bool HasLineOfSightTo(Transform target)
@@ -993,23 +1006,34 @@ namespace StayClose.Game.Animals
             if (!IsActive(target))
                 return false;
 
-            Vector3 eye = body != null && body.enabled ? body.bounds.center + Vector3.up * body.bounds.extents.y * 0.5f : transform.position + Vector3.up * 0.1f;
-
-            Collider targetBody = target.GetComponent<Collider>();
+            Collider targetBody = GetSightCollider(target);
 
             Vector3 point = targetBody != null && targetBody.enabled ? targetBody.bounds.center : target.position;
+            return HasClearSight(target, point);
+        }
 
+        private Collider GetSightCollider(Transform target)
+        {
+            if (target == player) return playerBody;
+            if (target == cub) return cubBody;
+            return target.GetComponent<Collider>();
+        }
+
+        private bool HasClearSight(Transform target, Vector3 point)
+        {
+            Vector3 eye = body != null && body.enabled ? body.bounds.center + Vector3.up * body.bounds.extents.y * 0.5f : transform.position + Vector3.up * 0.1f;
             Vector3 direction = point - eye;
             float distance = direction.magnitude;
 
             if (distance < 0.001f)
                 return true;
 
-            RaycastHit[] hits = Physics.RaycastAll(eye, direction / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-
-            foreach (RaycastHit hit in hits)
+            var ray = new Ray(eye, direction / distance);
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, distance, sightHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
             {
-                Transform hitObject = hit.collider.transform;
+                Transform hitObject = hits[i].collider.transform;
 
                 // ignore colliders that belong to the prey itself or the target
                 if (hitObject == transform || hitObject.IsChildOf(transform) || hitObject == target || hitObject.IsChildOf(target))
@@ -1047,7 +1071,9 @@ namespace StayClose.Game.Animals
                 isActiveAndEnabled;
         }
 
-        public bool TryCatch()
+        public bool TryCatch() => TryCatch(null, Vector3.up);
+
+        internal bool TryCatch(Vector3? fallbackGround, Vector3 fallbackNormal)
         {
             if (!CanBeCaught())
                 return false;
@@ -1061,7 +1087,7 @@ namespace StayClose.Game.Animals
                 return false;
 
             caught = true;
-            if (!world.TrySpawnLoot(new ItemInstance(data.lootItem), transform, out WorldItem loot))
+            if (!world.TrySpawnLoot(new ItemInstance(data.lootItem), transform, out WorldItem loot, fallbackGround, fallbackNormal))
             {
                 caught = false;
                 return false;

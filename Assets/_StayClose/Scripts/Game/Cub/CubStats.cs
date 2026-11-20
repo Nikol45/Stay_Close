@@ -72,11 +72,9 @@ namespace StayClose.Game.Cub
             satiety = Mathf.Max(0f, satiety - mother.GetSatietyDrainPerGameHour() * satietyMultiplier * gameHours);
             hydration = Mathf.Max(0f, hydration - mother.GetHydrationDrainPerGameHour() * hydrationMultiplier * gameHours);
 
-            if (satiety <= 0f || hydration <= 0f)
-            {
-                float damageMultiplier = satiety <= 0f && hydration <= 0f ? 1f : 0.2f;
+            float damageMultiplier = NeedRules.EmptyNeedsDamage(satiety, hydration);
+            if (damageMultiplier > 0f)
                 TakeDamage(Mathf.Max(0f, healthDamagePerGameHour) * damageMultiplier * gameHours);
-            }
             RecoverWithFullNeeds(gameHours);
         }
 

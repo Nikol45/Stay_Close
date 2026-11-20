@@ -51,6 +51,9 @@ namespace StayClose.Game.Hunter
         private float lostTime;
         private float shotTimer;
         private float moveTimer;
+        private Vector3 lastDestination;
+        private bool hasDestination;
+        private readonly RaycastHit[] sightHits = new RaycastHit[16];
         private float searchTimer;
         private float inspectionTime;
         private int patrolIndex;
@@ -333,9 +336,12 @@ namespace StayClose.Game.Hunter
             if (distance < 0.001f)
                 return true;
 
-            foreach (RaycastHit hit in Physics.RaycastAll(eye, direction / distance, distance,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            var ray = new Ray(eye, direction / distance);
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, distance, sightHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = hits[i];
                 Transform hitObject = hit.collider.transform;
 
                 if (hitObject == actor.transform ||
@@ -356,6 +362,12 @@ namespace StayClose.Game.Hunter
                 return;
 
             moveTimer = 0.4f;
+            if (hasDestination && (lastDestination - destination).sqrMagnitude < 0.04f
+                && actor.hasPath && !actor.isStopped && !actor.isPathStale && actor.pathStatus == NavMeshPathStatus.PathComplete)
+            {
+                actor.speed = speed;
+                return;
+            }
 
             var filter = new NavMeshQueryFilter
             {
@@ -375,7 +387,8 @@ namespace StayClose.Game.Hunter
 
             actor.speed = speed;
             actor.isStopped = false;
-            actor.SetPath(path);
+            hasDestination = actor.SetPath(path);
+            lastDestination = destination;
         }
 
         private bool Near(Vector3 position, float distance = 0.7f)
@@ -414,6 +427,7 @@ namespace StayClose.Game.Hunter
 
         private void Stop()
         {
+            hasDestination = false;
             if (!AgentReady)
                 return;
 

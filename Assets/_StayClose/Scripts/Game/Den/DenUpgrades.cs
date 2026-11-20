@@ -21,7 +21,7 @@ namespace StayClose.Game.Den
         [Tooltip("Nasobok kazenia v chladenom sklade. 0.25 = stvrtinova rychlost.")]
         [SerializeField, Range(0f, 1f)] private float cooledDecayRate = 0.25f;
 
-        private readonly HashSet<DenUpgradeType> built = new HashSet<DenUpgradeType>();
+        private readonly HashSet<DenUpgradeType> built = new();
         private DenController den;
         private PlayerInventory inventory;
 
@@ -39,18 +39,21 @@ namespace StayClose.Game.Den
 
         public bool IsBuilt(DenUpgradeType upgrade) => built.Contains(upgrade);
 
-        public bool CanBuild(UpgradeData recipe)
+        public bool CanBuild(UpgradeData recipe) => CanBuild(recipe, CountAvailable);
+
+        internal bool CanBuild(UpgradeData recipe, System.Func<ItemData, int> countAvailable)
         {
-            return IsKnownRecipe(recipe) && !IsBuilt(recipe.DenUpgrade) && den.CanOpenMenu()
-                && HasRequiredMaterials(recipe);
+            if (!CanStartBuild(recipe)) return false;
+            foreach (var requirement in GetRequiredMaterials(recipe))
+                if (requirement.Key == null || countAvailable(requirement.Key) < requirement.Value) return false;
+            return true;
         }
 
         public bool TryBuild(UpgradeData recipe)
         {
-            if (!CanBuild(recipe))
-                return false;
+            if (!CanStartBuild(recipe)) return false;
+            if (!TryConsumeMaterials(recipe)) return false;
 
-            ConsumeMaterials(recipe);
             built.Add(recipe.DenUpgrade);
             ApplyBuiltUpgrades();
             return true;
@@ -78,36 +81,41 @@ namespace StayClose.Game.Den
             ApplyBuiltUpgrades();
         }
 
-        private bool IsKnownRecipe(UpgradeData recipe)
-        {
-            return recipe != null && recipe.IsDenUpgrade && System.Array.IndexOf(recipes, recipe) >= 0;
-        }
+        private bool CanStartBuild(UpgradeData recipe) =>
+            recipe != null && recipe.IsDenUpgrade && System.Array.IndexOf(recipes, recipe) >= 0
+            && !IsBuilt(recipe.DenUpgrade) && den.CanOpenMenu();
 
-        private bool HasRequiredMaterials(UpgradeData recipe)
+        internal static IEnumerable<KeyValuePair<ItemData, long>> GetRequiredMaterials(UpgradeData recipe)
         {
+            var required = new Dictionary<ItemData, long>();
             foreach (ItemCost cost in recipe.Materials)
             {
-                if (cost.Item == null || CountAvailable(cost.Item) < cost.Amount)
+                ItemData item = cost.Item;
+                if (item == null)
+                {
+                    yield return new(null, cost.Amount);
+                    continue;
+                }
+                required.TryGetValue(item, out long amount);
+                required[item] = amount + cost.Amount;
+            }
+            foreach (var requirement in required) yield return requirement;
+        }
+
+        private bool TryConsumeMaterials(UpgradeData recipe)
+        {
+            ItemContainer storage = den.GetStorage();
+            ItemContainer mouth = inventory != null ? inventory.GetContainer() : null;
+            var fromStorage = new List<ItemInstance>();
+            var fromMouth = new List<ItemInstance>();
+            foreach (var requirement in GetRequiredMaterials(recipe))
+            {
+                if (requirement.Key == null || requirement.Value > int.MaxValue) return false;
+                int missing = Collect(storage, requirement.Key, (int)requirement.Value, fromStorage);
+                if (missing > 0 && (mouth == null || Collect(mouth, requirement.Key, missing, fromMouth) > 0))
                     return false;
             }
-
-            return true;
-        }
-
-        private void ConsumeMaterials(UpgradeData recipe)
-        {
-            var fromStorage = new List<ItemInstance>();
-            var fromInventory = new List<ItemInstance>();
-            foreach (ItemCost cost in recipe.Materials)
-            {
-                int missing = Collect(den.GetStorage(), cost.Item, cost.Amount, fromStorage);
-                if (missing > 0 && inventory != null)
-                    Collect(inventory.GetContainer(), cost.Item, missing, fromInventory);
-            }
-
-            den.GetStorage().TryRemoveRange(fromStorage);
-            if (inventory != null)
-                inventory.GetContainer().TryRemoveRange(fromInventory);
+            return storage.TryRemoveTogether(fromStorage, mouth, fromMouth);
         }
 
         private void ApplyBuiltUpgrades()
@@ -136,7 +144,7 @@ namespace StayClose.Game.Den
                 if (amount == 0)
                     break;
 
-                if (item.GetDefinition() == material && !selection.Contains(item))
+                if (item.GetDefinition() == material)
                 {
                     selection.Add(item);
                     amount--;

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Data;
 using StayClose.Game.Den;
+using StayClose.Game.Inventory;
 using StayClose.Game.Save;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -38,6 +39,9 @@ namespace StayClose.Game.UI
         private SaveManager saveManager;
         private Font font;
         private bool wasOpen;
+        private int mouthVersion = -1, storageVersion = -1;
+        private bool buildAccess;
+        private readonly Dictionary<ItemData, int> availableMaterials = new();
 
         private void Start()
         {
@@ -96,7 +100,9 @@ namespace StayClose.Game.UI
             sleep.interactable = den.CanSleep(true);
             save.interactable = den.CanSaveManually();
             saves.interactable = view != View.Upgrades || save.interactable;
-            if (view == View.Upgrades) RefreshUpgrades();
+            if (view == View.Upgrades && (mouthVersion != (inventory.Mouth?.ContentsVersion ?? -1)
+                || storageVersion != (inventory.Storage?.ContentsVersion ?? -1) || buildAccess != den.CanOpenMenu()))
+                RefreshUpgrades();
         }
 
         private void Sleep()
@@ -145,29 +151,39 @@ namespace StayClose.Game.UI
 
         private void RefreshUpgrades()
         {
+            mouthVersion = inventory.Mouth?.ContentsVersion ?? -1;
+            storageVersion = inventory.Storage?.ContentsVersion ?? -1;
+            buildAccess = den.CanOpenMenu();
+            availableMaterials.Clear();
             foreach (UpgradeRow row in upgradeRows)
             {
                 bool built = den.Upgrades.IsBuilt(row.Data.DenUpgrade);
                 row.Check.SetActive(built);
                 row.Materials.text = built ? "Postavené" : MaterialsText(row.Data);
-                row.Button.interactable = den.Upgrades.CanBuild(row.Data);
+                row.Button.interactable = den.Upgrades.CanBuild(row.Data, AvailableMaterial);
             }
         }
 
         private void Build(UpgradeData recipe)
         {
             inventory.ShowMessage(den.Upgrades.TryBuild(recipe) ? "Postavené: " + recipe.DisplayName + "." : "Chýbajú materiály.");
+            RefreshUpgrades();
         }
 
         private string MaterialsText(UpgradeData recipe)
         {
             var parts = new List<string>();
-            foreach (ItemCost cost in recipe.Materials)
-            {
-                if (cost.Item != null)
-                    parts.Add(cost.Item.DisplayName + " " + den.Upgrades.CountAvailable(cost.Item) + "/" + cost.Amount);
-            }
+            foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
+                if (requirement.Key != null)
+                    parts.Add(requirement.Key.DisplayName + " " + AvailableMaterial(requirement.Key) + "/" + requirement.Value);
             return string.Join("  ·  ", parts);
+        }
+
+        private int AvailableMaterial(ItemData item)
+        {
+            if (!availableMaterials.TryGetValue(item, out int count))
+                availableMaterials[item] = count = den.Upgrades.CountAvailable(item);
+            return count;
         }
 
         private void ShowSaves()

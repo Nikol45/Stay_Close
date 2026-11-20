@@ -241,10 +241,9 @@ namespace StayClose.Game.Save
             string path = Path.Combine(Application.persistentDataPath, "manual-" + Guid.NewGuid().ToString("N") + ".json");
             if (!WriteSave(path, data)) return false;
             // prune history only after the new save is written and verified
-            var history = GetManualHistory();
-            for (int i = ManualHistoryCount; i < history.Count; i++)
+            for (int i = ManualHistoryCount - 1; i < previous.Count; i++)
             {
-                try { File.Delete(Path.Combine(Application.persistentDataPath, history[i].Id)); }
+                try { File.Delete(Path.Combine(Application.persistentDataPath, previous[i].Id)); }
                 catch (Exception exception) { Debug.LogWarning("Stare ulozenie sa nepodarilo odstranit: " + exception.Message, this); }
             }
             return true;

@@ -115,7 +115,7 @@ namespace StayClose.Game.Inventory
             && (movement == null || (!movement.IsMovementLocked && !movement.IsPouncing()))
             && (animationState == null || !animationState.IsBusy);
 
-        public float GetCarriedWeight() => GetContainer() != null ? container.GetTotalWeight() : 0f;
+        public float GetCarriedWeight() => GetContainer()?.GetTotalWeight() ?? 0f;
         public float CarryingCapacityKg => Mathf.Max(0.01f, carryingCapacityKg);
         public float GetStaminaCapacityMultiplier() => Mathf.Min(1f, CarryingCapacityKg / Mathf.Max(CarryingCapacityKg, GetCarriedWeight()));
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
@@ -153,7 +153,8 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems()) return false;
             if (decay != null) decay.UpdateFreshness();
-            return GetContainer().TryTransferItemsToSlot(GetContainer(), index, pieces);
+            ItemContainer source = GetContainer();
+            return source != null && source.TryTransferItemsToSlot(source, index, pieces);
         }
 
         public ContainerSaveData CaptureState() => GetContainer().CaptureState();

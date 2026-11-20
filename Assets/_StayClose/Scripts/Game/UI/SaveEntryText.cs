@@ -23,13 +23,22 @@ namespace StayClose.Game.UI
         {
             if (kind == SaveKind.Morning) return "Začiatok posledného dňa";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
-            return index == 0 ? "Posledné uloženie" : index == 1 ? "Predchádzajúce uloženie" : "Staršie uloženie";
+            return index switch
+            {
+                0 => "Posledné uloženie",
+                1 => "Predchádzajúce uloženie",
+                _ => "Staršie uloženie"
+            };
         }
 
         private static string RealTime(long ticks)
         {
             var time = new DateTime(ticks, DateTimeKind.Utc).ToLocalTime();
-            string day = time.Date == DateTime.Today ? "dnes" : time.Date == DateTime.Today.AddDays(-1) ? "včera" : time.ToString("d. M.");
+            DateTime today = DateTime.Today;
+            string day;
+            if (time.Date == today) day = "dnes";
+            else if (time.Date == today.AddDays(-1)) day = "včera";
+            else day = time.ToString("d. M.");
             return day + " " + time.ToString("HH:mm");
         }
     }

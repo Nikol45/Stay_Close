@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace StayClose.Game.Core
@@ -13,6 +14,21 @@ namespace StayClose.Game.Core
         public const string HuntChargeBarTag = "HuntChargeBar";
         public const string GameControllerTag = "GameController";
         public const string InventoryPanelTag = "InventoryPanel";
+
+        private static readonly Dictionary<string, GameObject[]> frameLookups = new();
+        private static int lookupFrame = -1;
+
+        internal static GameObject[] FindTaggedThisFrame(string tag)
+        {
+            if (lookupFrame != Time.frameCount)
+            {
+                frameLookups.Clear();
+                lookupFrame = Time.frameCount;
+            }
+            if (!frameLookups.TryGetValue(tag, out GameObject[] matches))
+                frameLookups[tag] = matches = GameObject.FindGameObjectsWithTag(tag);
+            return matches;
+        }
 
         public static bool TryFindUnique<T>(string tag, Object context, out T component, bool required = true) where T : Component
         {
@@ -37,16 +53,11 @@ namespace StayClose.Game.Core
                 return false;
             }
 
-            component = matches[0].GetComponent<T>();
+            GameObject match = matches[0];
+            if (match.TryGetComponent(out component)) return true;
 
-            if (component == null)
-            {
-                if (required) Debug.LogError("SceneReferences: Object '" + matches[0].name + "' tagged '" + tag + "' needs a " + typeof(T).Name + " component on the same object.", context);
-
-                return false;
-            }
-
-            return true;
+            if (required) Debug.LogError("SceneReferences: Object '" + match.name + "' tagged '" + tag + "' needs a " + typeof(T).Name + " component on the same object.", context);
+            return false;
         }
     }
 }

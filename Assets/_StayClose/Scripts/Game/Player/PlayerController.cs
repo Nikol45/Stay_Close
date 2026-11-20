@@ -306,10 +306,17 @@ namespace StayClose.Game.Player
             Vector3 probeExtents = InsetBox(halfExtents, skin);
             int count = Physics.BoxCastNonAlloc(center + Vector3.up * lift, probeExtents, Vector3.down,
                 supportHits, rotation, groundProbeDistance + lift, groundMask, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = supportHits;
+            if (count == hits.Length)
+            {
+                hits = Physics.BoxCastAll(center + Vector3.up * lift, probeExtents, Vector3.down,
+                    rotation, groundProbeDistance + lift, groundMask, QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
             RaycastHit support = default;
             for (int i = 0; i < count; i++)
             {
-                RaycastHit hit = supportHits[i];
+                RaycastHit hit = hits[i];
                 if (hit.distance <= 0f || hit.normal.y < 0.25f || !CanUseGround(hit.collider))
                     continue;
                 if (!support.collider || hit.distance < support.distance)
@@ -431,7 +438,8 @@ namespace StayClose.Game.Player
             Quaternion viewRotation = GetViewRotation();
             bool aiming = playerHunt != null && playerHunt.IsAiming();
             bool faceView = aiming || (playerCamera != null && playerCamera.IsFirstPerson);
-            Vector2 movement = GetDirectionalInput(input, faceView, IsSprinting());
+            bool sprinting = IsSprinting();
+            Vector2 movement = GetDirectionalInput(input, faceView, sprinting);
             Vector3 direction = viewRotation * new Vector3(movement.x, 0f, movement.y);
             Vector3 facing = faceView ? viewRotation * Vector3.forward : direction;
             float alignment = 1f;
@@ -445,7 +453,7 @@ namespace StayClose.Game.Player
                 alignment = Mathf.Clamp01((Vector3.Dot(rotation * Vector3.forward, facing.normalized) + 0.2f) / 1.2f);
             }
 
-            float speed = GetMovementSpeed();
+            float speed = movementLocked ? 0f : GetMovementSpeed(sprinting);
             if (!isGrounded)
                 speed = Mathf.Max(speed, takeoffSpeed);
             Vector3 desired = direction * speed * alignment;
@@ -456,7 +464,8 @@ namespace StayClose.Game.Player
             Vector3 current = new Vector3(relativeVelocity.x, 0f, relativeVelocity.z);
             Vector3 targetVelocity = new Vector3(desired.x, 0f, desired.z);
             bool slowing = targetVelocity.sqrMagnitude < current.sqrMagnitude || Vector3.Dot(current, targetVelocity) < 0f;
-            float response = isGrounded ? (slowing ? braking : acceleration) : airAcceleration;
+            float groundResponse = slowing ? braking : acceleration;
+            float response = isGrounded ? groundResponse : airAcceleration;
             Vector3 horizontal = Vector3.MoveTowards(current, targetVelocity, response * Time.fixedDeltaTime);
             if (uphillBlocked)
             {
@@ -473,7 +482,7 @@ namespace StayClose.Game.Player
             }
 
             // playerStats handles sprint costs, which are skipped while pushing against a wall
-            if (IsSprinting() && current.magnitude > walkSpeed * 1.1f && playerStats != null)
+            if (sprinting && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
             rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z)
                 + (isGrounded ? groundVelocity : Vector3.zero);

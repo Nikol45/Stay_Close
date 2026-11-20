@@ -17,8 +17,10 @@ namespace StayClose.Game.Presentation
         [SerializeField, Min(0.005f)] private float lineWidth = 0.025f;
         [SerializeField, Min(0.005f)] private float surfaceOffset = 0.02f;
 
-        private const int RingSegments = 48;
-        private const int MaxSegments = RingSegments + 16 + 32;
+        private const int RingSegments = 32;
+        private const int LandingSegments = 12;
+        private const int TargetSegments = 24;
+        private const int MaxSegments = RingSegments + LandingSegments + TargetSegments;
         private readonly Vector3[] vertices = new Vector3[MaxSegments * 4];
         private readonly Color[] colors = new Color[MaxSegments * 4];
         private readonly int[] triangles = new int[MaxSegments * 6];
@@ -65,15 +67,15 @@ namespace StayClose.Game.Presentation
             AddCircle(controller, basePlan.GroundPoint, radius, lineWidth, RingSegments,
                 color, basePlan.HasGround);
             if (landingPlan.IsValid) {
-                AddCircle(controller, landingPlan.GroundPoint, 0.045f, 0.04f, 16, color, landingPlan.HasGround);
+                AddCircle(controller, landingPlan.GroundPoint, 0.045f, 0.04f, LandingSegments, color, landingPlan.HasGround);
                 if (target != null) {
-                    Collider body = target.GetComponent<Collider>();
+                    Collider body = target.GetBodyCollider();
                     Vector3 position = body != null ? body.bounds.center : target.transform.position;
                     position.y = landingPlan.GroundPoint.y;
                     float targetRadius = body != null
                         ? Mathf.Clamp(new Vector2(body.bounds.extents.x, body.bounds.extents.z).magnitude + 0.05f, 0.1f, 0.4f)
                         : 0.1f;
-                    AddCircle(controller, position, targetRadius, lineWidth * 0.65f, 32, targetColor, true);
+                    AddCircle(controller, position, targetRadius, lineWidth * 0.65f, TargetSegments, targetColor, true);
                 }
             }
 

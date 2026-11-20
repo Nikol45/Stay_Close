@@ -33,6 +33,7 @@ namespace StayClose.Game.Cub
         private PlayerController motherMovement;
         private GameInput input;
         private readonly RaycastHit[] sightHits = new RaycastHit[12];
+        private readonly RaycastHit[] movementHits = new RaycastHit[16];
         private float gazeTime;
         private float nextHeadTiltAt;
         private bool headTiltPlaying;
@@ -161,13 +162,8 @@ namespace StayClose.Game.Cub
 
         private Transform FirstSightHit(Ray ray, float distance, Transform ignored)
         {
-            RaycastHit[] hits = sightHits;
-            int count = Physics.RaycastNonAlloc(ray, hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (count == hits.Length)
-            {
-                hits = Physics.RaycastAll(ray, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                count = hits.Length;
-            }
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, distance, sightHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
             Transform closest = null;
             float nearest = float.PositiveInfinity;
@@ -327,9 +323,11 @@ namespace StayClose.Game.Cub
             if (step.sqrMagnitude > 0f)
             {
                 float radius = bodyCollider.radius * transform.lossyScale.x;
-                foreach (RaycastHit hit in Physics.SphereCastAll(current + Vector3.up * (radius + 0.1f), radius,
-                    step.normalized, step.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    if (hit.normal.y < 0.6f && CanBlockStep(hit.collider, ignoredActor)) return false;
+                var ray = new Ray(current + Vector3.up * (radius + 0.1f), step.normalized);
+                RaycastHit[] hits = PhysicsQueries.SphereCast(ray, radius, step.magnitude, movementHits, out int count,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                    if (hits[i].normal.y < 0.6f && CanBlockStep(hits[i].collider, ignoredActor)) return false;
             }
 
             body.MovePosition(next);
@@ -341,9 +339,12 @@ namespace StayClose.Game.Cub
         {
             height = point.y;
             float closest = float.PositiveInfinity;
-            foreach (RaycastHit hit in Physics.RaycastAll(point + Vector3.up * 0.25f, Vector3.down, 0.55f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            var ray = new Ray(point + Vector3.up * 0.25f, Vector3.down);
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, 0.55f, movementHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = hits[i];
                 if (hit.distance >= closest || hit.normal.y < 0.6f || !CanBlockStep(hit.collider, ignoredActor))
                     continue;
                 closest = hit.distance;
@@ -361,7 +362,8 @@ namespace StayClose.Game.Cub
         public CubStage GetStage()
         {
             int day = dayProgression != null ? dayProgression.GetCurrentDay() : 1;
-            return day >= companionFromDay ? CubStage.Companion : day >= olderFromDay ? CubStage.WaterTrips : CubStage.Newborn;
+            if (day >= companionFromDay) return CubStage.Companion;
+            return day >= olderFromDay ? CubStage.WaterTrips : CubStage.Newborn;
         }
 
         public CubStats GetStats() => stats;

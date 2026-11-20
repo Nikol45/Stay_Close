@@ -87,35 +87,44 @@ namespace StayClose.Game.UI
             if (root == null || IsOpen) return false;
             summary.text = Summaries.TryGetValue(day, out string text) ? text : string.Empty;
             chosen = null;
-            choice.gameObject.SetActive(HasChoice());
-            ((RectTransform)continueButton.transform).anchoredPosition = new Vector2(0, choice.gameObject.activeSelf ? -210 : 20);
             previousTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
+            UIFactory.FitToCanvas(content, 40);
             Refresh();
             controller.RefreshInputState();
             return true;
         }
 
+        private Vector2 canvasSize;
+
         private void LateUpdate()
         {
             if (!IsOpen) return;
+            Vector2 size = ((RectTransform)content.parent).rect.size;
+            if (canvasSize == size) return;
+            canvasSize = size;
             UIFactory.FitToCanvas(content, 40);
-            Refresh();
         }
 
         private void Refresh()
         {
+            bool hasChoice = false;
             foreach (UpgradeCard card in cards)
             {
                 bool unlocked = playerUpgrades.IsUnlocked(card.Data.PlayerUpgrade);
+                bool selected = card.Data == chosen;
                 card.Button.interactable = playerUpgrades.CanUnlock(card.Data);
-                card.Border.effectColor = card.Data == chosen ? UIFactory.AccentColor : new Color(0, 0, 0, 0);
-                card.State.text = card.Data == chosen ? "Vybrané" : unlocked ? "Už odomknuté" : string.Empty;
-                card.State.color = card.Data == chosen ? UIFactory.AccentColor : UIFactory.MutedTextColor;
+                hasChoice |= card.Button.interactable;
+                card.Border.effectColor = selected ? UIFactory.AccentColor : Color.clear;
+                string status = unlocked ? "Už odomknuté" : string.Empty;
+                card.State.text = selected ? "Vybrané" : status;
+                card.State.color = selected ? UIFactory.AccentColor : UIFactory.MutedTextColor;
             }
-            continueButton.interactable = !HasChoice() || chosen != null;
+            choice.gameObject.SetActive(hasChoice);
+            ((RectTransform)continueButton.transform).anchoredPosition = new Vector2(0, hasChoice ? -210 : 20);
+            continueButton.interactable = !hasChoice || chosen != null;
         }
 
         private bool HasChoice()
@@ -131,8 +140,9 @@ namespace StayClose.Game.UI
 
         private void Choose(UpgradeData upgrade)
         {
-            if (playerUpgrades.CanUnlock(upgrade))
-                chosen = upgrade;
+            if (!playerUpgrades.CanUnlock(upgrade)) return;
+            chosen = upgrade;
+            Refresh();
         }
 
         private void Continue()

@@ -97,6 +97,7 @@ namespace StayClose.Game.Player
         private bool framingHeld;
         private float collisionOffset;
         private float collisionVelocity;
+        private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
         private bool initialized;
         private Camera viewCamera;
         private Transform bodyTarget;
@@ -354,10 +355,12 @@ namespace StayClose.Game.Player
                 return 0f;
 
             var path = new Ray(pivot, direction / clearDistance);
-            RaycastHit[] hits = Physics.SphereCastAll(path, cameraRadius, clearDistance, obstacleMask, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = PhysicsQueries.SphereCast(path, cameraRadius, clearDistance, obstacleHits, out int count,
+                obstacleMask, QueryTriggerInteraction.Ignore);
 
-            foreach (RaycastHit hit in hits)
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = hits[i];
                 Collider collider = hit.collider;
                 if (!IsCameraObstacle(collider))
                     continue;

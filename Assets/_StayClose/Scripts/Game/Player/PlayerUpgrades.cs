@@ -38,6 +38,7 @@ namespace StayClose.Game.Player
         private PlayerStats stats;
         private DayProgression dayProgression;
 
+        internal int UnlockVersion { get; private set; }
         public IReadOnlyList<UpgradeData> Upgrades => upgrades;
 
         private void Awake()
@@ -86,6 +87,7 @@ namespace StayClose.Game.Player
 
             availablePoints -= upgrade.PointCost;
             unlocked.Add(upgrade.PlayerUpgrade);
+            UnlockVersion++;
             ApplyEffects();
             return true;
         }
@@ -107,6 +109,7 @@ namespace StayClose.Game.Player
             lastRewardedDay = Mathf.Max(0, data.lastRewardedDay);
             unlocked.Clear();
             unlocked.UnionWith(data.unlocked);
+            UnlockVersion++;
             ApplyEffects();
         }
 

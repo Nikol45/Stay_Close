@@ -54,20 +54,8 @@ namespace StayClose.Game.UI
             root.gameObject.SetActive(false);
         }
 
-        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Transform parent = null)
-        {
-            var label = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text)).GetComponent<Text>();
-            label.transform.SetParent(parent != null ? parent : window, false);
-            label.font = font;
-            label.fontSize = fontSize;
-            label.color = new Color(0.94f, 0.91f, 0.8f);
-            label.alignment = alignment;
-            label.raycastTarget = false;
-            label.text = text;
-            label.rectTransform.anchoredPosition = position;
-            label.rectTransform.sizeDelta = size;
-            return label;
-        }
+        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Transform parent = null) =>
+            UIFactory.Label(parent != null ? parent : window, font, text, position, size, fontSize, alignment);
 
         private Button Action(string text, Vector2 position, Vector2 size, UnityAction callback)
         {

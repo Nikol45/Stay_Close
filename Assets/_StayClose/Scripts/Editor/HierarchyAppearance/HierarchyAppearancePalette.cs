@@ -155,7 +155,8 @@ namespace StayClose.EditorTools.HierarchyAppearance
 
         internal static Color Tint(Color color, bool selected)
         {
-            color.a = selected ? 0.065f : (EditorGUIUtility.isProSkin ? 0.18f : 0.13f);
+            float backgroundAlpha = EditorGUIUtility.isProSkin ? 0.18f : 0.13f;
+            color.a = selected ? 0.065f : backgroundAlpha;
             return color;
         }
 

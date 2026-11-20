@@ -106,8 +106,12 @@ namespace StayClose.Game.Presentation
                 
                 var skin = source as SkinnedMeshRenderer;
                 
-                Mesh mesh = skin != null ? skin.sharedMesh :
-                    (source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null);
+                Mesh mesh = source switch
+                {
+                    SkinnedMeshRenderer skinned => skinned.sharedMesh,
+                    MeshRenderer when source.TryGetComponent(out MeshFilter filter) => filter.sharedMesh,
+                    _ => null
+                };
                 
                 if (mesh == null)
                     continue;
@@ -292,7 +296,7 @@ namespace StayClose.Game.Presentation
             track.Renderer.transform.localScale = Vector3.one * size;
         }
 
-        public void UpdateVisibility(float now, Vector3 origin, float radius, bool active, float alpha)
+        public void UpdateVisibility(float now, Vector3 origin, float radius, float alpha)
         {
             if (!IsValid)
             {
@@ -326,7 +330,7 @@ namespace StayClose.Game.Presentation
                     continue;
                 }
                 
-                bool show = active && (track.Position - origin).sqrMagnitude <= radiusSquared;
+                bool show = (track.Position - origin).sqrMagnitude <= radiusSquared;
                 
                 track.Renderer.enabled = show;
                 
