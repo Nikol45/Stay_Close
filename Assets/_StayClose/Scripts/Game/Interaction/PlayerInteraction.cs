@@ -45,7 +45,6 @@ namespace StayClose.Game.Interaction
 
         private void Awake()
         {
-            // Get the PlayerStats component attached to the same GameObject
             playerStats = GetComponent<PlayerStats>();
             playerController = GetComponent<PlayerController>();
             inventory = GetComponent<PlayerInventory>();
@@ -251,7 +250,7 @@ namespace StayClose.Game.Interaction
                     break;
                 }
 
-                // Bezne trigger zony neprekazaju, pevna stena ano.
+                // bezne trigger zony neprekazaju, pevna stena ano
                 if (!hit.collider.isTrigger)
                     break;
             }

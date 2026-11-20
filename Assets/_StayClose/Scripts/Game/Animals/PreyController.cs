@@ -147,7 +147,7 @@ namespace StayClose.Game.Animals
             if (direction.sqrMagnitude < 0.0001f)
                 return;
 
-            // Apply the model's forward-axis offset while facing its movement direction.
+            // apply the model's forward-axis offset while facing its movement direction
             Quaternion rotation = Quaternion.LookRotation(direction) *
                 Quaternion.Euler(0f, modelYawOffset, 0f);
 
@@ -217,7 +217,7 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            // Retry lookups so spawned or replaced scene objects can be found.
+            // retry lookups so spawned or replaced scene objects can be found
             referenceTimer -= Time.unscaledDeltaTime;
 
             if (referenceTimer <= 0f)
@@ -294,7 +294,7 @@ namespace StayClose.Game.Animals
             if (Time.deltaTime <= 0f)
                 return;
 
-            // Prey is fleeing.
+            // prey is fleeing
             if (isFleeing)
             {
                 UpdateFlee();
@@ -302,12 +302,12 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            // Detect the player or cub while the prey is not already fleeing.
+            // detect the player or cub while the prey is not already fleeing
             bool seesPlayer = CanSeeTarget(player);
             bool seesCub = CanSeeTarget(cub);
             bool seesThreat = seesPlayer || seesCub;
             float detectionTime = data.detectionTime;
-            // Viditelne mlada nema bonus za prikrcenie matky.
+            // prey can see the cub independently of the mother's crouch bonus
             if (seesPlayer && !seesCub && player != null)
             {
                 var movement = player.GetComponent<PlayerController>();
@@ -361,7 +361,7 @@ namespace StayClose.Game.Animals
 
             cub = FindUniqueTagged("Cub", false, ref cubIssue);
 
-            // Only burrow prey depend on MouseBurrow tags or objects.
+            // only burrow prey depend on MouseBurrow tags or objects
             if (data.escapeMode != PreyEscapeMode.Burrow)
                 return;
 
@@ -425,7 +425,7 @@ namespace StayClose.Game.Animals
 
         private void BeginWander()
         {
-            // Try some random points around the home position until we find a valid one.
+            // try some random points around the home position until we find a valid one
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector2 offset = Random.insideUnitCircle * data.wanderRadius;
@@ -440,7 +440,7 @@ namespace StayClose.Game.Animals
                 }
             }
 
-            // If we can't find a valid point, pause and try again later.
+            // if we can't find a valid point, pause and try again later
             BeginPause();
         }
 
@@ -501,7 +501,7 @@ namespace StayClose.Game.Animals
                     isFleeing = false;
                     detectionLevel = 0f;
 
-                    // Resume foraging from the current position, not the original home position.
+                    // resume foraging from the current position, not the original home position
                     homePosition = transform.position;
 
                     BeginPause();
@@ -510,12 +510,12 @@ namespace StayClose.Game.Animals
             }
             else if (burrow != null && IsBurrowBlocked(burrow))
             {
-                // If burrow occupied by fox or cub, forget it and try to find another one.
+                // if burrow occupied by fox or cub, forget it and try to find another one
                 burrow = null;
                 fleeRepathTimer = 0f;
             }
 
-            // Mouse hides in burrow if it has arrived and the burrow is not blocked.
+            // mouse hides in burrow if it has arrived and the burrow is not blocked
             if (data.escapeMode == PreyEscapeMode.Burrow && !IsBurrowBlocked(burrow) && HasArrived())
             {
                 HideInBurrow();
@@ -544,7 +544,7 @@ namespace StayClose.Game.Animals
             calmTimer = 0f;
             hideTimer = Mathf.Max(0.1f, data.burrowHideDuration);
 
-            // Keep this object active so its hiding timer can continue running.
+            // keep this object active so its hiding timer can continue running
             hiddenRenderers = GetComponentsInChildren<Renderer>(true);
             rendererEnabledStates = new bool[hiddenRenderers.Length];
             
@@ -578,7 +578,7 @@ namespace StayClose.Game.Animals
             
             float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
 
-            // Wait inside while the player or cub is close to the entrance.
+            // wait inside while the player or cub is close to the entrance
             if ((IsActive(player) && FlatDistanceSquared(player.position, entrance) <= dangerDistanceSquared) ||
                 (IsActive(cub) && FlatDistanceSquared(cub.position, entrance) <= dangerDistanceSquared))
                 return;
@@ -605,7 +605,7 @@ namespace StayClose.Game.Animals
 
             isEmerging = true;
 
-            // Keep navigation at its valid position while the visible body emerges from the hole.
+            // keep navigation at its valid position while the visible body emerges from the hole
             agent.updatePosition = false;
             
             emergenceStart = emergenceSurface - Vector3.up * hiddenBodyHeight;
@@ -621,7 +621,7 @@ namespace StayClose.Game.Animals
                     Quaternion.Euler(0f, modelYawOffset, 0f);
             }
 
-            // Colliders remain disabled until the body reaches the navigable exit.
+            // colliders remain disabled until the body reaches the navigable exit
             if (hiddenRenderers != null)
             {
                 for (int i = 0; i < hiddenRenderers.Length; i++)
@@ -650,7 +650,7 @@ namespace StayClose.Game.Animals
             emergenceElapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(emergenceElapsed / Mathf.Max(0.05f, burrowEmergeDuration));
 
-            // Rise at the center first, then move smoothly toward the navigable exit.
+            // rise at the center first, then move smoothly toward the navigable exit
             if (progress < 0.5f)
             {
                 float t = progress * 2f;
@@ -749,13 +749,13 @@ namespace StayClose.Game.Animals
         {
             if (data.escapeMode == PreyEscapeMode.Burrow)
             {
-                // Continue fleeing to the current burrow if it is still reachable and not blocked.
+                // continue fleeing to the current burrow if it is still reachable and not blocked
                 if (!IsBurrowBlocked(burrow) && TryMoveTo(burrow.position, data.fleeSpeed, false))
                 {
                     return;
                 }
 
-                // Find a different burrow if the current one is blocked or unreachable.
+                // find a different burrow if the current one is blocked or unreachable
                 burrow = FindNearestReachableBurrow();
 
                 if (burrow != null && TryMoveTo(burrow.position, data.fleeSpeed, false))
@@ -766,7 +766,7 @@ namespace StayClose.Game.Animals
                 burrow = null;
             }
 
-            // No available burrow, or RunAway mode: flee away from the nearest threat.
+            // no available burrow, or RunAway mode: flee away from the nearest threat
             if (!TryFleeWithoutBurrow())
                 StopAgent();
         }
@@ -835,7 +835,7 @@ namespace StayClose.Game.Animals
 
             float distance = fallbackFleeDistance;
 
-            // If distance is too large, try to find a closer point by halving the distance each time.
+            // if distance is too large, try to find a closer point by halving the distance each time
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 foreach (float angle in EscapeAngles)
@@ -851,7 +851,7 @@ namespace StayClose.Game.Animals
                     Vector3[] corners = path.corners;
                     Vector3 goal = corners[corners.Length - 1];
 
-                    // Reject goals too close to the current position or not farther from nearby threats.
+                    // reject goals too close to the current position or not farther from nearby threats
                     if (FlatDistanceSquared(current, goal) < 0.25f || ThreatDistanceSquared(goal) <= currentSafety + 0.01f || !IsEscapePathSafe(corners))
                     {
                         continue;
@@ -912,7 +912,7 @@ namespace StayClose.Game.Animals
             Vector3[] corners = path.corners;
             Vector3 goal = corners[corners.Length - 1];
 
-            // Exclude points that are too close to the current position to avoid jittery movement.
+            // exclude points that are too close to the current position to avoid jittery movement
             if (wandering &&
                 (FlatDistanceSquared(goal, homePosition) > data.wanderRadius * data.wanderRadius || (goal - transform.position).sqrMagnitude < 0.09f))
             {
@@ -927,7 +927,7 @@ namespace StayClose.Game.Animals
             if (!IsAgentReady())
                 return false;
 
-            // NavMeshPath sa po prekompilovani v Play Mode nemusi zachovat.
+            // the NavMeshPath may be lost after recompiling in Play Mode
             if (path == null)
                 path = new NavMeshPath();
 
@@ -979,11 +979,11 @@ namespace StayClose.Game.Animals
             Vector3 nearTarget = hasTargetBody ? targetBody.ClosestPoint(preyPosition) : targetPosition;
             Vector3 nearPrey = hasBody ? body.ClosestPoint(nearTarget) : preyPosition;
 
-            // Tichsi pohyb matky skracuje vzdialenost, z ktorej ju korist odhali.
+            // quieter movement reduces the distance at which prey can detect the mother
             float detectionDistance = data.detectionDistance
                 * (target == player && playerMovement != null ? playerMovement.NoiseMultiplier : 1f);
 
-            // Measure close-range detection between bodies on the ground, not pivots during a jump.
+            // measure close-range detection between bodies on the ground, not pivots during a jump
             return FlatDistanceSquared(nearTarget, nearPrey) <=
                 detectionDistance * detectionDistance && HasLineOfSightTo(target);
         }
@@ -1011,7 +1011,7 @@ namespace StayClose.Game.Animals
             {
                 Transform hitObject = hit.collider.transform;
 
-                // Ignore colliders that belong to the prey itself or the target.
+                // ignore colliders that belong to the prey itself or the target
                 if (hitObject == transform || hitObject.IsChildOf(transform) || hitObject == target || hitObject.IsChildOf(target))
                 {
                     continue;
@@ -1093,7 +1093,7 @@ namespace StayClose.Game.Animals
         {
             Vector3 difference = a - b;
 
-            // Ignore vertical distance, we only care about horizontal proximity.
+            // ignore vertical distance, we only care about horizontal proximity
             difference.y = 0f;
 
             return difference.sqrMagnitude;

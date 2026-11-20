@@ -134,7 +134,7 @@ namespace StayClose.Game.Player
         private void Awake() {
             rb = GetComponent<Rigidbody>();
             bodyCollider = GetComponent<BoxCollider>();
-            // Fyzika liskou neotaca, smer meni iba vstup cez MoveRotation.
+            // only movement input turns the fox through MoveRotation
             rb.constraints = RigidbodyConstraints.FreezeRotation;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             playerHunt = GetComponent<PlayerHunt>();
@@ -144,7 +144,7 @@ namespace StayClose.Game.Player
         }
 
         private void OnEnable() {
-            // Referencie obnovime aj po prekompilovani pocas hrania.
+            // referencie obnovime aj po prekompilovani pocas hrania
             if (rb == null)
                 rb = GetComponent<Rigidbody>();
             if (bodyCollider == null)
@@ -199,7 +199,7 @@ namespace StayClose.Game.Player
                 }
             }
             else if (!isGrounded && (wasGrounded || transform.position.y > fallStartY)) {
-                // Pad meriame od najvyssieho bodu vo vzduchu.
+                // pad meriame od najvyssieho bodu vo vzduchu
                 fallStartY = transform.position.y;
             }
 
@@ -325,7 +325,7 @@ namespace StayClose.Game.Player
             groundNormal = support.normal;
             groundPoint = support.point;
             uphillBlocked = slope > limit;
-            // Only let steep ground support the body near physical contact.
+            // only let steep ground support the body near physical contact
             if (uphillBlocked && gap > 0.025f)
                 return;
 
@@ -369,7 +369,7 @@ namespace StayClose.Game.Player
             Matrix4x4 matrix = surfaceBody
                 ? Matrix4x4.TRS(surfaceBody.position, surfaceBody.rotation, groundSupport.lossyScale)
                 : groundSupport.localToWorldMatrix;
-            // Use the ground under the body so the capsule's front/back hit does not change its carry speed.
+            // use the ground under the body so the capsule's front/back hit does not change its carry speed
             bool dynamic = surfaceBody && !surfaceBody.isKinematic;
             if (dynamic || (previousSupport == groundSupport && matrix != groundSupportMatrix))
             {
@@ -441,7 +441,7 @@ namespace StayClose.Game.Player
                 Quaternion rotation = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(facing),
                     rotationSpeed * Time.fixedDeltaTime);
                 rb.MoveRotation(rotation);
-                // Pri prudkej otocke najprv zabrzdime, az potom vyrazime novym smerom.
+                // slow down during a sharp turn before accelerating in the new direction
                 alignment = Mathf.Clamp01((Vector3.Dot(rotation * Vector3.forward, facing.normalized) + 0.2f) / 1.2f);
             }
 
@@ -467,12 +467,12 @@ namespace StayClose.Game.Player
             if (isGrounded)
             {
                 vertical = -(groundNormal.x * horizontal.x + groundNormal.z * horizontal.z) / groundNormal.y;
-                // Close probe gaps vertically so mismatched contacts cannot push the fox uphill.
+                // close probe gaps vertically so mismatched contacts cannot push the fox uphill
                 vertical -= groundSeatSpeed;
                 rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
             }
 
-            // Naklad sa aplikuje v PlayerStats. Pri tlaceni do steny sprint neuctujeme.
+            // playerStats handles sprint costs, which are skipped while pushing against a wall
             if (IsSprinting() && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
             rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z)
@@ -606,7 +606,7 @@ namespace StayClose.Game.Player
             return rb.position + GetViewRotation() * Vector3.forward * range * Mathf.Clamp01(strength);
         }
 
-        // Tento vypocet pouziva kruh, vyber koristi aj samotny odraz.
+        // the landing circle, prey selection and takeoff share this calculation
         public bool TryPlanPounce(Vector3 targetPosition, float range, float strength,
             out PouncePlan plan) {
             strength = Mathf.Clamp01(strength);
@@ -628,7 +628,7 @@ namespace StayClose.Game.Player
             if (direction.sqrMagnitude > 0.0001f)
                 plan.Rotation = Quaternion.LookRotation(direction, Vector3.up);
             float probeHeight = Mathf.Max(pounceHeight, plan.Height) + groundRayDistance;
-            // Skok povolime aj bez podlahy pod cielom. Po nom znovu posobi gravitacia.
+            // allow jumping without ground under the target and resume gravity afterward
             plan.IsClear = true;
             if (!FindPounceGround(plan.Landing, probeHeight, pounceGroundSearch, out RaycastHit ground))
                 return true;
@@ -636,12 +636,12 @@ namespace StayClose.Game.Player
             plan.HasGround = true;
             plan.GroundPoint = ground.point;
             plan.GroundNormal = ground.normal;
-            // Position the entire box above the landing plane, including its lowest corner.
+            // position the entire box above the landing plane, including its lowest corner
             GetWorldBox(plan.Landing, plan.Rotation, out Vector3 center, out Vector3 halfExtents);
             float clearance = Vector3.Dot(center - ground.point, ground.normal)
                 - BoxRadius(halfExtents, plan.Rotation, ground.normal);
             plan.Landing.y += (pounceSkin - clearance) / ground.normal.y;
-            // Vyssi ciel nesmie automaticky zvysit vysku nad povolene nabitie.
+            // vyssi ciel nesmie automaticky zvysit vysku nad povolene nabitie
             plan.IsClear = plan.Landing.y - plan.Start.y <= plan.Height;
             return plan.IsClear;
         }
@@ -670,7 +670,7 @@ namespace StayClose.Game.Player
         }
 
         private bool FindPounceGround(Vector3 point, float probeHeight, float drop, out RaycastHit ground) {
-            // Tela zvierat nesmu byt povazovane za podlahu pod kruhom.
+            // tela zvierat nesmu byt povazovane za podlahu pod kruhom
             ground = default;
             Vector3 origin = point + Vector3.up * probeHeight;
             int count = Physics.RaycastNonAlloc(origin, Vector3.down, pounceHits,
@@ -698,7 +698,7 @@ namespace StayClose.Game.Player
             t = Mathf.Clamp01(t);
             Vector3 position = Vector3.Lerp(plan.Start, plan.Landing, t);
             float climb = plan.Landing.y - plan.Start.y;
-            // Parabola ma vrchol presne plan.Height nad odrazom aj pri rozdielnej vyske terenu.
+            // the arc peaks exactly plan.Height above takeoff even when the landing height differs
             float arc = (plan.Height - climb * 0.5f
                 + Mathf.Sqrt(Mathf.Max(0f, plan.Height * (plan.Height - climb)))) * 0.5f;
             position.y += 4f * arc * t * (1f - t);
@@ -718,7 +718,7 @@ namespace StayClose.Game.Player
             float distance = step.magnitude;
             float clearDistance = FindPounceClearDistance(rb.position, activePounce.Rotation, step, distance);
 
-            // Rychlost riesi fyzika. Nikdy nepresuvame Rigidbody cez prekazku.
+            // rychlost riesi fyzika. Nikdy nepresuvame Rigidbody cez prekazku
             rb.linearVelocity = distance > 0.0001f
                 ? step / distance * clearDistance / deltaTime : Vector3.zero;
             rb.MoveRotation(activePounce.Rotation);
@@ -732,7 +732,7 @@ namespace StayClose.Game.Player
 
             GetWorldBox(position, rotation, out Vector3 center, out Vector3 halfExtents);
             Vector3 direction = step / distance;
-            // Inset the box so the pounce sweep does not catch on the ground at takeoff.
+            // inset the box so the pounce sweep does not catch on the ground at takeoff
             int count = Physics.BoxCastNonAlloc(center, InsetBox(halfExtents, pounceSkin), direction,
                 pounceHits, rotation, distance + pounceSkin, ~0, QueryTriggerInteraction.Ignore);
             if (count == pounceHits.Length)
@@ -807,7 +807,7 @@ namespace StayClose.Game.Player
             jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
             ignoreGroundUntil = 0f;
             takeoffSpeed = 0f;
-            // Presun nesmie byt vyhodnoteny ako pad.
+            // presun nesmie byt vyhodnoteny ako pad
             fallStartY = position.y;
             wasGrounded = true;
         }

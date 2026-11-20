@@ -115,7 +115,7 @@ namespace StayClose.Game.Player
             }
             catch (UnityException)
             {
-                // Preserve main's automatic lookup in scenes without this tag.
+                // preserve main's automatic lookup in scenes without this tag
             }
 
             return FindFirstObjectByType<GameInput>();
@@ -152,7 +152,7 @@ namespace StayClose.Game.Player
             if (GameInput.WasPouncePressed())
                 SetAiming(true);
 
-            // Cancellation takes priority even on the frame the right mouse button is released.
+            // cancellation takes priority even on the frame the right mouse button is released
             if (isAiming && GameInput.WasPounceCancelPressed())
             {
                 SetAiming(false);
@@ -168,7 +168,7 @@ namespace StayClose.Game.Player
             if (Time.time >= nextPreviewTime)
                 RefreshPreview();
 
-            // Hold a full charge. Releasing the right mouse button starts the pounce.
+            // hold a full charge. Releasing the right mouse button starts the pounce
             if (GameInput.WasPounceReleased())
                 TryPounce();
         }
@@ -233,13 +233,13 @@ namespace StayClose.Game.Player
 
             float maxDistance = currentPounceRange * GetPounceStrength();
             
-            // Charging increases range. Only scrolling changes the landing circle position.
+            // charging increases range. Only scrolling changes the landing circle position
             aimDistance = Mathf.Clamp(GetAimDistance() + scroll * aimScrollSpeed, Mathf.Min(minimumAimDistance, maxDistance), maxDistance);
             
             nextPreviewTime = 0f;
         }
 
-        // Select around the base landing point so assistance cannot push the target farther away.
+        // select around the base landing point so assistance cannot push the target farther away
         private void RefreshPreview()
         {
             nextPreviewTime = Time.time + 1f / Mathf.Max(1f, previewRefreshRate);
@@ -355,7 +355,7 @@ namespace StayClose.Game.Player
                 return false;
             }
 
-            // Recalculate on release so the pounce uses the current landing plan.
+            // recalculate on release so the pounce uses the current landing plan
             RefreshPreview();
             
             PreyController target = currentTarget;
@@ -364,10 +364,10 @@ namespace StayClose.Game.Player
             
             float radius = GetAssistRadius();
             
-            // Ask the movement controller exactly once, then resolve only an accepted jump.
+            // ask the movement controller exactly once, then resolve only an accepted jump
             bool result = playerController.TryPounce(lockedLanding);
             
-            // Lock the selected prey during the short flight.
+            // lock the selected prey during the short flight
             if (result && target != null && target.TryLockForPounce(playerController))
                 pounceTarget = target;
             SetAiming(false);
@@ -441,7 +441,7 @@ namespace StayClose.Game.Player
             pounceTarget = null;
         }
 
-        // Use the same circle rules while charging and when landing.
+        // use the same circle rules while charging and when landing
         private int GetPreyInCircle(Vector3 center, float radius)
         {
             int count = Physics.OverlapCapsuleNonAlloc(center + Vector3.up * 0.05f,
@@ -605,7 +605,7 @@ namespace StayClose.Game.Player
 
         private void UpdateChargeBar()
         {
-            // Keep the tagged object active so it remains discoverable in other scenes.
+            // keep the tagged object active so it remains discoverable in other scenes
             if (chargeBarGroup != null)
                 chargeBarGroup.alpha = isAiming ? 1f : 0f;
             

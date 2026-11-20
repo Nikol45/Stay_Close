@@ -42,7 +42,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             EditorApplication.delayCall += () => { queued = false; HierarchyAppearanceStore.instance.Rebuild(); };
         }
 
-        // Unity 6000.3 still exposes this callback with int IDs. Convert only at this API boundary.
+        // convert only at this API boundary because Unity 6000.3 supplies int IDs here
         private static void Draw(int instanceId, Rect rect) => DrawItem(instanceId, rect);
 
         private static void DrawItem(EntityId entityId, Rect rect)
@@ -50,8 +50,8 @@ namespace StayClose.EditorTools.HierarchyAppearance
             if (!Enabled || EditorApplication.isPlayingOrWillChangePlaymode) return;
             var target = EditorUtility.EntityIdToObject(entityId) as GameObject;
             if (target == null) return;
-            // Callback rect begins at the native icon and retains the visible right edge.
-            // Extending left inside Unity's GUI clip preserves scrolling and hierarchy indentation.
+            // callback rect begins at the native icon and retains the visible right edge
+            // extending left inside Unity's GUI clip preserves scrolling and hierarchy indentation
             var row = new Rect(0, rect.y, rect.xMax, rect.height);
             var hovered = row.Contains(Event.current.mousePosition);
             if (hovered && Event.current.type == EventType.MouseMove) EditorApplication.RepaintHierarchyWindow();
@@ -61,7 +61,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             {
                 if (entry.hasColor)
                 {
-                    // Translucent overlay keeps native names, foldouts, prefab colours and selection legible.
+                    // translucent overlay keeps native names, foldouts, prefab colours and selection legible
                     EditorGUI.DrawRect(row, HierarchyAppearancePalette.Tint(entry.color, isSelected));
                     var accent = entry.color; accent.a = .75f;
                     EditorGUI.DrawRect(new Rect(row.x, row.y + 1, 2, row.height - 2), accent);
@@ -87,8 +87,8 @@ namespace StayClose.EditorTools.HierarchyAppearance
             if (!hovered || rect.width < 44) return;
             var button = new Rect(rect.xMax - 22, rect.y + (rect.height - 16) / 2, 19, 16);
             GUI.Label(button, new GUIContent(PaletteTexture(), "Upraviť farbu a ikonu Hierarchy"), EditorStyles.miniButton);
-            // Open on press: a hover-only GUI.Button can otherwise retain hotControl if the mouse
-            // leaves this row before release. Also consume input before Unity selects the row.
+            // open on press: a hover-only GUI.Button can otherwise retain hotControl if the mouse
+            // leaves this row before release. Also consume input before Unity selects the row
             if (Event.current.type == EventType.MouseDown && Event.current.button == 0 &&
                 button.Contains(Event.current.mousePosition) && GUIUtility.hotControl == 0)
             {
@@ -105,7 +105,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
         {
             var context = command.context as GameObject;
             var targets = context != null && !selected.Contains(context.GetEntityId()) ? new[] { context } : SceneSelection();
-            // GameObject context menu calls a MenuItem once per selected target. Open exactly one popup.
+            // open a single popup because Unity calls the menu item for each selected object
             if (context != null && targets.Length > 1 && context != targets[0]) return;
             if (targets.Length == 0) return;
             var mouse = GUIUtility.GUIToScreenPoint(Event.current != null ? Event.current.mousePosition : new Vector2(100, 100));

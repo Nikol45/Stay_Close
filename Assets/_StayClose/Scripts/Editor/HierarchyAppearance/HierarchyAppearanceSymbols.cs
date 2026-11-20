@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace StayClose.EditorTools.HierarchyAppearance
 {
-    // Small original symbols on a shared 32-unit grid, rasterised at 4x for clean 16–20 px edges.
-    // No fonts, packages or external image assets are required.
+    // small original symbols on a shared 32-unit grid, rasterised at 4x for clean 16-20 px edges
+    // no fonts, packages or external image assets are required
     internal static class HierarchyAppearanceSymbols
     {
         internal static Texture2D Create(string name)

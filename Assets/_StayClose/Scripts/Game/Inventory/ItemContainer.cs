@@ -246,7 +246,7 @@ namespace StayClose.Game.Inventory
             }
             else
             {
-                // Kompatibilita s verziou 1, ktora neukladala indexy slotov.
+                // kompatibilita s verziou 1, ktora neukladala indexy slotov
                 if (data.items == null) return false;
                 foreach (var saved in data.items)
                 {

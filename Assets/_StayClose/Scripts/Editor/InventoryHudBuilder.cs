@@ -111,7 +111,7 @@ namespace StayClose.Editor
             for (int i = 0; i < config.InventorySlotCount; i++)
                 slotList.GetArrayElementAtIndex(i).objectReferenceValue = CreateSlot(panel, i);
 
-            // odstranuje iba nadbytocne sloty patriace tomuto inventaru
+            // remove only extra slots belonging to this inventory
             for (int i = panel.transform.childCount - 1; i >= 0; i--)
             {
                 Transform child = panel.transform.GetChild(i);

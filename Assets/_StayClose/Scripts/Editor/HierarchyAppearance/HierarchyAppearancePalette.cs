@@ -23,7 +23,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
 
         internal static readonly Icon[] Icons =
         {
-            // General editor/game systems first, project-specific symbols last.
+            // general editor/game systems first, project-specific symbols last
             new Icon("Camera Icon", "Kamera", typeof(Camera)),
             new Icon("Canvas Icon", "UI", typeof(Canvas)),
             new Icon("Light Icon", "Osvetlenie", typeof(Light)),
@@ -86,14 +86,14 @@ namespace StayClose.EditorTools.HierarchyAppearance
                 var custom = HierarchyAppearanceSymbols.Create(key.Substring(10));
                 if (custom != null) { textures[key] = custom; return custom; }
             }
-            // FindTexture does not emit console errors for unavailable optional icon names.
+            // findTexture does not emit console errors for unavailable optional icon names
             var result = dark ? EditorGUIUtility.FindTexture("d_" + key) : null;
             if (result == null) result = EditorGUIUtility.FindTexture(key);
             if (result == null)
                 foreach (var icon in Icons)
                     if (icon.key == key && icon.type != null) { result = AssetPreview.GetMiniTypeThumbnail(icon.type); break; }
             if (result == null) result = AssetPreview.GetMiniTypeThumbnail(typeof(GameObject));
-            // Keep old stored Unity icon keys working even when they are no longer in the palette.
+            // keep old stored Unity icon keys working even when they are no longer in the palette
             var white = MakeWhite(result);
             textures[key] = white;
             return white;
@@ -108,7 +108,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             { name = "StayClose white " + source.name, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             try
             {
-                // Editor textures need not be CPU-readable; sample a copy without touching Unity's assets.
+                // editor textures need not be CPU-readable; sample a copy without touching Unity's assets
                 Graphics.Blit(source, buffer);
                 RenderTexture.active = buffer;
                 copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
@@ -118,8 +118,8 @@ namespace StayClose.EditorTools.HierarchyAppearance
                     if (pixel.a > .05f) brightest = Mathf.Max(brightest, pixel.grayscale);
                 for (var i = 0; i < pixels.Length; i++)
                 {
-                    // White RGB throughout. Transfer tonal detail into coverage rather than flattening
-                    // coloured interiors into one solid silhouette; transparent pixels stay transparent.
+                    // white RGB throughout. Transfer tonal detail into coverage rather than flattening
+                    // coloured interiors into one solid silhouette; transparent pixels stay transparent
                     var detail = brightest > .001f ? .35f + .65f * Mathf.Clamp01(pixels[i].grayscale / brightest) : 1f;
                     pixels[i] = new Color(1, 1, 1, pixels[i].a * detail);
                 }

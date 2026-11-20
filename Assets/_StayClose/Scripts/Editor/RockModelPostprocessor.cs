@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace StayClose.Editor
 {
-    // Permanent import rule for existing and future rock models, with no runtime script.
+    // permanent import rule for existing and future rock models, with no runtime script
     public class RockModelPostprocessor : AssetPostprocessor
     {
         private bool IsRock => assetPath.StartsWith("Assets/_StayClose/Art/Models/Environment/Rocks/",
@@ -31,8 +31,8 @@ namespace StayClose.Editor
                 float size = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
                 if (size <= 0f) continue;
 
-                // Some FBXs contain million-unit vertices and tiny compensating transforms.
-                // Keep the collider vertices near the origin; its child transform restores the exact shape.
+                // some FBXs contain million-unit vertices and tiny compensating transforms
+                // keep the collider vertices near the origin; its child transform restores the exact shape
                 Vector3[] vertices = source.vertices;
                 for (int v = 0; v < vertices.Length; v++)
                     vertices[v] = (vertices[v] - bounds.center) / size;

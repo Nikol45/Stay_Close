@@ -10,7 +10,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class SaveData
     {
-        // 3 pridala mlada, 4 vylepsenia matky.
+        // 3 pridala mlada, 4 vylepsenia matky
         public const int CurrentVersion = 4;
 
         public int version = CurrentVersion;
@@ -22,7 +22,7 @@ namespace StayClose.Game.Save
         public bool hasCub;
         public CubStatsSaveData cubStats;
         public CubMovementSaveData cubMovement;
-        // inventar je volitelny, scena ho nemusi obsahovat
+        // a scene can omit the inventory
         public bool hasInventory;
         public ContainerSaveData inventory;
         public string scenePath;
@@ -38,7 +38,7 @@ namespace StayClose.Game.Save
 
     public enum SaveKind { Manual, Morning, Recovery }
 
-    // Udaje zo save suboru pre zoznam. Herny stav ostava iba v SaveData.
+    // save summaries are used in the list while SaveData holds the full game state
     public sealed class SaveEntry
     {
         public string Id { get; }
@@ -125,7 +125,7 @@ namespace StayClose.Game.Save
     {
         public int capacity;
         public List<SlotSaveData> slots = new List<SlotSaveData>();
-        // Stare ulozenia verzie 1 mali iba plochy zoznam.
+        // version 1 saves stored a flat list without slots
         public List<ItemSaveData> items = new List<ItemSaveData>();
     }
 

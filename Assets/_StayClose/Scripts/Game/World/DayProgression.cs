@@ -11,7 +11,7 @@ namespace StayClose.Game.World
         [SerializeField] private int[] playableDays = { 1, 4, 7, 10 };
         [SerializeField, Min(1)] private int currentDay = 1;
 
-        // Vyvola sa iba pri novom dni po spanku, nie pri obnove ulozenia.
+        // raise this event after sleeping into a new day, never when restoring a save
         public event Action<int> DayStarted;
 
         private void Awake()
@@ -55,7 +55,7 @@ namespace StayClose.Game.World
             return true;
         }
 
-        // Den mimo zoznamu (napr. zo starsieho ulozenia) zaokruhli na posledny hratelny den pred nim.
+        // round an unsupported day from an older save down to the preceding playable day
         private int ToPlayableDay(int day)
         {
             int playable = playableDays[0];

@@ -113,7 +113,7 @@ namespace StayClose.Game.Player
             
             revealUntil = now + pulseDuration;
 
-            // Start cooldown for activated scent
+            // start cooldown for activated scent
             nextScentTime = now + Mathf.Max(pulseDuration, Mathf.Max(0f, scentCooldown));
             
             return true;
@@ -153,7 +153,7 @@ namespace StayClose.Game.Player
 
         public void StopScent()
         {
-            // Keep cooldown while the effect is hidden
+            // keep cooldown while the effect is hidden
             revealUntil = float.NegativeInfinity;
             
             cooldownHintRequested = false;

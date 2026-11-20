@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace StayClose.Game.Core
 {
-    // Finds unique objects in the scene by tag and retrieves their components.
+    // finds unique objects in the scene by tag and retrieves their components
     public static class SceneReferences
     {
         public const string PlayerTag = "Player";

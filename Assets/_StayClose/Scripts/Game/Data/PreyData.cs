@@ -15,7 +15,7 @@ namespace StayClose.Game.Data
         [Header("Movement")]
         [Min(0.1f)] public float walkSpeed = 1f;
         [Min(0.1f)] public float fleeSpeed = 3f;
-        [Min(0.5f)] public float wanderRadius = 4f; // From the home position
+        [Min(0.5f)] public float wanderRadius = 4f; // from the home position
 
         [Header("Pauses")]
         [Min(0.1f)] public float minPauseDuration = 1f;

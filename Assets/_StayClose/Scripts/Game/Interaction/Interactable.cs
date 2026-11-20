@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace StayClose.Game.Interaction
 {
-    // Defines an abstract base class for interactable objects in the game.
+    // defines an abstract base class for interactable objects in the game
     public abstract class Interactable : MonoBehaviour
     {
         public virtual bool CanInteract(PlayerInteraction player)

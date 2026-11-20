@@ -61,7 +61,7 @@ namespace StayClose.Game.Player
                 dayProgression.DayStarted -= GrantPointsForDay;
         }
 
-        // Prideli body za vsetky dni, ktore uz nastali a este neboli odmenene.
+        // prideli body za vsetky dni, ktore uz nastali a este neboli odmenene
         private void GrantPointsForDay(int day)
         {
             foreach (int pointDay in pointDays)

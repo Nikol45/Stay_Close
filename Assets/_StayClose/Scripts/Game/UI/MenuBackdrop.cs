@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace StayClose.Game.UI
 {
-    // Jednofarebne pozadie s otvorom, cez ktory priamo vidiet kameru sceny.
+    // draw a solid background with a cutout that shows the scene camera
     public class MenuBackdrop : MaskableGraphic
     {
         [SerializeField] private Vector2 holeCenter = new Vector2(0.73f, 0.5f);
@@ -16,7 +16,7 @@ namespace StayClose.Game.UI
             Vector2 center = new Vector2(bounds.xMin + bounds.width * holeCenter.x,
                 bounds.yMin + bounds.height * holeCenter.y);
             float radius = Mathf.Min(bounds.height * holeRadius, bounds.width * 0.24f);
-            // Vonkajsie vrcholy sleduju obvod obdlznika, vnutorne tvoria kruh.
+            // vonkajsie vrcholy sleduju obvod obdlznika, vnutorne tvoria kruh
             const int segmentsPerSide = 32;
             Vector2[] corners = { bounds.min, new Vector2(bounds.xMax, bounds.yMin),
                 bounds.max, new Vector2(bounds.xMin, bounds.yMax) };

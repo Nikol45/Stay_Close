@@ -54,12 +54,12 @@ namespace StayClose.Game.Cub
 
         private void Update()
         {
-            // Start v SaveManager najprv dokonci pripadnu obnovu celeho stavu.
+            // saveManager finishes restoring state before the cub starts ticking
             CheckDeath();
             Tick(clock.GetDeltaTime());
         }
 
-        // elapsedGameSeconds are game seconds, not seconds spent playing.
+        // elapsedGameSeconds are game seconds, not seconds spent playing
         public void Tick(float elapsedGameSeconds)
         {
             if (isDead || mother == null || elapsedGameSeconds <= 0f)
@@ -68,7 +68,7 @@ namespace StayClose.Game.Cub
             float gameHours = elapsedGameSeconds / 3600f;
             float satietyMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.satietyDrainMultiplier) : 1f;
             float hydrationMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.hydrationDrainMultiplier) : 1f;
-            // Spolocny zaklad cita z matky. Vek meni iba nasobky z CubController.
+            // use the mother's base drain rates and apply the multipliers for the cub's age
             satiety = Mathf.Max(0f, satiety - mother.GetSatietyDrainPerGameHour() * satietyMultiplier * gameHours);
             hydration = Mathf.Max(0f, hydration - mother.GetHydrationDrainPerGameHour() * hydrationMultiplier * gameHours);
 
@@ -148,7 +148,7 @@ namespace StayClose.Game.Cub
 
         public void RestoreState(CubStatsSaveData data)
         {
-            // Obnova celeho stavu nevyvolava Died pre prechodne hodnoty.
+            // restoring the full state suppresses Died events caused by intermediate values
             health = Mathf.Clamp(data.health, 0f, GetMaximumHealth());
             satiety = Mathf.Clamp(data.satiety, 0f, GetMaximumSatiety());
             hydration = Mathf.Clamp(data.hydration, 0f, GetMaximumHydration());

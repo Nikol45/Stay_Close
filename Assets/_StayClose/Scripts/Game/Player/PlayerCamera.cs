@@ -226,7 +226,7 @@ namespace StayClose.Game.Player
         private void FollowFirstPerson()
         {
             Vector3 eye = target.position + Vector3.up * firstPersonHeight;
-            // Poloha oka nasleduje telo, nie obluk natacania pohladu ani trasenie hlavy.
+            // the eye follows the body without orbiting with the view or following head sway
             Vector3 direction = target.forward * firstPersonForward;
             float clearDistance = FindClearDistance(eye, direction);
             transform.SetPositionAndRotation(eye + direction.normalized * clearDistance,
@@ -263,7 +263,7 @@ namespace StayClose.Game.Player
             float availableDistance = FindClearDistance(pivot, direction);
             float blockedDistance = direction.magnitude - availableDistance;
 
-            // Pred stenou kameru priblizime hned, naspat ju vraciame plynulo.
+            // pull the camera in immediately at a wall and ease it back out
             if (!initialized || blockedDistance > collisionOffset)
             {
                 collisionOffset = blockedDistance;
@@ -299,7 +299,7 @@ namespace StayClose.Game.Player
         private void UpdateFraming(float deltaTime)
         {
             bool nursing = IsNursing;
-            // Kamera cita existujuci zvyrazneny ciel z posledneho vyberu interakcie.
+            // reuse the highlighted target from the previous interaction update
             bool watchingLoot = !nursing && interaction != null && interaction.isActiveAndEnabled
                 && (gameInput == null || gameInput.GameplayEnabled)
                 && (animationState == null || !animationState.IsBusy)
@@ -362,7 +362,7 @@ namespace StayClose.Game.Player
                 if (!IsCameraObstacle(collider))
                     continue;
 
-                // A contact around the pivot only blocks the camera if the path crosses it.
+                // A contact around the pivot only blocks the camera if the path crosses it
                 if (hit.distance == 0f && !collider.Raycast(path, out _, clearDistance))
                     continue;
 
@@ -409,7 +409,7 @@ namespace StayClose.Game.Player
             framingHeld = false;
             frontLegs = target != null ? target.GetComponentInParent<FirstPersonLegs>() : null;
             yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
-            // Pri obnoveni pouzijeme povodne nastavenu vysku a vzdialenost zaberu.
+            // restore the configured framing height and distance
             thirdPersonPitch = Mathf.Clamp(Mathf.Atan2(cameraHeight - focusHeight, distance + lookAhead)
                 * Mathf.Rad2Deg, minPitch, maxPitch);
             pitch = firstPerson ? Mathf.Clamp(firstPersonPitch, firstPersonMinPitch, firstPersonMaxPitch) : thirdPersonPitch;

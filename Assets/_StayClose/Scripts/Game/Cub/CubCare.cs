@@ -184,7 +184,7 @@ namespace StayClose.Game.Cub
             { StopNursing(); return; }
             if (!movement.IsGrounded || (nursingPhase == NursingPhase.Feeding && !IsInReach()))
             { EndNursing(true); return; }
-            // Pauza nepouziva vstup ani cas. Pocitame iba aktualny delta krok hodin.
+            // ignore input and time while paused, otherwise use only the current clock step
             if (Time.timeScale <= 0f || clock == null || !clock.IsRunning() || (input != null && !input.GameplayEnabled)) return;
             if (Time.frameCount == startedFrame) return;
             if (GameInput.WasInteractPressed() || GameInput.ReadMovement().sqrMagnitude > 0.01f)
@@ -194,7 +194,7 @@ namespace StayClose.Game.Cub
             if (nursingPhase == NursingPhase.Approaching || !IsCubInNursingLoop(out var cubState, out float loopStart))
                 return;
 
-            // Repeat the nursing portion while keeping the intro out of the loop.
+            // repeat the nursing portion while keeping the intro out of the loop
             if (cubState.normalizedTime >= 1f && loopStart < 1f)
                 cubAnimator.Play(cubState.fullPathHash, 0,
                     loopStart + Mathf.Repeat(cubState.normalizedTime - 1f, 1f - loopStart));
@@ -211,15 +211,15 @@ namespace StayClose.Game.Cub
             float hours = clock.GetDeltaTime() / 3600f;
             float food = Mathf.Min(stats.GetMaximumSatiety() - stats.GetSatiety(), Mathf.Max(0f, settings.satietyPerGameHour) * hours);
             float water = Mathf.Min(stats.GetMaximumHydration() - stats.GetHydration(), Mathf.Max(0f, settings.hydrationPerGameHour) * hours);
-            // Platime iba skutocne doplnene potreby. Pri rovnakej rychlosti tvori kazda polovicu ceny:
-            // ked je jedna plna, jej prirastok je 0 a matka plati iba 50 % za druhu.
+            // charge only for restored needs, so each contributes half the cost at equal rates
+            // when one need is full, the mother pays only for the other
             float points = food + water;
             float foodCost = points * Mathf.Max(0f, settings.motherSatietyPerPoint);
             float energyCost = points * Mathf.Max(0f, settings.motherEnergyPerPoint);
             if (!mother.TrySpendCareResources(foodCost, energyCost))
             { Reject("Matka nemá dosť sýtosti alebo odpočinku."); EndNursing(true); return; }
             stats.ApplyNursing(food, water);
-            // Jedna plna potreba kojenie neukonci, plne musia byt obe.
+            // nursing ends when both needs are full
             if (stats.IsFull) EndNursing(true);
         }
         public void StopNursing()

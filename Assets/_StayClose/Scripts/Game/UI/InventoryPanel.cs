@@ -108,7 +108,7 @@ namespace StayClose.Game.UI
         }
         private void LateUpdate()
         {
-            // Pauza zastavi cas, ale otvorene okno ostava pod jej menu.
+            // pausing stops time and keeps the open window underneath the pause menu
             if (open && !gameController.IsPaused && (inventory == null || !inventory.CanUseItems()
                 || (currentDen != null && !currentDen.CanOpenMenu()))) Close();
             if (layoutNeeded) ApplyLayout();
@@ -135,7 +135,7 @@ namespace StayClose.Game.UI
         public void SetInteractionEnabled(bool value)
         {
             canInteract = value;
-            // Interaktivne je velke okno, maly HUD nikdy nezachytava mys.
+            // only the expanded window accepts mouse input
             if (canvasGroup != null)
             {
                 canvasGroup.interactable = false;

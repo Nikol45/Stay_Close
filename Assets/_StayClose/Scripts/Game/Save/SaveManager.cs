@@ -124,7 +124,7 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreFailureCheckpoint()
         {
-            // Iba zlyhanie pouziva tuto cestu bez pritomnosti pri brlohu a bez zalohy mrtveho priebehu.
+            // the failure path bypasses den access and skips backing up the failed run
             if (!isActiveAndEnabled || !HasFailed || !TryGetFailureCheckpoint(out SaveData data)
                 || !TryRestoreGame(data, false, true)) return false;
             latestCheckpoint = data;
@@ -180,13 +180,13 @@ namespace StayClose.Game.Save
             if ((HasFailed && !fromFailure) || !ValidateState(data)) return false;
             List<WorldItem> prepared = null;
             if (data.hasWorldItems && !world.TryPrepareRestore(data.world, out prepared)) return false;
-            // Ciel je uz overeny a pripraveny. Bez uspesnej zalohy nic nenacitame.
+            // replace the live world with the prepared state only after the backup succeeds
             if (backupBeforeRestore && !WriteSave(RecoveryPath, CreateSaveData()))
             {
                 if (prepared != null) WorldController.DiscardPrepared(prepared);
                 return false;
             }
-            // Vsetky data aj prefaby su overene pred zmenou ziveho stavu.
+            // validate all data and prefabs before changing the live state
             if (panel != null) panel.Close();
             if (decay != null) decay.BeginRestore();
             bool wasRunning = clock.IsRunning();
@@ -195,7 +195,7 @@ namespace StayClose.Game.Save
             {
                 dayProgression.RestoreState(data.progress);
                 clock.RestoreState(data.clock);
-                // Vytrvalost meni kapacitu staminy, preto sa vylepsenia obnovia pred statistikami.
+                // restore upgrades before stats because Endurance changes stamina capacity
                 if (data.hasPlayerUpgrades) playerUpgrades.RestoreState(data.playerUpgrades);
                 if (playerController != null)
                     playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
@@ -212,7 +212,7 @@ namespace StayClose.Game.Save
                     den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
-                // Najprv zasoby: postih kapacity staminy sa odvodi od obnovenej zataze.
+                // restore supplies before stats because carried weight affects stamina capacity
                 playerStats.RestoreState(data.playerStats);
                 if (data.hasCub)
                 {
@@ -240,7 +240,7 @@ namespace StayClose.Game.Save
             if (previous.Count > 0) data.savedAtUtcTicks = Math.Max(data.savedAtUtcTicks, previous[0].SavedAtUtcTicks + 1);
             string path = Path.Combine(Application.persistentDataPath, "manual-" + Guid.NewGuid().ToString("N") + ".json");
             if (!WriteSave(path, data)) return false;
-            // Historia sa skrati az po bezpecnom zapisani a overeni noveho ulozenia.
+            // prune history only after the new save is written and verified
             var history = GetManualHistory();
             for (int i = ManualHistoryCount; i < history.Count; i++)
             {
@@ -263,7 +263,7 @@ namespace StayClose.Game.Save
         {
             if (cubCare != null) cubCare.StopNursing();
             if (!isActiveAndEnabled || HasFailed || den == null || !den.CanSaveManually()) return false;
-            // Prijimame iba konkretny zaznam zo zoznamu, nie lubovolnu cestu.
+            // accept only an entry from the save list
             SaveEntry selected = GetLoadEntries().Find(entry => entry.Id == id);
             return selected != null && TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data)
                 && TryRestoreGame(data, true);
@@ -277,7 +277,7 @@ namespace StayClose.Game.Save
                 if (Directory.Exists(Application.persistentDataPath))
                     foreach (string path in Directory.GetFiles(Application.persistentDataPath, "manual-*.json"))
                         AddEntry(history, path, SaveKind.Manual);
-                // Povodny manual.json je platny starsi zaznam, nemigrujeme ho naslepo.
+                // keep the legacy manual.json as a valid save entry
                 AddEntry(history, Path.Combine(Application.persistentDataPath, "manual.json"), SaveKind.Manual);
             }
             catch (Exception exception) { Debug.LogWarning("Zoznam ulozeni nie je dostupny: " + exception.Message, this); }
@@ -304,7 +304,7 @@ namespace StayClose.Game.Save
         private bool ValidateState(SaveData data)
         {
             if (!IsValid(data) || data.scenePath != gameObject.scene.path || gameConfig == null) return false;
-            // Stary stav bez mladata nesmieme doplnit vymyslenymi plnymi potrebami.
+            // avoid inventing full cub needs when loading older data without a cub
             if (data.hasCub != (cub != null) || (data.version < 3 && cub != null)) return false;
             var identities = new HashSet<string>();
             if (data.hasInventory)
@@ -345,7 +345,7 @@ namespace StayClose.Game.Save
             return true;
         }
 
-        // nova hra zacina bez stareho checkpointu
+        // start a new game without the previous checkpoint
         [ContextMenu("Delete Checkpoint")]
         public void DeleteCheckpoint()
         {

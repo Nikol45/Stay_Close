@@ -132,7 +132,7 @@ namespace StayClose.Game.World
                 Debug.LogWarning("Loot could not be created: " + exception.Message, this);
                 return false;
             }
-            // Svet je pripraveny; az teraz odoberieme povodne kusy.
+            // remove the original items only after their world objects are ready
             if (!source.TryRemoveRange(selection)) { DiscardPrepared(pending); return false; }
             foreach (WorldItem item in pending)
             {
@@ -176,7 +176,7 @@ namespace StayClose.Game.World
 
             const float probeHeight = 0.5f;
             var probe = new Ray(point + Vector3.up * probeHeight, Vector3.down);
-            // Probe higher only when the low probe misses, for terrain rising above the release point.
+            // probe higher only when the low probe misses, for terrain rising above the release point
             var upperProbe = new Ray(point + Vector3.up * 1.5f, Vector3.down);
             bool foundGround = TryFindDropSurface(probe, DropFallDepth + probeHeight, player, out RaycastHit hit)
                 || TryFindDropSurface(upperProbe, 1.5f - probeHeight, player, out hit);

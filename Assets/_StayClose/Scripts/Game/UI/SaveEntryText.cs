@@ -7,7 +7,7 @@ namespace StayClose.Game.UI
 {
     public static class SaveEntryText
     {
-        // Index je poradie v zozname; rucne ulozenia su zoradene od najnovsieho.
+        // the index follows display order, with newest manual saves first
         public static string Describe(SaveEntry entry, int index)
         {
             return Name(entry.Kind, index) + "\nDeň " + entry.Day + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);

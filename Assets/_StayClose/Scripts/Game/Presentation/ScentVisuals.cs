@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace StayClose.Game.Presentation
 {
-    // Restores previous material settings.
+    // restores previous material settings
     internal sealed class ScentHuntTint
     {
         private sealed class SavedTint
@@ -81,7 +81,7 @@ namespace StayClose.Game.Presentation
         }
     }
 
-    // Uses separate mesh for outline.
+    // uses separate mesh for outline
     internal sealed class ScentOutline : IDisposable
     {
         private sealed class Part
@@ -203,7 +203,7 @@ namespace StayClose.Game.Presentation
         }
     }
 
-    // Limits number of tracks and keeps them in place
+    // limits number of tracks and keeps them in place
     internal sealed class ScentTrackPool : IDisposable
     {
         private sealed class Track
@@ -277,7 +277,7 @@ namespace StayClose.Game.Presentation
             
             track.Source = source;
             
-            // Save track type when created
+            // save track type when created
             track.Style = source.TrackStyle;
             track.Properties.SetFloat("_TrackStyle", (float)track.Style);
             track.Position = position + normal * 0.015f;
@@ -287,7 +287,7 @@ namespace StayClose.Game.Presentation
             track.Renderer.gameObject.layer = source.gameObject.layer;
             track.Renderer.transform.position = track.Position;
             
-            // Align track with surface of ground
+            // align track with surface of ground
             track.Renderer.transform.rotation = Quaternion.LookRotation(forward, normal);
             track.Renderer.transform.localScale = Vector3.one * size;
         }

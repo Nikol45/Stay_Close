@@ -56,7 +56,7 @@ namespace StayClose.Game.Den
             return true;
         }
 
-        // Pocet kusov dostupnych na stavbu: najprv v sklade, potom v papuli.
+        // count building materials in both storage and the mouth
         public int CountAvailable(ItemData material)
         {
             return CountIn(den.GetStorage(), material) + (inventory != null ? CountIn(inventory.GetContainer(), material) : 0);

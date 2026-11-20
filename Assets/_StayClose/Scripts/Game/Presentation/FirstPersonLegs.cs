@@ -56,8 +56,8 @@ namespace StayClose.Game.Presentation
                 return null;
             }
 
-            // Vyber je geometricky, preto zachova aj casti noh vazene na hrud.
-            // Pocita sa iba raz z povodneho meshu, pocas animacie sa uz nohy nerezu.
+            // the geometry selection keeps leg vertices weighted to the chest
+            // cut the original mesh once and reuse it throughout animation
             Vector3[] vertices = source.vertices;
             Matrix4x4 meshToPlayer = transform.worldToLocalMatrix * sourceRenderer.transform.localToWorldMatrix;
             var bounds = new Bounds(meshToPlayer.MultiplyPoint3x4(vertices[0]), Vector3.zero);

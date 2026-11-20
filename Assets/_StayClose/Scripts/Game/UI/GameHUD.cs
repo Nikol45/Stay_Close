@@ -109,11 +109,11 @@ namespace StayClose.Game.UI
                 tutorial.Initialize(playerStats, gameInput);
             }
 
-            // Cache original colors for horizontal sliders
+            // cache original colors for horizontal sliders
             if (healthSlider != null) { healthFill = healthSlider.fillRect.GetComponent<Image>(); origHealth = healthFill.color; }
             if (staminaSlider != null) { staminaFill = staminaSlider.fillRect.GetComponent<Image>(); origStamina = staminaFill.color; }
 
-            // Cache original colors directly from the radial ring images
+            // cache original colors directly from the radial ring images
             if (satietyRing != null) origSatiety = satietyRing.color;
             if (hydrationRing != null) origHydration = hydrationRing.color;
             if (energyRing != null) origEnergy = energyRing.color;
@@ -140,7 +140,7 @@ namespace StayClose.Game.UI
 
         private void CreateAimCircle()
         {
-            // Kruh je priamo v HUD, nepotrebuje model ani material zo sceny.
+            // the HUD draws its own aim circle without a scene model or material
             const int size = 64;
             aimTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             aimTexture.name = "Interaction circle";
@@ -232,10 +232,10 @@ namespace StayClose.Game.UI
                 messageLayer.anchorMax = Vector2.one;
                 messageLayer.offsetMin = messageLayer.offsetMax = Vector2.zero;
             }
-            // Po rekompilacii presunieme aj uz existujuce hlasenia z maleho HUD na Canvas.
+            // the root can survive recompilation while readonly row arrays are recreated
             if (nursingBar != null) PlaceMessage((RectTransform)nursingBar.transform, Vector2.zero);
             if (careText != null) PlaceMessage(careText.rectTransform, new Vector2(0, 24));
-            // Odstranenie stareho varovania aj po rekompilacii pocas uz spustenej hry.
+            // odstranenie stareho varovania aj po rekompilacii pocas uz spustenej hry
             Transform oldWarning = messageLayer.Find("ExhaustionWarning");
             if (oldWarning == null) oldWarning = transform.Find("ExhaustionWarning");
             if (oldWarning != null) Destroy(oldWarning.gameObject);
@@ -295,20 +295,20 @@ namespace StayClose.Game.UI
             float sPct = GetPercentage(playerStats.GetSatiety(), playerStats.GetMaximumSatiety());
             float hyPct = GetPercentage(playerStats.GetHydration(), playerStats.GetMaximumHydration());
             float ePct = GetPercentage(playerStats.GetRest(), playerStats.GetMaximumRest());
-            // Skratene maximum ma byt viditelne aj na dlzke vyplne, nie stale ako plnych 100 %.
+            // skratene maximum ma byt viditelne aj na dlzke vyplne, nie stale ako plnych 100 %
             float stPct = GetPercentage(playerStats.GetStamina(), playerStats.GetBaseMaximumStamina());
 
-            // Update horizontal bars and apply pulsing
+            // update horizontal bars and apply pulsing
             if (healthSlider != null) { healthSlider.value = hPct; UpdateFillColor(healthFill, origHealth, hPct); }
             if (staminaSlider != null) { staminaSlider.value = stPct; UpdateFillColor(staminaFill, origStamina, stPct); }
 
-            // Update radial rings and apply pulsing directly to the Image component
+            // update radial rings and apply pulsing directly to the Image component
             if (satietyRing != null) { satietyRing.fillAmount = sPct; UpdateFillColor(satietyRing, origSatiety, sPct); }
             if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; UpdateFillColor(hydrationRing, origHydration, hyPct); }
             if (energyRing != null) { energyRing.fillAmount = ePct; UpdateFillColor(energyRing, origEnergy, ePct); }
             RefreshUpgradeIcons();
 
-            // Handle low health screen fade
+            // handle low health screen fade
             if (bloodVignette != null)
             {
                 float vignetteAlpha = 0f;
@@ -411,7 +411,7 @@ namespace StayClose.Game.UI
             ShowDeathScreen("Matka zomrela", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Začiatok hry", string.Empty, true);
         }
 
-        // Smrt matky aj zlyhanie po smrti mladata zdielaju jednu obrazovku.
+        // the mother and cub death flows share one screen
         private void ShowDeathScreen(string title, string checkpoint, string message, bool interactable)
         {
             FailureMenuReady = false;
@@ -446,7 +446,7 @@ namespace StayClose.Game.UI
 
         public void PrepareCubFailure()
         {
-            // Stmievanie zachyti kliky, aby sa pocas prechodu nedalo klikat do hry.
+            // the fade blocks clicks from reaching the game during the transition
             if (fadeScreen != null) fadeScreen.raycastTarget = true;
             HideDeathMenu();
         }
@@ -456,7 +456,7 @@ namespace StayClose.Game.UI
             if (deathScreen == null) yield break;
             ShowDeathScreen("Mláďa neprežilo", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Nie je dostupný platný checkpoint.",
                 error, false);
-            // Drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie.
+            // drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie
             float readyAt = Time.unscaledTime + 0.2f;
             do
             {

@@ -116,7 +116,7 @@ namespace StayClose.Game.Presentation
                 return;
 
             IsSleeping = true;
-            // Animator po lahnuti sam prejde do opakovaneho spanku.
+            // after lying down, the animator transitions into looping sleep
             animator.SetTrigger("LayDown");
         }
 
@@ -197,7 +197,7 @@ namespace StayClose.Game.Presentation
 
         private IEnumerator FinishAction(string animationName)
         {
-            // Najprv pockame na zaciatok akcie, potom na navrat do Idle.
+            // wait for the action to start and then for the animator to return to idle
             yield return new WaitUntil(() => animator.GetCurrentAnimatorStateInfo(0).IsName(animationName));
             yield return new WaitUntil(() => animator.GetCurrentAnimatorStateInfo(0).IsName("FoxIdle_60")
                 && !animator.IsInTransition(0));

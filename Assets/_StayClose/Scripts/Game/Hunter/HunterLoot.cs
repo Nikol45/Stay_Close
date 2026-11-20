@@ -10,17 +10,17 @@ namespace StayClose.Game.Hunter
     {
         public override bool CanInteract(PlayerInteraction player)
         {
-            return true; // Temporary stub
+            return true; // temporary stub
         }
 
         public override string GetPrompt(PlayerInteraction player)
         {
-            return "Interaction Pending"; // Temporary stub
+            return "Interaction Pending"; // temporary stub
         }
 
         public override void Interact(PlayerInteraction player)
         {
-            Debug.Log($"{gameObject.name} interaction logic pending."); // Temporary stub
+            Debug.Log($"{gameObject.name} interaction logic pending."); // temporary stub
         }
     }
 }

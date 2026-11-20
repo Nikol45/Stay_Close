@@ -140,7 +140,7 @@ namespace StayClose.Game.Cub
                 return false;
 
             Vector3 towardMother = motherRoot.position + Vector3.up * 0.25f - gazeHead.position;
-            // This rig's head points along local Y.
+            // this rig's head points along local Y
             Vector3 headForward = Vector3.ProjectOnPlane(gazeHead.up, Vector3.up);
             Vector3 flatDirection = Vector3.ProjectOnPlane(towardMother, Vector3.up);
             if (flatDirection.sqrMagnitude < 0.0001f || Vector3.Angle(headForward, flatDirection) > headTiltFieldOfView * 0.5f)

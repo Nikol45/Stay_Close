@@ -7,7 +7,7 @@ namespace StayClose.Game.Core
 {
     public class GameInput : MonoBehaviour
     {
-        // The camera looks freely. Right click aims; left click cancels charging.
+        // the camera looks freely, right click aims and left click cancels charging
         private const int PounceMouseButton = 1;
         private const int PounceCancelMouseButton = 0;
 

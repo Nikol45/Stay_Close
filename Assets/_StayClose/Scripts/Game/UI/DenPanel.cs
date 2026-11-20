@@ -88,7 +88,7 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
-            // Sklad otvara aj starostlivost o mlada, preto kazde otvorenie zacne vylepseniami.
+            // cub care also opens the storage layout, so start each visit on upgrades
             bool open = IsOpen();
             if (open && !wasOpen) ShowUpgrades();
             wasOpen = open;

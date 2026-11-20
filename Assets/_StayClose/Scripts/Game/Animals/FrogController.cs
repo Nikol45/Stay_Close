@@ -167,7 +167,7 @@ namespace StayClose.Game.Animals
             return true;
         }
 
-        // PreyController drives this method so pounce locks and normal AI share one update order.
+        // preyController drives this method so pounce locks and normal AI share one update order
         public void TickEscape(PreyData data, Transform player, Transform cub)
         {
             if (!IsEscaping || Time.deltaTime <= 0f)
@@ -250,7 +250,7 @@ namespace StayClose.Game.Animals
 
         private void FindComponents()
         {
-            // NavMeshPath uses Unity's native API and must not be created in a field initializer.
+            // navMeshPath uses Unity's native API and must not be created in a field initializer
             if (landPath == null)
                 landPath = new NavMeshPath();
             if (approachPath == null)
@@ -327,7 +327,7 @@ namespace StayClose.Game.Animals
                 
                 if (area == null)
                 {
-                    // Existing point markers still work; a water area enables automatic nearest-bank selection.
+                    // existing point markers still work; a water area enables automatic nearest-bank selection
                     Vector3 difference = point.transform.position - transform.position;
                     
                     float score = difference.magnitude;
@@ -665,7 +665,7 @@ namespace StayClose.Game.Animals
                         
                         Transform hit = jumpHits[i].collider.transform;
                         
-                        // Ignore this frog and the water object's own collider hierarchy.
+                        // ignore this frog and the water object's own collider hierarchy
                         if (hit.IsChildOf(transform) || (targetWater != null &&
                             (hit.IsChildOf(targetWater) || targetWater.IsChildOf(hit))))
                             continue;

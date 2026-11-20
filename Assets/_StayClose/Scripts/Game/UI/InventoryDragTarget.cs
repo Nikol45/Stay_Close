@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace StayClose.Game.UI
 {
-    // Jeden slot rozsireneho okna. Hernu logiku vykonava existujuci panel.
+    // jeden slot rozsireneho okna. Hernu logiku vykonava existujuci panel
     public class InventoryDragTarget : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler,
         IPointerExitHandler, IScrollHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {

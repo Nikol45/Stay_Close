@@ -67,7 +67,7 @@ namespace StayClose.Game.Inventory
             if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.IsInventoryOpen)))
                 TryDrop(selectedSlot, 1);
 
-            // Lov ma prednost aj v snimku, v ktorom sa tlacidlo pusti.
+            // give hunting priority even on the frame the button is released
             if (!CanUseItems() || container == null || input == null || !input.GameplayEnabled
                 || (hunt != null && hunt.UsesPounceScroll))
             {

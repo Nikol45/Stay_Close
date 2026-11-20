@@ -51,7 +51,7 @@ namespace StayClose.Game.Core
             gameInput = GetComponent<GameInput>();
             menuController = GetComponent<MenuController>();
 
-            // inventar existuje iba v hernej scene, hlavne menu ho nema
+            // inventory exists only in gameplay scenes
             if (menuController.Mode == MenuController.MenuMode.PauseMenu)
             {
                 SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel);
@@ -124,7 +124,7 @@ namespace StayClose.Game.Core
 
         public void StartNewGame()
         {
-            // nova hra nesmie pokracovat zo stareho checkpointu
+            // start a new game without the previous checkpoint
             SaveManager.DeleteSavedCheckpoint();
             LoadScene(worldScene, false);
         }
@@ -251,7 +251,7 @@ namespace StayClose.Game.Core
 
         private IEnumerator RestoreAfterCubFailure()
         {
-            // Nechame zakrytie vykreslit este pred obnovou sveta.
+            // let the overlay render before restoring the world
             yield return null;
             bool restored = false;
             try { restored = saveManager != null && saveManager.TryRestoreFailureCheckpoint(); }
@@ -311,7 +311,7 @@ namespace StayClose.Game.Core
         {
             if (cubStats != null) cubStats.Died -= HandleCubDeath;
             StopAllCoroutines();
-            // vypnutie ovladaca nesmie ponechat zastaveny cas
+            // restore time when disabling the controller
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 

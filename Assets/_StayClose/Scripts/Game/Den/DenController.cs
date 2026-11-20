@@ -16,7 +16,7 @@ namespace StayClose.Game.Den
     [DisallowMultipleComponent]
     public class DenController : Interactable
     {
-        // Reference to the BoxCollider that defines the sleep zone within the den.
+        // reference to the BoxCollider that defines the sleep zone within the den
         [SerializeField] private BoxCollider sleepZone;
         [SerializeField] private BoxCollider entranceTarget;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
@@ -137,7 +137,7 @@ namespace StayClose.Game.Den
                 return;
             }
 
-            // Assign the player tag to the player object in the scene.
+            // assign the player tag to the player object in the scene
             playerBody = playerStats.GetComponent<BoxCollider>();
             playerController = playerStats.GetComponent<PlayerController>();
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
@@ -196,7 +196,7 @@ namespace StayClose.Game.Den
             Vector3 min = bodyBounds.min;
             Vector3 max = bodyBounds.max;
 
-            // Check all 8 corners of the player's bounding box to see if they are inside the sleep zone.
+            // check all 8 corners of the player's bounding box to see if they are inside the sleep zone
             for (int x = 0; x < 2; x++)
                 for (int y = 0; y < 2; y++)
                     for (int z = 0; z < 2; z++)
@@ -208,7 +208,7 @@ namespace StayClose.Game.Den
 
                         Vector3 closestPoint = sleepZone.ClosestPoint(corner);
 
-                        // Allow a small tolerance for floating-point inaccuracies when checking if the corner is inside the sleep zone.
+                        // allow a small tolerance for floating-point inaccuracies when checking if the corner is inside the sleep zone
                         if ((closestPoint - corner).sqrMagnitude > 0.000001f)
                             return false;
                     }
@@ -278,7 +278,7 @@ namespace StayClose.Game.Den
             PassNight();
             if (dayTransition != null && dayTransition.TryShow(dayProgression.GetCurrentDay()))
                 yield return new WaitWhile(() => dayTransition.IsOpen);
-            // Checkpoint vznika az po volbe vylepsenia, aby sa ziskany bod nestratil.
+            // create the checkpoint after choosing an upgrade so the earned point is saved
             saveManager.TryCreateCheckpoint();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
@@ -299,7 +299,7 @@ namespace StayClose.Game.Den
                 ConsumeStoredFood();
         }
 
-        // Pocas vynechanych dni sa potrava zo skladu spotrebuje; materialy a vylepsenia zostavaju.
+        // consume stored food during skipped days while keeping materials and upgrades
         private void ConsumeStoredFood()
         {
             List<ItemInstance> food = GetStorage().GetItems().FindAll(item => item.IsFood());

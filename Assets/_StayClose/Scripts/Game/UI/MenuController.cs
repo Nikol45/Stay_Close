@@ -72,7 +72,7 @@ namespace StayClose.Game.UI
             button.name = "Controls";
             button.transform.SetSiblingIndex(homeSelection.transform.GetSiblingIndex() + 1);
             button.GetComponentInChildren<Text>(true).text = "Ovládanie";
-            // Kopia nesmie ponechat povodny serializovany callback Pokracovat.
+            // remove the inherited serialized Continue callback from the clone
             button.onClick = new Button.ButtonClickedEvent();
             button.onClick.AddListener(ShowControls);
             Navigation original = homeSelection.navigation;
