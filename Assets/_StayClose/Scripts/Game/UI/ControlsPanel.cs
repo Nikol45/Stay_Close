@@ -34,11 +34,11 @@ namespace StayClose.Game.UI
             string[] movement = {
                 "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
                 "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
-                "Alt + E   Zjesť zo zeme", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
+                "Alt + E   Zjesť vybranú potravu", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
             };
             string[] items = {
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
-                "G   Položiť", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
+                "G   Položiť", "E   Zdvihnúť vybraný predmet", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
                 "Esc   Pauza / späť v menu"
             };

@@ -1069,7 +1069,7 @@ namespace StayClose.Game.Animals
 
             ReleasePounceLock();
             StopAgent();
-            if (SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false))
+            if (!loot.IsFood && SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false))
                 inventory.TryPickup(loot);
 
             gameObject.SetActive(false);

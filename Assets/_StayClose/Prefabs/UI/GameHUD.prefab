@@ -606,6 +606,7 @@ MonoBehaviour:
   cubHydrationRing: {fileID: 7902000000037}
   fadeScreen: {fileID: 238090288221364119}
   bloodVignette: {fileID: 8514975742297613882}
+  showAimCircle: 0
   aimCircleColor: {r: 0.95, g: 0.93, b: 0.85, a: 0.65}
   aimTargetColor: {r: 1, g: 0.93, b: 0.62, a: 1}
 --- !u!114 &7900000000010

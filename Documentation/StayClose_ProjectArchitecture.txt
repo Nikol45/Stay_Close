@@ -49,7 +49,7 @@ Ukladanie a prezentácia
 - GameHUD: potreby a ukazovatele. InventoryPanel: napojenie kontajnerov. InventoryWindow, InventorySlot a InventoryDragTarget: zobrazenie a ovládanie obsahu.
 - DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia.
 - TutorialController/ControlsPanel: pomoc a skratky. InteractionPromptUI: dostupná interakcia.
-- ActorAnimation: animácie. AudioController: zvuky a herný hluk. SubtitleController: titulky. SoundIndicator: smer šuchotu koristi.
+- ActorAnimation: stavy Animatora a tempo klipov podľa vstupu. GroundTilt: plynulý náklon vizuálu matky podľa zeme. AudioController: zvuky a herný hluk. SubtitleController: titulky. SoundIndicator: smer šuchotu koristi.
 - Editorové nástroje upravujú assety a rozhranie, nenahrádzajú hernú logiku.
 
 Aktuálne pravidlá
@@ -57,13 +57,17 @@ Aktuálne pravidlá
 Čas a ovládanie
 - Hrateľné dni sú 1, 4, 7 a 10. Dokončený spánok prebudí matku o 6:00 ďalšieho hrateľného dňa.
 - Potreby, kazenie a príslušné časované stavy používajú herné sekundy GameClock. Stamina a bežná regenerácia HP matky používajú sekundy hrania.
-- Pauza zastaví simuláciu. Otvorené herné panely blokujú pohyb a kameru a uvoľnia kurzor.
+- Pauza zastaví simuláciu. Otvorené herné panely blokujú pohyb a kameru a uvoľnia kurzor. Esc zavrie otvorený inventár, brloh, sklad alebo starostlivosť o mláďa. Pri voľnom hraní otvorí pauzu.
 - WASD pohyb, Shift šprint, Ctrl zakrádanie, Space skok, V pohľad, C čuch. Fyzikálny pohyb prebieha vo FixedUpdate.
+- Predvolené rýchlosti matky sú 1 m/s pri chôdzi, 2,7 m/s pri šprinte a 0,6 m/s pri zakrádaní.
 - Pravé tlačidlo myši nabíja pounce, pustenie ho vykoná, ľavé prípravu zruší. Koliesko počas mierenia mení vzdialenosť dopadu.
 - Indikátor a pohyb používajú rovnaký plán skoku. Výška závisí od nabitia; vyšší cieľ nesmie prekročiť povolený vrchol.
 - Nabitie obmedzuje dostupná stamina voči základu 100. Prijatý skok stojí nabitie krát 100 bez ďalšieho násobku hmotnosti; zrušený alebo odmietnutý nič nestojí.
-- Úspešný lov vytvorí jeden kus potravy podľa PreyData. Pri plnej papuli zostane na zemi; odmena nesmie vzniknúť opakovane.
-- Čuch zvýrazňuje blízke ciele podľa typu. Kamera sa voľne otáča a pri zameraní lootu či otvorení panelov drží kompozíciu.
+- Úspešný lov vytvorí jeden kus potravy podľa PreyData na zemi. Zdvihne sa rovnakým spôsobom ako ostatná potrava. Pri plnej papuli ostáva na zemi.
+- Čuch zvýrazňuje blízke ciele podľa typu. Kamera sa voľne otáča a pri zameraní lootu či otvorení inventára drží kompozíciu. V tretej osobe záber riadi uhol pohľadu myšou. Pri pohľade dolu sa použije kompozícia pôvodného záberu pri chôdzi. Kamera sa drží v rovine pohľadu cez stred postavy. Vzdialený záber je zvislo posunutý vyššie. Prechod medzi zábermi mení iba polohu kamery.
+- Matka a mláďa cez seba môžu prechádzať. Collider mláďaťa vylučuje kontakt s vrstvou Player a pohybový controller matky používa rovnaký filter pri hľadaní opory a prekážok.
+- Ochrana kamery reaguje na terén a pevné prekážky. Ignoruje predmety, postavy a prekrývanie pri tele, ktoré nepretína dráhu kamery.
+- Pri kojení kamera drží široký záber v tretej osobe pri ľubovoľnom uhle pohľadu. Po skončení obnoví pôvodný režim pohľadu.
 
 Potreby matky a stamina
 - Za hernú hodinu ubúda 6,666667 sýtosti a 10 hydratácie. Jedlo dopĺňa hodnoty podľa ItemData, neobnovuje odpočinok.
@@ -81,7 +85,9 @@ Mláďa
 - Základný pokles potrieb číta z PlayerStats; násobky sýtosti mladších štádií sú 3/2/1 a hydratácie predvolene 1/1/1.
 - Poškodenie používa rovnaké pravidlo nulových potrieb, základ 15 HP za hernú hodinu. Regenerácia je 2 HP za hernú hodinu pri oboch potrebách nad 90 %.
 - Newborn prijíma iba mlieko, Weaning aj pevnú potravu, od WaterTrips kojenie nie je dostupné.
-- Kojenie používa skutočný herný čas a platí iba skutočný prírastok potrieb. E, pohyb, strata dosahu či platného stavu alebo nedostatok zdrojov ho prerušia; vykonané účinky zostanú.
+- Doma mláďa čaká posediačky. Domov je jeho poloha a otočenie nastavené v scéne pri spustení. Po kojení sa tam vráti po trase príchodu a sadne si.
+- Sediace mláďa nakloní hlavu po 2 sekundách súvislého pohľadu stojacej matky do 2 m, ak je matka v 90° zornom poli mláďaťa a obe majú voľný výhľad. Po animácii sa vráti do sedu a ďalšia reakcia je možná po 60 sekundách.
+- Pri kojení si matka ľahne a mláďa príde k jej boku, otočí sa hlavou k bruchu a ľahne si. Matka používa samostatné ľahnutie a klip kojenia. Mláďa má oboje v klipe FoxNursingCub, ktorý od 3:10 (24 fps) opakuje časť kojenia. Obe líšky používajú spoločné vstávanie. Doplňovanie potrieb začne po ľahnutí oboch. Kojenie používa skutočný herný čas a platí iba skutočný prírastok potrieb. E, pohyb, strata dosahu či platného stavu alebo nedostatok zdrojov ho prerušia; vykonané účinky zostanú.
 - Pevná potrava spotrebuje jeden platný kus z papule alebo dostupného skladu, prednostne najskôr sa kaziaci. Veľkosť porcie sa prepočíta podľa štádia; hydratácia sa nenásobí a zvyšok porcie sa nedelí.
 - Automatická výmena modelu, nasledovanie, samostatné pitie a príbehové správanie zostávajú ďalšou prácou.
 
@@ -91,13 +97,14 @@ Inventár, sklad a kazenie
 - Presun a delenie zachovajú pôvodné kusy aj čerstvosť. Neplatný presun nič nezmení; zmenšenie obsadeného skladu sa odmietne.
 - FoodDecay spravuje inventár, sklad aj zem. Pred presunom a zmenou chladenia zosúladí staré podmienky; kus sa nesmie aktualizovať dvakrát.
 - Pokazený kus sa odstráni, ostatné nezískajú novú čerstvosť. Chladenie pôsobí iba v sklade s predvolenou mierou 0,25. Čas mimo hry sa nezapočítava.
-- WorldController eviduje loot. Položenie najprv nájde vhodný povrch; pri neúspechu predmet zostane v papuli.
-- E zdvihne loot, Alt+E zje potravu na zemi, F zje kus z vybraného slotu, G ho položí. Koliesko mimo mierenia a 1-4 prepínajú sloty, Tab otvára inventár.
+- WorldController eviduje loot. Položenie vychádza zo stredu záberu do 1 m vodorovne od matky. Každý kus má náhodný posun 20 až 50 cm. Pri stene sa dráha skráti. Predmety sa môžu prekrývať a pri dopade sa prispôsobia sklonu povrchu. Bez opory predmet spadne a po páde sa odstráni.
+- E zdvihne potravu alebo materiál vybraný stredom záberu. Alt+E zje vybranú potravu. F zje kus z vybraného slotu, G ho položí. Koliesko mimo mierenia a 1-4 prepínajú sloty, Tab otvára inventár.
+- Každé stlačenie E zdvihne vybraný predmet ihneď, ak sa zmestí do inventára.
 - Sklad sa otvára vedľa brloha. Dosah overuje herná logika pri každej akcii, nie iba UI.
 - Okno podporuje presun klikom/E, množstvo kolieskom, ťahanie a položenie jedného kusa pravým klikom. Hromadný presun zostáva atomický.
 
 Brloh a spánok
-- DenPanel ponúka spánok a manuálne Save/Load. Zóna spánku a prístup ku skladu sú oddelené.
+- DenPanel ponúka spánok a manuálne Save/Load. E otvorí brloh po namierení na malú zónu v strede vchodu a splnení podmienok prístupu.
 - Spánok obom postavám odoberie 25 sýtosti a 30 hydratácie, obnoví po 30 HP a matke doplní odpočinok. Účinky prebiehajú postupne a iba raz.
 - Počas spánku sú hodiny zastavené; pauza zastaví aj jeho priebeh. Až po dokončení sa posunie čas do rána ďalšieho hrateľného dňa, započíta kazenie a vytvorí checkpoint.
 - Za preskočené hodiny sa potreby druhýkrát nesimulujú. Prerušený spánok neposunie deň ani nevytvorí checkpoint, čiastkové účinky zostanú.
@@ -117,10 +124,12 @@ Ukladanie a zlyhanie
 
 Rozhranie
 - HUD zobrazuje skutočné potreby a kapacity; staminu voči základu 100. Samostatné textové varovania vyčerpania a preťaženia sa nepoužívajú.
-- Loot sa vyberá v strede kamery a zvýrazní obrysom, bez textu nad predmetom. Dosah a prekážky stále rozhodujú o dostupnosti.
+- Vybraný predmet v strede záberu sa zvýrazní obrysom. Dosah a prekážky rozhodujú o dostupnosti.
 - Malé sloty sú prehľad, akcie patria do veľkého okna. Okná brloha, skladu a inventára sa neprekrývajú.
 - Pomoc rešpektuje nastavenia a kontext mierenia; úplné ovládanie je v pauze. Krátke správy vysvetľujú najmä odmietnuté akcie.
-- Animácie pohybu používajú skutočnú rýchlosť a kontakt so zemou. Chýbajúce klipy zostávajú prácou na animáciách.
+- Animácie chôdze a behu sledujú pohybový vstup aj pri blokovanom pohybe. Pri jazde na pohyblivom podklade bez vstupu hrá idle.
+- PlayerController používa BoxCollider od zadných nôh po ňufák a od zeme po uši. Chvost je mimo boxu. Pri medzere pod telom dosadá zvislo. Pri kontakte tlmí samovoľný pohyb po svahu. Nad limitom sklonu blokuje zložku pohybu do kopca. Bez kontaktu sa uplatní gravitácia.
+- GroundTilt upravuje FoxRig podľa terénu. Používa rovinu zo štyroch výšok pod telom. Pri výstupe je náklon obmedzený a trup sa mierne prikrčí. Pri skoku na Space si líška drží otočenie aj náklon z odrazu až do doskoku. Na objektoch a pri páde bez odrazu sa vizuál vracia do základnej pózy.
 
 Cieľové rozšírenia a pravidlá
 

@@ -1,0 +1,84 @@
+using StayClose.Game.Player;
+using UnityEngine;
+
+namespace StayClose.Game.Presentation
+{
+    [DisallowMultipleComponent]
+    public sealed class GroundTilt : MonoBehaviour
+    {
+        [SerializeField] private PlayerController player;
+        [SerializeField] private ActorAnimation actorAnimation;
+        [SerializeField] private Transform visualRig;
+        [SerializeField, Min(0f)] private float maxBodyRaise = 0.07f;
+        [SerializeField, Min(0f)] private float maxBodyLower = 0.25f;
+        [SerializeField, Range(0f, 45f)] private float maxBodyTilt = 26f;
+        [SerializeField, Min(0f)] private float bodyResponse = 12f;
+        [SerializeField, Min(0.01f)] private float bodyHeightSpeed = 0.55f;
+        [SerializeField, Min(1f)] private float bodyTiltSpeed = 90f;
+        [SerializeField, Range(0f, 45f)] private float uphillPoseStart = 22f;
+        [SerializeField, Range(0f, 30f)] private float uphillPitchLimit = 20f;
+        [SerializeField, Min(0f)] private float uphillCrouch = 0.07f;
+
+        private Quaternion poseRotation;
+        private Vector3 posePosition;
+        private Quaternion tilt = Quaternion.identity;
+        private float height;
+        private bool applied;
+        private uint teleportVersion;
+
+        private void Update() => RestorePose();
+        private void OnDisable() => RestorePose();
+
+        private void RestorePose()
+        {
+            if (!applied)
+                return;
+
+            visualRig.SetLocalPositionAndRotation(posePosition, poseRotation);
+            applied = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (!player || !visualRig)
+                return;
+
+            if (teleportVersion != player.TeleportVersion)
+            {
+                teleportVersion = player.TeleportVersion;
+                tilt = Quaternion.identity;
+                height = 0f;
+            }
+
+            Quaternion targetTilt = player.IsJumping ? tilt : Quaternion.identity;
+            float targetHeight = 0f;
+            if (player.isActiveAndEnabled && !player.IsJumping && !player.IsFlying && !player.IsPouncing()
+                && (!actorAnimation || !actorAnimation.IsBusy) && player.TerrainTiltNormal is Vector3 terrainNormal)
+            {
+                Vector3 normal = transform.InverseTransformDirection(terrainNormal);
+                float pitch = Mathf.Atan2(-normal.z, normal.y) * Mathf.Rad2Deg;
+                float fullClimb = Mathf.Max(uphillPoseStart + 1f, player.MaximumSlope - 5f);
+                float climb = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(uphillPoseStart, fullClimb, pitch));
+                float uphillZ = -normal.y * Mathf.Tan(uphillPitchLimit * Mathf.Deg2Rad);
+                normal.z = Mathf.Lerp(normal.z, Mathf.Max(normal.z, uphillZ), climb);
+                targetTilt = Quaternion.RotateTowards(Quaternion.identity,
+                    Quaternion.FromToRotation(Vector3.up, normal), maxBodyTilt);
+
+                float downhill = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(15f, 40f, -pitch));
+                float crouch = uphillCrouch * climb + 0.025f * downhill;
+                float seat = player.GetGroundHeight(visualRig.position) - visualRig.position.y;
+                targetHeight = Mathf.Clamp(seat - crouch, -maxBodyLower - crouch, maxBodyRaise);
+            }
+
+            float dt = Time.deltaTime;
+            float blend = 1f - Mathf.Exp(-bodyResponse * dt);
+            height = Mathf.MoveTowards(height, Mathf.Lerp(height, targetHeight, blend), bodyHeightSpeed * dt);
+            tilt = Quaternion.RotateTowards(tilt, Quaternion.Slerp(tilt, targetTilt, blend), bodyTiltSpeed * dt);
+            posePosition = visualRig.localPosition;
+            poseRotation = visualRig.localRotation;
+            visualRig.SetLocalPositionAndRotation(posePosition + transform.InverseTransformVector(Vector3.up * height),
+                tilt * poseRotation);
+            applied = true;
+        }
+    }
+}

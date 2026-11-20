@@ -6,7 +6,7 @@ using StayClose.Game.Animals;
 
 namespace StayClose.Game.Player
 {
-    [RequireComponent(typeof(Rigidbody), typeof(CapsuleCollider))]
+    [RequireComponent(typeof(Rigidbody), typeof(BoxCollider))]
     public class PlayerController : MonoBehaviour
     {
         public struct PouncePlan {
@@ -25,11 +25,11 @@ namespace StayClose.Game.Player
         [Header("Movement Settings")]
         [Tooltip("Rýchlosť zakrádania v m/s.")]
         [SerializeField, Min(0f)]
-        private float stealthSpeed = 1.1f;
+        private float stealthSpeed = 0.6f;
         [SerializeField]
-        private float walkSpeed = 1.7f;
+        private float walkSpeed = 1f;
         [SerializeField]
-        private float sprintSpeed = 4.5f;
+        private float sprintSpeed = 2.7f;
         [SerializeField]
         private float jumpForce = 3.535534f;
         [SerializeField, Min(0f)]
@@ -53,7 +53,15 @@ namespace StayClose.Game.Player
         [SerializeField, Range(0f, 75f)] private float maximumSlope = 50f;
         [SerializeField, Min(0f)] private float groundStickSpeed = 0.4f;
         private Vector3 groundNormal = Vector3.up;
-        private Vector3 steepNormal;
+        private Vector3? terrainTiltNormal;
+        private Vector3 groundPoint;
+        private float groundSeatSpeed;
+        private bool uphillBlocked;
+        private readonly RaycastHit[] supportHits = new RaycastHit[16];
+        private Transform groundSupport;
+        private Matrix4x4 groundSupportMatrix;
+        private Vector3 groundVelocity;
+        private Vector3 previousGroundVelocity;
         private float lastGroundedTime = float.NegativeInfinity;
         private float jumpRequestedAt = float.NegativeInfinity;
         private float ignoreGroundUntil;
@@ -94,7 +102,7 @@ namespace StayClose.Game.Player
         private bool ignoreFlightLandingDamage;
 
         private Rigidbody rb;
-        private CapsuleCollider bodyCollider;
+        private BoxCollider bodyCollider;
         private PlayerHunt playerHunt;
         private PlayerStats playerStats;
         private GameInput gameInput;
@@ -116,6 +124,8 @@ namespace StayClose.Game.Player
         public bool IsCreativeMode => creativeMode;
         public bool IsFlying => isFlying;
         public float NoiseMultiplier => noiseMultiplier;
+        internal uint TeleportVersion { get; private set; }
+        internal bool IsJumping { get; private set; }
 
         public void SetNoiseMultiplier(float multiplier) {
             noiseMultiplier = Mathf.Max(0f, multiplier);
@@ -123,7 +133,7 @@ namespace StayClose.Game.Player
 
         private void Awake() {
             rb = GetComponent<Rigidbody>();
-            bodyCollider = GetComponent<CapsuleCollider>();
+            bodyCollider = GetComponent<BoxCollider>();
             // Fyzika liskou neotaca, smer meni iba vstup cez MoveRotation.
             rb.constraints = RigidbodyConstraints.FreezeRotation;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -138,7 +148,7 @@ namespace StayClose.Game.Player
             if (rb == null)
                 rb = GetComponent<Rigidbody>();
             if (bodyCollider == null)
-                bodyCollider = GetComponent<CapsuleCollider>();
+                bodyCollider = GetComponent<BoxCollider>();
         }
 
         void Update() {
@@ -252,6 +262,7 @@ namespace StayClose.Game.Player
                 rb.useGravity = gravityBeforeFlight;
             }
             isFlying = flying;
+            IsJumping = false;
             ignoreFlightLandingDamage = true;
             jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
             rb.linearVelocity = Vector3.zero;
@@ -269,46 +280,123 @@ namespace StayClose.Game.Player
         private void UpdateGroundContact()
         {
             bool previouslyGrounded = isGrounded;
-            isGrounded = false;
-            groundNormal = Vector3.up;
-            steepNormal = Vector3.zero;
+            bool previouslyBlocked = uphillBlocked;
+            Transform previousSupport = groundSupport;
+            previousGroundVelocity = groundVelocity;
             if (previouslyGrounded)
-                takeoffSpeed = GetHorizontalSpeed();
+            {
+                Vector3 relativeVelocity = rb.linearVelocity - groundVelocity;
+                takeoffSpeed = new Vector2(relativeVelocity.x, relativeVelocity.z).magnitude;
+            }
+
+            isGrounded = false;
+            uphillBlocked = false;
+            groundSeatSpeed = 0f;
+            groundNormal = Vector3.up;
+            terrainTiltNormal = null;
+            groundVelocity = Vector3.zero;
+            groundSupport = null;
             if (isPouncing || Time.time < ignoreGroundUntil || (!previouslyGrounded && rb.linearVelocity.y > 1f))
                 return;
 
-            GetWorldCapsule(rb.position, rb.rotation, out Vector3 first, out Vector3 second, out float radius);
+            Quaternion rotation = rb.rotation;
+            GetWorldBox(rb.position, rotation, out Vector3 center, out Vector3 halfExtents);
             const float lift = 0.05f;
-            RaycastHit[] hits = Physics.CapsuleCastAll(first + Vector3.up * lift, second + Vector3.up * lift,
-                Mathf.Max(0.01f, radius - 0.02f), Vector3.down, groundProbeDistance + lift,
-                groundMask, QueryTriggerInteraction.Ignore);
-            float nearest = float.PositiveInfinity;
-            float nearestSteep = float.PositiveInfinity;
-            float minimumNormal = Mathf.Cos(maximumSlope * Mathf.Deg2Rad);
-            foreach (RaycastHit hit in hits)
+            const float skin = 0.02f;
+            Vector3 probeExtents = InsetBox(halfExtents, skin);
+            int count = Physics.BoxCastNonAlloc(center + Vector3.up * lift, probeExtents, Vector3.down,
+                supportHits, rotation, groundProbeDistance + lift, groundMask, QueryTriggerInteraction.Ignore);
+            RaycastHit support = default;
+            for (int i = 0; i < count; i++)
             {
-                if (!IsPounceObstacle(hit.collider) || hit.collider.GetComponentInParent<PreyController>() != null)
+                RaycastHit hit = supportHits[i];
+                if (hit.distance <= 0f || hit.normal.y < 0.25f || !CanUseGround(hit.collider))
                     continue;
-                if (hit.normal.y < minimumNormal)
-                {
-                    if (hit.normal.y > 0.01f && hit.distance < nearestSteep)
-                    {
-                        steepNormal = hit.normal;
-                        nearestSteep = hit.distance;
-                    }
-                    continue;
-                }
-                if (hit.distance >= nearest)
-                    continue;
-                nearest = hit.distance;
-                groundNormal = hit.normal;
-                isGrounded = true;
+                if (!support.collider || hit.distance < support.distance)
+                    support = hit;
             }
-            if (isGrounded)
-                lastGroundedTime = Time.time;
+            if (!support.collider)
+                return;
+
+            float inset = BoxRadius(halfExtents - probeExtents, rotation, support.normal);
+            float gap = support.distance - lift - inset / support.normal.y;
+            float slope = Vector3.Angle(Vector3.up, support.normal);
+            float limit = previouslyBlocked ? Mathf.Max(0f, maximumSlope - 3f) : maximumSlope;
+            groundNormal = support.normal;
+            groundPoint = support.point;
+            uphillBlocked = slope > limit;
+            // Only let steep ground support the body near physical contact.
+            if (uphillBlocked && gap > 0.025f)
+                return;
+
+            isGrounded = true;
+            if (gap <= 0.015f)
+                IsJumping = false;
+            lastGroundedTime = Time.time;
+            groundSeatSpeed = gap > 0.003f ? Mathf.Min(groundStickSpeed, gap / Time.fixedDeltaTime) : 0f;
+            UpdateGroundVelocity(support, previousSupport);
+            if (support.collider is TerrainCollider terrain)
+                terrainTiltNormal = SampleTerrainNormal(terrain);
+        }
+
+        private Vector3 SampleTerrainNormal(TerrainCollider terrain)
+        {
+            const float halfWidth = 0.08f;
+            const float halfLength = 0.17f;
+            Vector3 right = rb.rotation * Vector3.right;
+            Vector3 forward = rb.rotation * Vector3.forward;
+            Vector3 center = rb.position;
+            float frontLeft = TerrainHeight(terrain, center - right * halfWidth + forward * halfLength);
+            float frontRight = TerrainHeight(terrain, center + right * halfWidth + forward * halfLength);
+            float backLeft = TerrainHeight(terrain, center - right * halfWidth - forward * halfLength);
+            float backRight = TerrainHeight(terrain, center + right * halfWidth - forward * halfLength);
+            float sideRise = (frontRight - frontLeft + backRight - backLeft) / (4f * halfWidth);
+            float forwardRise = (frontLeft - backLeft + frontRight - backRight) / (4f * halfLength);
+            return (Vector3.up - right * sideRise - forward * forwardRise).normalized;
+        }
+
+        private float TerrainHeight(TerrainCollider terrain, Vector3 point)
+        {
+            float height = GetGroundHeight(point);
+            point.y = height + 0.12f;
+            return terrain.Raycast(new Ray(point, Vector3.down), out RaycastHit hit, 0.24f) ? hit.point.y : height;
+        }
+
+        private void UpdateGroundVelocity(RaycastHit hit, Transform previousSupport)
+        {
+            Rigidbody surfaceBody = hit.rigidbody;
+            groundSupport = surfaceBody ? surfaceBody.transform : hit.collider.transform;
+            Matrix4x4 matrix = surfaceBody
+                ? Matrix4x4.TRS(surfaceBody.position, surfaceBody.rotation, groundSupport.lossyScale)
+                : groundSupport.localToWorldMatrix;
+            // Use the ground under the body so the capsule's front/back hit does not change its carry speed.
+            bool dynamic = surfaceBody && !surfaceBody.isKinematic;
+            if (dynamic || (previousSupport == groundSupport && matrix != groundSupportMatrix))
+            {
+                Vector3 point = rb.position;
+                point.y -= Vector3.Dot(point - hit.point, groundNormal) / groundNormal.y;
+                if (dynamic)
+                    groundVelocity = surfaceBody.GetPointVelocity(point);
+                else
+                {
+                    Vector3 localPoint = matrix.inverse.MultiplyPoint3x4(point);
+                    Vector3 previousPoint = groundSupportMatrix.MultiplyPoint3x4(localPoint);
+                    groundVelocity = (point - previousPoint) / Time.fixedDeltaTime;
+                }
+            }
+            if (previousSupport != groundSupport)
+                previousGroundVelocity = Vector3.zero;
+            groundSupportMatrix = matrix;
         }
 
         public bool IsGrounded => isGrounded;
+        internal Vector3? TerrainTiltNormal => isGrounded ? terrainTiltNormal : null;
+        internal float MaximumSlope => maximumSlope;
+        internal float GetGroundHeight(Vector3 point) =>
+            point.y - Vector3.Dot(point - groundPoint, groundNormal) / groundNormal.y;
+        private Vector3 GetGroundRelativeVelocity() => isGrounded
+            ? Vector3.ProjectOnPlane(rb.linearVelocity - groundVelocity, groundNormal)
+            : Vector3.zero;
 
         public float GetHorizontalSpeed()
         {
@@ -331,8 +419,8 @@ namespace StayClose.Game.Player
 
         private void StopHorizontalMovement() {
             if (isGrounded && !isPouncing && !isFlying) {
-                rb.linearVelocity = Vector3.zero;
-                rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
+                rb.linearVelocity = groundVelocity - Vector3.up * groundSeatSpeed;
+                rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
                 return;
             }
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
@@ -343,17 +431,11 @@ namespace StayClose.Game.Player
             Quaternion viewRotation = GetViewRotation();
             bool aiming = playerHunt != null && playerHunt.IsAiming();
             bool faceView = aiming || (playerCamera != null && playerCamera.IsFirstPerson);
-            Vector2 movement = input;
-            if (faceView && !IsSprinting())
-            {
-                movement.x *= sidewaysMultiplier;
-                if (movement.y < 0f)
-                    movement.y *= backwardsMultiplier;
-            }
+            Vector2 movement = GetDirectionalInput(input, faceView, IsSprinting());
             Vector3 direction = viewRotation * new Vector3(movement.x, 0f, movement.y);
             Vector3 facing = faceView ? viewRotation * Vector3.forward : direction;
             float alignment = 1f;
-            if (facing.sqrMagnitude > 0.0001f)
+            if (!IsJumping && facing.sqrMagnitude > 0.0001f)
             {
                 float rotationSpeed = aiming ? carefulTurnSpeed : turnSpeed;
                 Quaternion rotation = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(facing),
@@ -369,42 +451,32 @@ namespace StayClose.Game.Player
             Vector3 desired = direction * speed * alignment;
             if (isGrounded && desired.sqrMagnitude > 0.0001f)
                 desired = Vector3.ProjectOnPlane(desired, groundNormal).normalized * desired.magnitude;
-            else if (steepNormal.sqrMagnitude > 0.01f)
-            {
-                Vector3 uphill = Vector3.ProjectOnPlane(Vector3.up, steepNormal);
-                uphill.y = 0f;
-                uphill.Normalize();
-                float climb = Vector3.Dot(desired, uphill);
-                if (climb > 0f)
-                    desired -= uphill * climb;
-            }
 
-            Vector3 current = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            Vector3 relativeVelocity = rb.linearVelocity - (isGrounded ? previousGroundVelocity : Vector3.zero);
+            Vector3 current = new Vector3(relativeVelocity.x, 0f, relativeVelocity.z);
             Vector3 targetVelocity = new Vector3(desired.x, 0f, desired.z);
             bool slowing = targetVelocity.sqrMagnitude < current.sqrMagnitude || Vector3.Dot(current, targetVelocity) < 0f;
             float response = isGrounded ? (slowing ? braking : acceleration) : airAcceleration;
             Vector3 horizontal = Vector3.MoveTowards(current, targetVelocity, response * Time.fixedDeltaTime);
+            if (uphillBlocked)
+            {
+                Vector3 uphill = new Vector3(-groundNormal.x, 0f, -groundNormal.z).normalized;
+                horizontal -= uphill * Mathf.Max(0f, Vector3.Dot(horizontal, uphill));
+            }
             float vertical = rb.linearVelocity.y;
-            Vector3 stick = Vector3.zero;
             if (isGrounded)
             {
                 vertical = -(groundNormal.x * horizontal.x + groundNormal.z * horizontal.z) / groundNormal.y;
-                bool standing = targetVelocity.sqrMagnitude < 0.0001f && horizontal.sqrMagnitude < 0.0001f;
-                if (standing)
-                {
-                    rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
-                }
-                else
-                {
-                    stick = -groundNormal * groundStickSpeed;
-                    rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
-                }
+                // Close probe gaps vertically so mismatched contacts cannot push the fox uphill.
+                vertical -= groundSeatSpeed;
+                rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
             }
 
             // Naklad sa aplikuje v PlayerStats. Pri tlaceni do steny sprint neuctujeme.
             if (IsSprinting() && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
-            rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z) + stick;
+            rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z)
+                + (isGrounded ? groundVelocity : Vector3.zero);
         }
 
         private void FindMovementReference() {
@@ -414,6 +486,17 @@ namespace StayClose.Game.Player
 
             movementReference = mainCamera.transform;
             playerCamera = mainCamera.GetComponent<PlayerCamera>();
+        }
+
+        private Vector2 GetDirectionalInput(Vector2 input, bool faceView, bool sprinting)
+        {
+            if (faceView && !sprinting)
+            {
+                input.x *= sidewaysMultiplier;
+                if (input.y < 0f)
+                    input.y *= backwardsMultiplier;
+            }
+            return input;
         }
 
         private Quaternion GetViewRotation() {
@@ -431,10 +514,15 @@ namespace StayClose.Game.Player
             if (movementLocked)
                 return 0f;
 
+            return GetMovementSpeed(IsSprinting());
+        }
+
+        private float GetMovementSpeed(bool sprinting)
+        {
             float speed = walkSpeed;
             if (playerHunt != null && playerHunt.IsAiming())
                 speed = walkSpeed * pounceMoveMultiplier;
-            else if (IsSprinting())
+            else if (sprinting)
                 speed = sprintSpeed;
             else if (IsCrouching())
                 speed = stealthSpeed;
@@ -443,10 +531,27 @@ namespace StayClose.Game.Player
         }
 
         public bool IsSprinting() {
-            return !movementLocked && !isPouncing && !IsCrouching() && currentInput.sqrMagnitude > 0.01f
-                && isGrounded && (gameInput == null || gameInput.GameplayEnabled)
+            return isGrounded && WantsSprint();
+        }
+
+        private bool HasLocomotionInput => !movementLocked && !isPouncing && !isFlying && !IsDead()
+            && currentInput.sqrMagnitude > 0.01f && (gameInput == null || gameInput.GameplayEnabled);
+
+        private bool WantsSprint() => HasLocomotionInput && !IsCrouching()
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
                 && (playerStats == null || playerStats.CanSpendStamina(GetSprintStaminaCost()));
+
+        internal float GetLocomotionInput(out bool sprinting)
+        {
+            sprinting = WantsSprint();
+            if (!HasLocomotionInput)
+                return 0f;
+
+            bool faceView = (playerHunt != null && playerHunt.IsAiming())
+                || (playerCamera != null && playerCamera.IsFirstPerson);
+            Vector2 input = GetDirectionalInput(currentInput, faceView, sprinting);
+            float pace = GetMovementSpeed(sprinting) * Mathf.Clamp01(input.magnitude);
+            return faceView && input.y < -0.01f && !sprinting ? -pace : pace;
         }
 
         private float GetSprintStaminaCost() {
@@ -464,8 +569,13 @@ namespace StayClose.Game.Player
                 Vector3 velocity = rb.linearVelocity;
                 rb.linearVelocity = new Vector3(velocity.x, Mathf.Max(0f, velocity.y), velocity.z);
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
-                takeoffSpeed = GetHorizontalSpeed();
+                Vector3 relativeVelocity = velocity - groundVelocity;
+                takeoffSpeed = new Vector2(relativeVelocity.x, relativeVelocity.z).magnitude;
                 isGrounded = false;
+                IsJumping = true;
+                uphillBlocked = false;
+                groundSupport = null;
+                groundVelocity = Vector3.zero;
                 lastGroundedTime = float.NegativeInfinity;
                 ignoreGroundUntil = Time.time + 0.15f;
                 return true;
@@ -474,13 +584,12 @@ namespace StayClose.Game.Player
         }
 
         public bool IsMoving() {
-            return !movementLocked && !isPouncing && isGrounded && GetHorizontalSpeed() > 0.06f;
+            return !movementLocked && !isPouncing && GetGroundRelativeVelocity().sqrMagnitude > 0.06f * 0.06f;
         }
 
         public bool IsMovingBackwards()
         {
-            Vector3 velocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-            return IsMoving() && Vector3.Dot(transform.forward, velocity) < -0.05f;
+            return IsMoving() && Vector3.Dot(transform.forward, GetGroundRelativeVelocity()) < -0.05f;
         }
 
         public bool IsPouncing() {
@@ -518,8 +627,6 @@ namespace StayClose.Game.Player
 
             if (direction.sqrMagnitude > 0.0001f)
                 plan.Rotation = Quaternion.LookRotation(direction, Vector3.up);
-            GetWorldCapsule(plan.Start, plan.Rotation, out Vector3 pointA, out Vector3 pointB, out float radius);
-            float bottomOffset = plan.Start.y - (Mathf.Min(pointA.y, pointB.y) - radius);
             float probeHeight = Mathf.Max(pounceHeight, plan.Height) + groundRayDistance;
             // Skok povolime aj bez podlahy pod cielom. Po nom znovu posobi gravitacia.
             plan.IsClear = true;
@@ -529,12 +636,11 @@ namespace StayClose.Game.Player
             plan.HasGround = true;
             plan.GroundPoint = ground.point;
             plan.GroundNormal = ground.normal;
-            plan.Landing.y = ground.point.y + bottomOffset + pounceSkin;
-            // Na svahu musi ostat nad zemou cela vodorovna kapsula, nielen jej stred.
-            GetWorldCapsule(plan.Landing, plan.Rotation, out pointA, out pointB, out radius);
-            float clearance = Mathf.Min(Vector3.Dot(pointA - ground.point, ground.normal),
-                Vector3.Dot(pointB - ground.point, ground.normal)) - radius;
-            plan.Landing.y += Mathf.Max(0f, (pounceSkin - clearance) / ground.normal.y);
+            // Position the entire box above the landing plane, including its lowest corner.
+            GetWorldBox(plan.Landing, plan.Rotation, out Vector3 center, out Vector3 halfExtents);
+            float clearance = Vector3.Dot(center - ground.point, ground.normal)
+                - BoxRadius(halfExtents, plan.Rotation, ground.normal);
+            plan.Landing.y += (pounceSkin - clearance) / ground.normal.y;
             // Vyssi ciel nesmie automaticky zvysit vysku nad povolene nabitie.
             plan.IsClear = plan.Landing.y - plan.Start.y <= plan.Height;
             return plan.IsClear;
@@ -554,6 +660,7 @@ namespace StayClose.Game.Player
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
+            IsJumping = false;
             isPouncing = true;
             return true;
         }
@@ -575,7 +682,7 @@ namespace StayClose.Game.Player
             bool foundGround = false;
             for (int i = 0; i < count; i++) {
                 RaycastHit hit = pounceHits[i];
-                if (!IsPounceObstacle(hit.collider) || hit.normal.y < 0.5f || hit.distance >= nearest)
+                if (!CanCollideWith(hit.collider) || hit.normal.y < 0.5f || hit.distance >= nearest)
                     continue;
                 if (hit.collider.GetComponentInParent<PreyController>() != null
                     || hit.collider.GetComponentInParent<PlayerController>() != null)
@@ -623,44 +730,52 @@ namespace StayClose.Game.Player
             if (distance <= 0.0001f)
                 return distance;
 
-            GetWorldCapsule(position, rotation, out Vector3 pointA, out Vector3 pointB, out float radius);
+            GetWorldBox(position, rotation, out Vector3 center, out Vector3 halfExtents);
             Vector3 direction = step / distance;
-            // Mensia kapsula a odstup zabranuju zachyteniu o zem uz pri odraze.
-            int count = Physics.CapsuleCastNonAlloc(pointA, pointB, Mathf.Max(0.001f, radius - pounceSkin),
-                direction, pounceHits, distance + pounceSkin, ~0, QueryTriggerInteraction.Ignore);
+            // Inset the box so the pounce sweep does not catch on the ground at takeoff.
+            int count = Physics.BoxCastNonAlloc(center, InsetBox(halfExtents, pounceSkin), direction,
+                pounceHits, rotation, distance + pounceSkin, ~0, QueryTriggerInteraction.Ignore);
             if (count == pounceHits.Length)
                 return 0f;
 
             float clearDistance = distance;
             for (int i = 0; i < count; i++) {
                 RaycastHit hit = pounceHits[i];
-                if (!IsPounceObstacle(hit.collider) || Vector3.Dot(direction, hit.normal) >= 0f)
+                if (!CanCollideWith(hit.collider) || Vector3.Dot(direction, hit.normal) >= 0f)
                     continue;
                 clearDistance = Mathf.Min(clearDistance, Mathf.Max(0f, hit.distance - pounceSkin));
             }
             return clearDistance;
         }
 
-        private bool IsPounceObstacle(Collider other) {
+        private bool CanCollideWith(Collider other) {
             return other != null && other.attachedRigidbody != rb && !other.transform.IsChildOf(transform)
                 && !Physics.GetIgnoreLayerCollision(gameObject.layer, other.gameObject.layer)
+                && (other.excludeLayers.value & (1 << gameObject.layer)) == 0
                 && !Physics.GetIgnoreCollision(bodyCollider, other);
         }
 
-        private void GetWorldCapsule(Vector3 position, Quaternion rotation,
-            out Vector3 pointA, out Vector3 pointB, out float radius) {
+        private bool CanUseGround(Collider other) => CanCollideWith(other)
+            && other.GetComponentInParent<PreyController>() == null;
+
+        private void GetWorldBox(Vector3 position, Quaternion rotation,
+            out Vector3 center, out Vector3 halfExtents) {
             Vector3 scale = transform.lossyScale;
-            scale = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
-            int axis = bodyCollider.direction;
-            float radiusScale = axis == 0 ? Mathf.Max(scale.y, scale.z)
-                : axis == 1 ? Mathf.Max(scale.x, scale.z) : Mathf.Max(scale.x, scale.y);
-            radius = bodyCollider.radius * radiusScale;
-            Vector3 localAxis = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
-            float halfSegment = Mathf.Max(0f, bodyCollider.height * scale[axis] * 0.5f - radius);
-            Vector3 center = position + rotation * Vector3.Scale(bodyCollider.center, transform.lossyScale);
-            Vector3 offset = rotation * localAxis * halfSegment;
-            pointA = center + offset;
-            pointB = center - offset;
+            center = position + rotation * Vector3.Scale(bodyCollider.center, scale);
+            Vector3 absScale = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+            halfExtents = Vector3.Scale(bodyCollider.size * 0.5f, absScale);
+        }
+
+        private static Vector3 InsetBox(Vector3 halfExtents, float skin) => new Vector3(
+            Mathf.Max(0.001f, halfExtents.x - skin),
+            Mathf.Max(0.001f, halfExtents.y - skin),
+            Mathf.Max(0.001f, halfExtents.z - skin));
+
+        private static float BoxRadius(Vector3 halfExtents, Quaternion rotation, Vector3 direction)
+        {
+            Vector3 local = Quaternion.Inverse(rotation) * direction;
+            return halfExtents.x * Mathf.Abs(local.x) + halfExtents.y * Mathf.Abs(local.y)
+                + halfExtents.z * Mathf.Abs(local.z);
         }
 
         private void FinishPounce() {
@@ -683,6 +798,12 @@ namespace StayClose.Game.Player
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             currentInput = Vector2.zero;
+            TeleportVersion++;
+            isGrounded = false;
+            IsJumping = false;
+            uphillBlocked = false;
+            groundSupport = null;
+            groundVelocity = previousGroundVelocity = Vector3.zero;
             jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
             ignoreGroundUntil = 0f;
             takeoffSpeed = 0f;
@@ -692,6 +813,7 @@ namespace StayClose.Game.Player
         }
 
         private void OnDisable() {
+            IsJumping = false;
             if (isFlying)
                 SetFlying(false);
             if (isPouncing)

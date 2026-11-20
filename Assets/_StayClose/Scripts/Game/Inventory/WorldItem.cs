@@ -22,41 +22,47 @@ namespace StayClose.Game.Inventory
         private ScentTarget highlight;
         private bool collected;
         [SerializeField, Min(0f)] private float dropHeight = 0.25f;
-        [SerializeField, Min(0.05f)] private float dropDuration = 0.35f;
-        private Vector3 landingPosition;
+        private Vector3? landingPosition;
         private bool falling;
 
-        public Bounds GetRestingBounds()
-        {
-            Bounds bounds = Shape.bounds;
-            if (falling)
-                bounds.center += landingPosition - transform.position;
-            return bounds;
-        }
+        internal bool IsFallingIntoVoid => falling && !landingPosition.HasValue;
+
+        internal void SetDropLanding(Vector3? position) => landingPosition = position;
 
         public void PlayDropAnimation()
         {
-            landingPosition = transform.position;
             StartCoroutine(AnimateDrop());
         }
 
         private System.Collections.IEnumerator AnimateDrop()
         {
             falling = true;
+            Vector3 start = transform.position + Vector3.up * dropHeight;
+            float endHeight = landingPosition?.y ?? (start.y - WorldController.DropFallDepth);
+            float gravity = Mathf.Max(0.01f, -Physics.gravity.y);
+            transform.position = start;
             float elapsed = 0f;
-            while (elapsed < dropDuration)
+            while (transform.position.y > endHeight)
             {
-                float progress = elapsed / dropDuration;
-                transform.position = landingPosition + Vector3.up * dropHeight * (1f - progress * progress);
-                elapsed += Time.deltaTime;
                 yield return null;
+                elapsed += Time.deltaTime;
+                Vector3 position = start;
+                position.y = Mathf.Max(endHeight, start.y - 0.5f * gravity * elapsed * elapsed);
+                transform.position = position;
             }
-            transform.position = landingPosition;
+
+            if (IsFallingIntoVoid)
+            {
+                RemoveFromWorld();
+                yield break;
+            }
+            transform.position = landingPosition.Value;
             falling = false;
         }
 
         private WorldController world;
         public ItemData Definition => definition;
+        internal bool IsFood => definition != null && definition.IsEdible;
         public BoxCollider Shape => GetComponent<BoxCollider>();
 
         private void Awake() => highlight = GetComponent<ScentTarget>();
@@ -91,7 +97,7 @@ namespace StayClose.Game.Inventory
 
         public override void Interact(PlayerInteraction player)
         {
-            if (CanInteract(player)) player.GetInventory().TryPickup(this);
+            if (!IsFood && CanInteract(player)) player.GetInventory().TryPickup(this);
         }
 
         public bool TryEat(PlayerStats player)
@@ -130,7 +136,8 @@ namespace StayClose.Game.Inventory
         {
             if (string.IsNullOrEmpty(objectId)) objectId = Guid.NewGuid().ToString("N");
             return new WorldItemSaveData { objectId = objectId, item = GetItem().CaptureState(),
-                position = falling ? landingPosition : transform.position, rotation = transform.rotation, scale = transform.lossyScale };
+                position = falling ? landingPosition.GetValueOrDefault(transform.position) : transform.position,
+                rotation = transform.rotation, scale = transform.lossyScale };
         }
     }
 }

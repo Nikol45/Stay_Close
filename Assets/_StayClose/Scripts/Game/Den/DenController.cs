@@ -18,6 +18,7 @@ namespace StayClose.Game.Den
     {
         // Reference to the BoxCollider that defines the sleep zone within the den.
         [SerializeField] private BoxCollider sleepZone;
+        [SerializeField] private BoxCollider entranceTarget;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
         private ItemContainer storage;
         private FoodDecay decay;
@@ -137,7 +138,7 @@ namespace StayClose.Game.Den
             }
 
             // Assign the player tag to the player object in the scene.
-            playerBody = playerStats.GetComponent<CapsuleCollider>();
+            playerBody = playerStats.GetComponent<BoxCollider>();
             playerController = playerStats.GetComponent<PlayerController>();
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
@@ -151,11 +152,13 @@ namespace StayClose.Game.Den
 
             if (playerBody == null || playerBody.isTrigger)
             {
-                Debug.LogError("DenController: The object tagged 'Player' needs a " + "non-trigger CapsuleCollider on the same object.", this);
+                Debug.LogError("DenController: The object tagged 'Player' needs a non-trigger BoxCollider on the same object.", this);
 
                 enabled = false;
             }
         }
+
+        internal bool IsEntranceTarget(Collider hit) => hit == entranceTarget;
 
         public override bool CanInteract(PlayerInteraction player)
         {

@@ -14,7 +14,11 @@ namespace StayClose.Game.World
     {
         [SerializeField] private GameConfig config;
         [SerializeField] private LayerMask groundLayers = ~(1 << 8);
-        [SerializeField, Min(0.2f)] private float dropDistance = 1.2f;
+        [Tooltip("Maximum horizontal distance to the aimed drop point before scatter.")]
+        [SerializeField, Min(0.2f)] private float dropDistance = 1f;
+        private const float MinDropOffset = 0.2f;
+        private const float MaxDropOffset = 0.5f;
+        internal const float DropFallDepth = 50f;
         private FoodDecay decay;
         private readonly HashSet<WorldItem> items = new HashSet<WorldItem>();
         private Transform lootRoot;
@@ -105,17 +109,20 @@ namespace StayClose.Game.World
             if (source == null || player == null || config == null) return false;
             List<ItemInstance> selection = source.GetSelection(slot, quantity);
             if (selection == null || selection.Count != quantity || quantity < 1) return false;
+            Vector3 dropPoint = GetDropPoint(player);
             var pending = new List<WorldItem>();
             try
             {
                 foreach (ItemInstance item in selection)
                 {
                     WorldItem prefab = config.FindItemPrefab(item.GetDefinition().Id);
-                    if (prefab == null || !FindDropPosition(prefab, player, pending, out Vector3 position))
+                    if (prefab == null || prefab.Shape == null)
                     { DiscardPrepared(pending); return false; }
-                    WorldItem dropped = Instantiate(prefab, position, Quaternion.identity, LootRoot);
+                    var (position, rotation, landing) = GetDropPose(prefab, player, dropPoint);
+                    WorldItem dropped = Instantiate(prefab, position, rotation, LootRoot);
                     dropped.gameObject.SetActive(false);
                     dropped.Initialize(item, Guid.NewGuid().ToString("N"));
+                    dropped.SetDropLanding(landing);
                     pending.Add(dropped);
                 }
             }
@@ -136,40 +143,85 @@ namespace StayClose.Game.World
             return true;
         }
 
-        private bool FindDropPosition(WorldItem prefab, Transform player, List<WorldItem> pending, out Vector3 position)
+        private Vector3 GetDropPoint(Transform player)
         {
-            position = default;
+            Camera camera = Camera.main;
+            if (camera == null)
+                return player.position + Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized * dropDistance;
+
+            Ray aim = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            float rayLength = Vector3.Distance(aim.origin, player.position) + dropDistance + 1.5f;
+            if (TryFindDropSurface(aim, rayLength, player, out RaycastHit hit))
+            {
+                Vector3 offset = Vector3.ProjectOnPlane(hit.point - player.position, Vector3.up);
+                return player.position + Vector3.ClampMagnitude(offset, dropDistance);
+            }
+
+            Vector3 forward = Vector3.ProjectOnPlane(aim.direction, Vector3.up);
+            if (forward.sqrMagnitude < 0.0001f)
+                forward = Vector3.ProjectOnPlane(player.forward, Vector3.up);
+            return player.position + forward.normalized * dropDistance;
+        }
+
+        private (Vector3 position, Quaternion rotation, Vector3? landing) GetDropPose(WorldItem prefab, Transform player, Vector3 dropPoint)
+        {
             BoxCollider shape = prefab.Shape;
-            if (shape == null) return false;
             Vector3 scale = prefab.transform.localScale;
             Vector3 half = Vector3.Scale(shape.size * 0.5f, scale);
             Vector3 center = Vector3.Scale(shape.center, scale);
-            Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
-            for (int attempt = 0; attempt < 24; attempt++)
-            {
-                Vector3 direction = Quaternion.Euler(0f, (attempt % 8) * 45f, 0f) * forward;
-                Vector3 origin = player.position + direction * (dropDistance + (attempt / 8) * 0.5f) + Vector3.up * 1.5f;
-                if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 3f, groundLayers, QueryTriggerInteraction.Ignore)
-                    || hit.normal.y < 0.85f || hit.collider.transform.IsChildOf(player)) continue;
-                Vector3 candidate = hit.point + Vector3.up * (half.y - center.y);
-                Bounds bounds = new Bounds(candidate + center, half * 2f);
-                // Mala tolerancia odstrani dotyk s podlahou, nie skutocne prekazky.
-                if (Physics.CheckBox(bounds.center + Vector3.up * 0.003f, half * 0.96f,
-                    Quaternion.identity, groundLayers, QueryTriggerInteraction.Ignore)) continue;
-                bool blocked = false;
-                foreach (WorldItem existing in items)
-                    if (existing != null && existing.Shape != null && bounds.Intersects(existing.GetRestingBounds())) { blocked = true; break; }
-                foreach (WorldItem staged in pending)
-                {
-                    BoxCollider box = staged.Shape;
-                    Bounds other = new Bounds(staged.transform.TransformPoint(box.center), Vector3.Scale(box.size, staged.transform.lossyScale));
-                    if (bounds.Intersects(other)) { blocked = true; break; }
-                }
-                if (blocked) continue;
-                position = candidate;
+            float angle = UnityEngine.Random.Range(0f, 360f);
+            float radius = UnityEngine.Random.Range(MinDropOffset, MaxDropOffset);
+            Vector3 point = dropPoint + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
+            point = KeepDropInFrontOfWall(player, point, Mathf.Max(half.x, half.z));
+
+            const float probeHeight = 0.5f;
+            var probe = new Ray(point + Vector3.up * probeHeight, Vector3.down);
+            // Probe higher only when the low probe misses, for terrain rising above the release point.
+            var upperProbe = new Ray(point + Vector3.up * 1.5f, Vector3.down);
+            bool foundGround = TryFindDropSurface(probe, DropFallDepth + probeHeight, player, out RaycastHit hit)
+                || TryFindDropSurface(upperProbe, 1.5f - probeHeight, player, out hit);
+            if (!foundGround || hit.normal.y <= 0f)
+                return (point, Quaternion.identity, null);
+
+            Quaternion rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+            Vector3 landing = hit.point + rotation * (Vector3.up * half.y - center);
+            Vector3 position = landing;
+            position.y = Mathf.Max(point.y, landing.y);
+            return (position, rotation, landing);
+        }
+
+        private Vector3 KeepDropInFrontOfWall(Transform player, Vector3 point, float clearance)
+        {
+            Vector3 offset = point - player.position;
+            float distance = offset.magnitude;
+            if (distance <= 0.001f)
+                return point;
+
+            Vector3 direction = offset / distance;
+            Ray ray = new Ray(player.position + Vector3.up * 0.25f, direction);
+            if (TryFindDropSurface(ray, distance + clearance, player, out RaycastHit hit) && hit.normal.y < 0.1f)
+                return player.position + direction * Mathf.Clamp(hit.distance - clearance, 0f, distance);
+
+            return point;
+        }
+
+        private bool TryFindDropSurface(Ray ray, float distance, Transform player, out RaycastHit surface)
+        {
+            if (!Physics.Raycast(ray, out surface, distance, groundLayers, QueryTriggerInteraction.Ignore))
+                return false;
+            if (!surface.collider.transform.IsChildOf(player) && surface.collider.GetComponentInParent<WorldItem>() == null)
                 return true;
+
+            float nearest = float.PositiveInfinity;
+            foreach (RaycastHit hit in Physics.RaycastAll(ray, distance, groundLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.distance >= nearest || hit.collider.transform.IsChildOf(player)
+                    || hit.collider.GetComponentInParent<WorldItem>() != null)
+                    continue;
+                surface = hit;
+                nearest = hit.distance;
             }
-            return false;
+            return nearest < float.PositiveInfinity;
         }
 
         public WorldSaveData CaptureState()
@@ -177,7 +229,8 @@ namespace StayClose.Game.World
             UpdateFreshness();
             var data = new WorldSaveData();
             foreach (WorldItem item in items)
-                if (item != null && item.gameObject.activeInHierarchy && item.GetItem() != null) data.items.Add(item.CaptureState());
+                if (item != null && item.gameObject.activeInHierarchy && !item.IsFallingIntoVoid && item.GetItem() != null)
+                    data.items.Add(item.CaptureState());
             return data;
         }
 

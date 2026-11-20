@@ -1,4 +1,4 @@
-﻿// Evaluates charge, landing, and hits for the player's hunting pounce.
+// Evaluates charge, landing, and hits for the player's hunting pounce.
 
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,7 +10,7 @@ using StayClose.Game.Core;
 namespace StayClose.Game.Player
 {
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(PlayerController), typeof(CapsuleCollider))]
+    [RequireComponent(typeof(PlayerController), typeof(BoxCollider))]
     public class PlayerHunt : MonoBehaviour
     {
         [Header("Hunt Settings")]
@@ -43,7 +43,7 @@ namespace StayClose.Game.Player
 
         private PlayerController playerController;
         private PlayerStats playerStats;
-        private CapsuleCollider playerCollider;
+        private BoxCollider playerCollider;
         private GameInput gameInput;
         private PounceIndicator indicator;
         private PreyController currentTarget;
@@ -85,7 +85,7 @@ namespace StayClose.Game.Player
                 playerStats = GetComponent<PlayerStats>();
 
             if (playerCollider == null)
-                playerCollider = GetComponent<CapsuleCollider>();
+                playerCollider = GetComponent<BoxCollider>();
             
             if (gameInput == null)
                 gameInput = FindGameInput();

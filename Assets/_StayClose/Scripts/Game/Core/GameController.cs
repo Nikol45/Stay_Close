@@ -111,7 +111,10 @@ namespace StayClose.Game.Core
 
             if (gameInput.WasPausePressed())
             {
-                menuController.Back();
+                if (!paused && IsInventoryOpen)
+                    inventoryPanel.Close();
+                else if (alive || paused)
+                    menuController.Back();
                 return;
             }
 

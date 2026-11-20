@@ -60,11 +60,13 @@ namespace StayClose.Game.Inventory
             if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.IsInventoryOpen))) return;
             for (int i = 0; i < GetContainer().GetCapacity(); i++)
                 if (GameInput.WasSlotPressed(i)) SelectSlot(i);
-            if (GameInput.WasDropPressed()) TryDrop(selectedSlot, 1);
         }
 
         private void LateUpdate()
         {
+            if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.IsInventoryOpen)))
+                TryDrop(selectedSlot, 1);
+
             // Lov ma prednost aj v snimku, v ktorom sa tlacidlo pusti.
             if (!CanUseItems() || container == null || input == null || !input.GameplayEnabled
                 || (hunt != null && hunt.UsesPounceScroll))

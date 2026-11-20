@@ -42,6 +42,7 @@ namespace StayClose.Game.UI
         [SerializeField] private Image bloodVignette;
 
         [Header("Interaction Aim")]
+        [SerializeField] private bool showAimCircle;
         [SerializeField] private Color aimCircleColor = new Color(0.95f, 0.93f, 0.85f, 0.65f);
         [SerializeField] private Color aimTargetColor = new Color(1f, 0.93f, 0.62f, 1f);
         private Image aimCircle;
@@ -92,7 +93,6 @@ namespace StayClose.Game.UI
                 interaction = playerStats.GetComponent<PlayerInteraction>();
                 playerUpgrades = playerStats.GetComponent<PlayerUpgrades>();
             }
-            CreateAimCircle();
             Font font = UIFactory.FindFont(this);
             Canvas screen = UIFactory.FindScreenCanvas(this);
             if (font != null && screen != null)
@@ -176,8 +176,15 @@ namespace StayClose.Game.UI
                 careText.text = nursing ? "Kojenie   E / pohyb: ukončiť" : cubCare.Message;
             }
             RefreshUpgradeTooltip();
-            if (aimCircle == null)
+            if (!showAimCircle)
+            {
+                if (aimCircle != null && aimCircle.gameObject.activeSelf)
+                    aimCircle.gameObject.SetActive(false);
                 return;
+            }
+
+            if (aimCircle == null)
+                CreateAimCircle();
 
             Camera camera = Camera.main;
             bool visible = camera != null && interaction != null && Application.isFocused && Time.timeScale > 0f
