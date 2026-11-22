@@ -18,6 +18,8 @@ namespace StayClose.Game.Core
         public const string PreySpawnPointTag = "PreySpawnPoint";
         public const string PreySpawnerTag = "PreySpawner";
         public const string FrogWaterTag = "FrogWater";
+        public const string HunterTag = "Hunter";
+        public const string StoryControllerTag = "StoryController";
 
         private static readonly Dictionary<string, GameObject[]> frameLookups = new();
         private static int lookupFrame = -1;

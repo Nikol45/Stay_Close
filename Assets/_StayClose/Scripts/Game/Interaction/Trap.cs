@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using StayClose.Game.Core;
+using StayClose.Game.Hunter;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
 
@@ -21,6 +22,7 @@ namespace StayClose.Game.Interaction
         private PlayerStats player;
         private PlayerController playerMovement;
         private GroundTilt playerPaws;
+        private HunterController hunter;
         private bool used;
         private bool holdingPlayer;
 
@@ -41,6 +43,7 @@ namespace StayClose.Game.Interaction
 
             playerMovement = player.GetComponent<PlayerController>();
             playerPaws = player.GetComponentInChildren<GroundTilt>();
+            hunter = HunterController.Find(this);
 
             if (playerPaws == null || playerPaws.Paws == null || playerPaws.Paws.Length == 0)
             {
@@ -116,6 +119,9 @@ namespace StayClose.Game.Interaction
 
             if (playerMovement != null && !playerMovement.IsMovementLocked)
                 StartCoroutine(HoldPlayer());
+
+            if (hunter != null)
+                hunter.HearTrap(transform.position);
 
             Debug.Log("Trap triggered.", this);
         }

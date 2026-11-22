@@ -19,6 +19,7 @@ TagManager:
   - SpawnPoint
   - PreySpawnPoint
   - PreySpawner
+  - StoryController
   layers:
   - Default
   - TransparentFX

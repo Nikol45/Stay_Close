@@ -13,6 +13,8 @@ using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Cub;
 using StayClose.Game.Animals;
+using StayClose.Game.Hunter;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Save
 {
@@ -43,10 +45,14 @@ namespace StayClose.Game.Save
         private CubCare cubCare;
         private GameController gameController;
         private PreySpawner preySpawner;
+        private StoryController story;
+        private HunterController hunter;
         private SaveData latestCheckpoint;
 
         private bool HasFailed => gameController != null && gameController.HasFailed;
         private bool HasPreySpawner => preySpawner != null && preySpawner.isActiveAndEnabled;
+        private bool HasStory => story != null && story.isActiveAndEnabled;
+        private bool HasHunter => hunter != null && hunter.isActiveAndEnabled;
         private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
@@ -77,6 +83,8 @@ namespace StayClose.Game.Save
             if (cub != null) cubCare = cub.GetComponent<CubCare>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             SceneReferences.TryFindUnique(SceneReferences.PreySpawnerTag, this, out preySpawner, false);
+            SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
+            hunter = HunterController.Find(this);
             if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
             if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
             {
@@ -142,12 +150,40 @@ namespace StayClose.Game.Save
         private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, SaveKind.Morning,
             data.progress.currentDay, data.clock.timeOfDay, data.savedAtUtcTicks);
 
-        public bool TryRestoreLatestCheckpoint()
+        public bool TryRestoreAfterMotherDeath()
         {
             if (!isActiveAndEnabled || HasFailed || latestCheckpoint == null)
                 return false;
 
-            return TryRestoreGame(latestCheckpoint);
+            SaveData data = CreateSaveData();
+            data.progress = latestCheckpoint.progress;
+            data.clock = latestCheckpoint.clock;
+            data.playerStats = latestCheckpoint.playerStats;
+            data.playerMovement = latestCheckpoint.playerMovement;
+            data.cubStats = latestCheckpoint.cubStats;
+            data.cubMovement = latestCheckpoint.cubMovement;
+            if (data.hasInventory)
+                LoseHalfOfItems(data.inventory);
+
+            return TryRestoreGame(data);
+        }
+
+        private static void LoseHalfOfItems(ContainerSaveData inventory)
+        {
+            var carried = new List<(SlotSaveData slot, ItemSaveData item)>();
+            foreach (SlotSaveData slot in inventory.slots)
+            {
+                foreach (ItemSaveData item in slot.items)
+                    carried.Add((slot, item));
+            }
+
+            int lostCount = carried.Count / 2;
+            for (int i = 0; i < lostCount; i++)
+            {
+                int index = UnityEngine.Random.Range(0, carried.Count);
+                carried[index].slot.items.Remove(carried[index].item);
+                carried.RemoveAt(index);
+            }
         }
 
         public bool TryGetFailureCheckpoint(out SaveData data)
@@ -181,6 +217,8 @@ namespace StayClose.Game.Save
                 hasWorldItems = world != null,
                 world = world != null ? world.CaptureState() : null,
                 prey = HasPreySpawner ? preySpawner.CaptureState() : null,
+                story = HasStory ? story.CaptureState() : null,
+                hunter = HasHunter ? hunter.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
                 clock = clock.CaptureState(),
                 hasCub = cub != null,
@@ -245,6 +283,8 @@ namespace StayClose.Game.Save
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
                 if (HasPreySpawner) preySpawner.RestoreState(data.prey);
+                if (HasStory) story.RestoreState(data.story);
+                if (HasHunter) hunter.RestoreState(data.hunter);
                 // restore supplies before stats because carried weight affects stamina capacity
                 playerStats.RestoreState(data.playerStats);
                 if (data.hasCub)

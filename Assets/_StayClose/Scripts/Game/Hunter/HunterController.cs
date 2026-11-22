@@ -3,6 +3,7 @@ using UnityEngine.AI;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
+using StayClose.Game.Save;
 using StayClose.Game.UI;
 using StayClose.Game.World;
 
@@ -23,13 +24,17 @@ namespace StayClose.Game.Hunter
             Patrol,
             PostTheftSearch,
             ReturningHome,
-            InvestigateFootsteps
+            InvestigateFootsteps,
+            InvestigateTrap
         }
 
         [Header("Objects Inside This Prefab")]
         [SerializeField] private NavMeshAgent actor;
         [SerializeField] private Transform coopPoint;
         [SerializeField] private Transform[] patrolPoints;
+
+        [Header("Assets")]
+        [SerializeField] private PreyController chickenPrefab;
 
         [Header("Movement")]
         [SerializeField, Min(0.1f)] private float wanderingSpeed = 1f;
@@ -46,6 +51,10 @@ namespace StayClose.Game.Hunter
         [Header("Coop Alarm")]
         [SerializeField, InspectorName("Coop Alarm Range (m)"), Min(0f)] private float hearingRange = 25f;
 
+        [Header("Traps")]
+        [SerializeField, InspectorName("Trap Hearing Range (m)"), Min(0f)] private float trapHearingRange = 60f;
+        [SerializeField, Min(0f)] private float trapCheckTimeout = 20f;
+
         [Header("Combat")]
         [SerializeField, InspectorName("Shot Range (m)"), Min(0f)] private float shotRange = 12f;
         [SerializeField, Min(0f)] private float shotDamage = 20f;
@@ -56,11 +65,13 @@ namespace StayClose.Game.Hunter
         private float suspicion;
         private bool searchingForPlayer;
         private DetectionIndicator detectionIndicator;
+        private SleepIndicator sleepIndicator;
 
         private PlayerStats player;
         private PlayerController playerMovement;
         private Collider playerBody;
         private PreyController[] chickens;
+        private Pose[] chickenStarts;
         private bool[] missing;
         private NavMeshPath path;
 
@@ -128,7 +139,10 @@ namespace StayClose.Game.Hunter
             player.TryGetComponent(out playerBody);
             player.TryGetComponent(out playerMovement);
             chickens = GetComponentsInChildren<PreyController>();
-            
+            chickenStarts = new Pose[chickens.Length];
+            for (int i = 0; i < chickens.Length; i++)
+                chickenStarts[i] = new Pose(chickens[i].transform.position, chickens[i].transform.rotation);
+
             missing = new bool[chickens.Length];
             path = new NavMeshPath();
 
@@ -140,14 +154,86 @@ namespace StayClose.Game.Hunter
             ChangeState(State.Patrol);
         }
 
+        public static HunterController Find(Object context)
+        {
+            return SceneReferences.TryFindUnique(SceneReferences.HunterTag, context, out Transform hunterActor, false)
+                ? hunterActor.GetComponentInParent<HunterController>()
+                : null;
+        }
+
         private void MoveToSpawnPoint()
         {
             SpawnPoint spawn = SpawnPoint.Find(SpawnPointType.Hunter);
-            if (spawn == null || !SpawnPoint.TryFindNavMeshPosition(spawn.transform.position, out Vector3 position))
+            if (spawn != null)
+                PlaceActor(spawn.transform.position, spawn.transform.rotation);
+        }
+
+        private void PlaceActor(Vector3 position, Quaternion rotation)
+        {
+            if (!SpawnPoint.TryFindNavMeshPosition(position, out Vector3 navMeshPosition))
                 return;
 
-            actor.Warp(position);
-            actor.transform.rotation = spawn.transform.rotation;
+            actor.Warp(navMeshPosition);
+            actor.transform.rotation = rotation;
+        }
+
+        public HunterSaveData CaptureState()
+        {
+            var data = new HunterSaveData
+            {
+                state = state.ToString(),
+                position = actor.transform.position,
+                rotation = actor.transform.rotation,
+                lastKnownPosition = lastKnownPosition,
+                patrolIndex = patrolIndex,
+                restTime = restTime,
+                pendingThefts = pendingThefts
+            };
+
+            for (int i = 0; i < chickens.Length; i++)
+            {
+                if (missing[i] || chickens[i] == null)
+                    data.missingChickens.Add(i);
+            }
+
+            return data;
+        }
+
+        public void RestoreState(HunterSaveData data)
+        {
+            if (data == null)
+                return;
+
+            for (int i = 0; i < chickens.Length; i++)
+                RestoreChicken(i, data.missingChickens != null && data.missingChickens.Contains(i));
+
+            PlaceActor(data.position, data.rotation);
+            lastKnownPosition = data.lastKnownPosition;
+            pendingThefts = Mathf.Max(0, data.pendingThefts);
+            suspicion = 0f;
+            noiseTime = 0f;
+
+            ChangeState(System.Enum.TryParse(data.state, out State savedState) ? savedState : State.Patrol);
+            patrolIndex = Mathf.Max(0, data.patrolIndex);
+            restTime = data.restTime;
+        }
+
+        private void RestoreChicken(int index, bool isMissing)
+        {
+            PreyController chicken = chickens[index];
+
+            if (isMissing && chicken != null)
+            {
+                chicken.gameObject.SetActive(false);
+                Destroy(chicken.gameObject);
+            }
+            else if (!isMissing && chicken == null && chickenPrefab != null)
+            {
+                Pose start = chickenStarts[index];
+                chickens[index] = Instantiate(chickenPrefab, start.position, start.rotation, transform);
+            }
+
+            missing[index] = isMissing || chickens[index] == null;
         }
 
         private void Update()
@@ -321,6 +407,13 @@ namespace StayClose.Game.Hunter
                     }
                     break;
 
+                case State.InvestigateTrap:
+                    if (Near(lastKnownPosition, 1.5f) || age >= trapCheckTimeout)
+                        ChangeState(State.Search);
+                    else
+                        MoveToChase(lastKnownPosition);
+                    break;
+
                 case State.Search:
                 case State.PostTheftSearch:
                     bool expanded = state == State.PostTheftSearch;
@@ -421,6 +514,22 @@ namespace StayClose.Game.Hunter
 
             if (noisy)
                 Alarm(noiseTime >= 3f);
+        }
+
+        public void ReportTheft()
+        {
+            pendingThefts++;
+            Alarm(true);
+        }
+
+        public void HearTrap(Vector3 trapPosition)
+        {
+            if (!AgentReady || state == State.ChaseShoot ||
+                Vector3.Distance(actor.transform.position, trapPosition) > trapHearingRange)
+                return;
+
+            lastKnownPosition = trapPosition;
+            ChangeState(State.InvestigateTrap);
         }
 
         private void Alarm(bool strong)
@@ -587,9 +696,21 @@ namespace StayClose.Game.Hunter
             if (next == State.Patrol)
             {
                 patrolIndex = 0;
-                
+
                 restTime = 0f;
             }
+
+            if (next == State.Sleeping)
+                ShowSleepIndicator();
+            else if (sleepIndicator != null)
+                sleepIndicator.Hide();
+        }
+
+        private void ShowSleepIndicator()
+        {
+            if (sleepIndicator == null)
+                sleepIndicator = SleepIndicator.Create(actor.transform, actor.GetComponent<Collider>(), UIFactory.FindFont(this));
+            sleepIndicator.Show();
         }
 
         private void Stop()
@@ -616,6 +737,8 @@ namespace StayClose.Game.Hunter
         {
             if (detectionIndicator != null)
                 detectionIndicator.Hide();
+            if (sleepIndicator != null)
+                sleepIndicator.Hide();
             Stop();
         }
 
@@ -623,6 +746,8 @@ namespace StayClose.Game.Hunter
         {
             if (detectionIndicator != null)
                 Destroy(detectionIndicator.gameObject);
+            if (sleepIndicator != null)
+                Destroy(sleepIndicator.gameObject);
         }
     }
 }

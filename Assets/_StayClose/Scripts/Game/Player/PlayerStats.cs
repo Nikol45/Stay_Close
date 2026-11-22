@@ -1,5 +1,6 @@
 // spravuje zdravie a potreby hráča
 
+using System;
 using UnityEngine;
 using System.Collections;
 using StayClose.Game.Core;
@@ -78,6 +79,8 @@ namespace StayClose.Game.Player
         private bool isExhausted = false;
         private CursorLockMode cursorLockBeforeDeath;
         private bool cursorVisibleBeforeDeath;
+
+        public event Action Drank;
 
         private void Awake()
         {
@@ -243,7 +246,7 @@ namespace StayClose.Game.Player
             Cursor.visible = cursorVisibleBeforeDeath;
 
             // the checkpoint returns the fox to the den with the start-of-day state
-            saveManager.TryRestoreLatestCheckpoint();
+            saveManager.TryRestoreAfterMotherDeath();
             RestoreAfterDeath();
 
             if (hud != null) yield return StartCoroutine(hud.FadeIn(2f));
@@ -262,6 +265,7 @@ namespace StayClose.Game.Player
         public void Drink(float amount)
         {
             hydration = Mathf.Min(maxHydration, hydration + amount);
+            Drank?.Invoke();
         }
 
         public bool CanSpendStamina(float amount) => CanUseStamina() && (IsCreativeMode || HasStamina(GetStaminaCost(amount)));
