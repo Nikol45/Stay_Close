@@ -4,6 +4,7 @@ using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
 using StayClose.Game.UI;
+using StayClose.Game.World;
 
 namespace StayClose.Game.Hunter
 {
@@ -131,11 +132,22 @@ namespace StayClose.Game.Hunter
             missing = new bool[chickens.Length];
             path = new NavMeshPath();
 
+            MoveToSpawnPoint();
             home = actor.transform.position;
             
             lastKnownPosition = coopPoint.position;
             
             ChangeState(State.Patrol);
+        }
+
+        private void MoveToSpawnPoint()
+        {
+            SpawnPoint spawn = SpawnPoint.Find(SpawnPointType.Hunter);
+            if (spawn == null || !SpawnPoint.TryFindNavMeshPosition(spawn.transform.position, out Vector3 position))
+                return;
+
+            actor.Warp(position);
+            actor.transform.rotation = spawn.transform.rotation;
         }
 
         private void Update()

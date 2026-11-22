@@ -26,6 +26,8 @@ namespace StayClose.Game.Interaction
 
         public string GetSourceId() => sourceId;
 
+        public float SurfaceHeight => transform.position.y;
+
         private bool IsWithinDrinkDistance(Vector3 position) {
             int count = Physics.OverlapSphereNonAlloc(position, drinkDistance, nearbyColliders,
                 Physics.AllLayers, QueryTriggerInteraction.Collide);

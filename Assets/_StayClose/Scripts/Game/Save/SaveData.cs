@@ -34,6 +34,7 @@ namespace StayClose.Game.Save
         public PlayerUpgradesSaveData playerUpgrades;
         public bool hasWorldItems;
         public WorldSaveData world;
+        public PreySaveData prey;
     }
 
     public enum SaveKind { Manual, Morning, Recovery }
@@ -160,6 +161,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class PreySaveData
     {
+        public List<string> capturedSpawnIds = new List<string>();
     }
 
     [Serializable]

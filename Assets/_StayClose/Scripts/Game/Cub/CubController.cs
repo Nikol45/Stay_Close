@@ -375,14 +375,16 @@ namespace StayClose.Game.Cub
             rotation = IsReturningHome ? homeRotation : transform.rotation
         };
 
-        public void RestoreState(CubMovementSaveData data)
+        public void RestoreState(CubMovementSaveData data) => PlaceAt(data.position, data.rotation);
+
+        public void PlaceAt(Vector3 position, Quaternion rotation)
         {
             StopReturnHome();
-            transform.SetPositionAndRotation(data.position, data.rotation);
+            transform.SetPositionAndRotation(position, rotation);
             if (body != null)
             {
-                body.position = data.position;
-                body.rotation = data.rotation;
+                body.position = position;
+                body.rotation = rotation;
                 if (!body.isKinematic)
                 {
                     body.linearVelocity = Vector3.zero;

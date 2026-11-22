@@ -12,6 +12,7 @@ using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Cub;
+using StayClose.Game.Animals;
 
 namespace StayClose.Game.Save
 {
@@ -41,9 +42,11 @@ namespace StayClose.Game.Save
         private CubController cub;
         private CubCare cubCare;
         private GameController gameController;
+        private PreySpawner preySpawner;
         private SaveData latestCheckpoint;
 
         private bool HasFailed => gameController != null && gameController.HasFailed;
+        private bool HasPreySpawner => preySpawner != null && preySpawner.isActiveAndEnabled;
         private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
@@ -73,15 +76,45 @@ namespace StayClose.Game.Save
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
             if (cub != null) cubCare = cub.GetComponent<CubCare>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
+            SceneReferences.TryFindUnique(SceneReferences.PreySpawnerTag, this, out preySpawner, false);
             if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
             if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
             {
                 latestCheckpoint = data;
+                return;
             }
-            else if (!TryCreateCheckpoint())
-            {
+
+            MoveFamilyToStartPoints();
+            if (!TryCreateCheckpoint())
                 latestCheckpoint = CreateSaveData();
-            }
+        }
+
+        private void MoveFamilyToStartPoints()
+        {
+            SpawnPoint playerSpawn = SpawnPoint.Find(SpawnPointType.PlayerStart);
+            if (playerSpawn != null)
+                TeleportPlayer(playerSpawn.transform.position, playerSpawn.transform.rotation);
+
+            SpawnPoint cubSpawn = SpawnPoint.Find(SpawnPointType.CubStart);
+            if (cub != null && cubSpawn != null)
+                cub.PlaceAt(cubSpawn.transform.position, cubSpawn.transform.rotation);
+
+            Physics.SyncTransforms();
+            RefreshCamera();
+        }
+
+        private void TeleportPlayer(Vector3 position, Quaternion rotation)
+        {
+            if (playerController != null)
+                playerController.Teleport(position, rotation);
+            else
+                playerStats.transform.SetPositionAndRotation(position, rotation);
+        }
+
+        private static void RefreshCamera()
+        {
+            PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
+            if (camera != null) camera.RefreshAfterRestore();
         }
 
         public bool TryCreateCheckpoint()
@@ -147,6 +180,7 @@ namespace StayClose.Game.Save
                 playerUpgrades = playerUpgrades != null ? playerUpgrades.CaptureState() : null,
                 hasWorldItems = world != null,
                 world = world != null ? world.CaptureState() : null,
+                prey = HasPreySpawner ? preySpawner.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
                 clock = clock.CaptureState(),
                 hasCub = cub != null,
@@ -197,9 +231,7 @@ namespace StayClose.Game.Save
                 clock.RestoreState(data.clock);
                 // restore upgrades before stats because Endurance changes stamina capacity
                 if (data.hasPlayerUpgrades) playerUpgrades.RestoreState(data.playerUpgrades);
-                if (playerController != null)
-                    playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
-                else playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
+                TeleportPlayer(data.playerMovement.position, data.playerMovement.rotation);
                 if (data.hasInventory)
                 {
                     playerInventory.TryRestoreState(data.inventory);
@@ -212,6 +244,7 @@ namespace StayClose.Game.Save
                     den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
+                if (HasPreySpawner) preySpawner.RestoreState(data.prey);
                 // restore supplies before stats because carried weight affects stamina capacity
                 playerStats.RestoreState(data.playerStats);
                 if (data.hasCub)
@@ -220,8 +253,7 @@ namespace StayClose.Game.Save
                     cub.GetStats().RestoreState(data.cubStats);
                 }
                 Physics.SyncTransforms();
-                PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
-                if (camera != null) camera.RefreshAfterRestore();
+                RefreshCamera();
             }
             finally
             {
