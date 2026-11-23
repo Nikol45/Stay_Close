@@ -191,6 +191,7 @@ namespace StayClose.Game.Save
         public int patrolIndex;
         public float restTime;
         public int pendingThefts;
+        public bool lootStolen;
         public List<int> missingChickens = new List<int>();
     }
 

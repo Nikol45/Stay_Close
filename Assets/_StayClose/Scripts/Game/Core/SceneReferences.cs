@@ -20,6 +20,7 @@ namespace StayClose.Game.Core
         public const string FrogWaterTag = "FrogWater";
         public const string HunterTag = "Hunter";
         public const string StoryControllerTag = "StoryController";
+        public const string HunterRouteTag = "HunterRoute";
 
         private static readonly Dictionary<string, GameObject[]> frameLookups = new();
         private static int lookupFrame = -1;

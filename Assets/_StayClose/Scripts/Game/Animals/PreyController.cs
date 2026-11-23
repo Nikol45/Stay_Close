@@ -91,6 +91,7 @@ namespace StayClose.Game.Animals
         private bool isWandering;
         private bool isFleeing;
         private bool caught;
+        private bool catchBlocked;
         private bool navMeshWarning;
 
         private bool isEmerging;
@@ -1295,8 +1296,11 @@ namespace StayClose.Game.Animals
                 !IsWaterEscaping &&
                 !isHiding &&
                 !caught &&
+                !catchBlocked &&
                 isActiveAndEnabled;
         }
+
+        public void SetCatchBlocked(bool blocked) => catchBlocked = blocked;
 
         public bool TryCatch() => TryCatch(null, Vector3.up);
 

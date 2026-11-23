@@ -16,4 +16,4 @@ MonoBehaviour:
   task:
     id: Day10_StealLoot
     title: "Ukradni po\u013eovn\u00edkov \u00falovok"
-    description: "Pri verande vis\u00ed ve\u013ek\u00fd \u00falovok. Stiahni ho a odnes do brloha."
+    description: "Pri chatke vis\u00ed ve\u013ek\u00fd \u00falovok. Ke\u010f po\u013eovn\u00edk sp\u00ed a chr\u00e1pe, dr\u017e E a \u0165ahaj ho. Ke\u010f prestane chr\u00e1pa\u0165, pus\u0165."

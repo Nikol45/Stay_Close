@@ -35,7 +35,18 @@ namespace StayClose.Game.UI
             return indicator;
         }
 
-        internal void Show()
+        internal void SetVisible(bool visible)
+        {
+            if (visible == gameObject.activeSelf)
+                return;
+
+            if (visible)
+                Show();
+            else
+                Hide();
+        }
+
+        private void Show()
         {
             frame = 0;
             frameTimer = 0f;

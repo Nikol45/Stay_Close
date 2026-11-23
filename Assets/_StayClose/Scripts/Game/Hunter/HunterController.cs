@@ -25,7 +25,10 @@ namespace StayClose.Game.Hunter
             PostTheftSearch,
             ReturningHome,
             InvestigateFootsteps,
-            InvestigateTrap
+            InvestigateTrap,
+            CheckingLoot,
+            GorgeSearch,
+            ReturningFromGorge
         }
 
         [Header("Objects Inside This Prefab")]
@@ -55,12 +58,26 @@ namespace StayClose.Game.Hunter
         [SerializeField, InspectorName("Trap Hearing Range (m)"), Min(0f)] private float trapHearingRange = 60f;
         [SerializeField, Min(0f)] private float trapCheckTimeout = 20f;
 
+        [Header("Loot Theft")]
+        [SerializeField, Min(0.1f)] private float lootCheckSpeed = 1.3f;
+        [SerializeField, Min(0f)] private float lootInspectionTime = 4f;
+        [SerializeField, Min(1f)] private float gorgeSearchDuration = 40f;
+        [SerializeField, Min(1f)] private float gorgeTravelTimeout = 300f;
+
+        [Header("Snoring")]
+        [SerializeField, Min(0.1f)] private float snoreDuration = 4f;
+        [SerializeField, Min(0.1f)] private float quietDuration = 2.5f;
+
         [Header("Combat")]
         [SerializeField, InspectorName("Shot Range (m)"), Min(0f)] private float shotRange = 12f;
         [SerializeField, Min(0f)] private float shotDamage = 20f;
 
         private const float CloseDetectionTime = 0.2f;
         private const float SuspicionDecayTime = 2f;
+        private const float LootReachTimeout = 20f;
+        private const float LookAroundSpeed = 90f;
+        private const float TravelStep = 20f;
+        private const float RoutePointRadius = 2f;
         private State state;
         private float suspicion;
         private bool searchingForPlayer;
@@ -68,14 +85,22 @@ namespace StayClose.Game.Hunter
         private SleepIndicator sleepIndicator;
 
         private PlayerStats player;
+        private DayProgression dayProgression;
         private PlayerController playerMovement;
         private Collider playerBody;
         private PreyController[] chickens;
         private Pose[] chickenStarts;
         private bool[] missing;
+        private bool coopClosed;
         private NavMeshPath path;
 
         private Vector3 home;
+        private HunterRoute gorgeRoute;
+        private int routeIndex;
+        private Vector3 lootCheckPosition;
+        private bool lootCheckPending;
+        private bool lootStolen;
+        private float snoreTime;
         private Vector3 lastKnownPosition;
         private float age;
         private float restTime;
@@ -99,6 +124,10 @@ namespace StayClose.Game.Hunter
             actor != null &&
             actor.isActiveAndEnabled &&
             actor.isOnNavMesh;
+
+        public bool IsSleeping => state == State.Sleeping;
+
+        public bool IsSnoring => IsSleeping && snoreTime < snoreDuration;
 
         private void Awake()
         {
@@ -138,11 +167,13 @@ namespace StayClose.Game.Hunter
 
             player.TryGetComponent(out playerBody);
             player.TryGetComponent(out playerMovement);
+            SceneReferences.TryFindUnique(SceneReferences.HunterRouteTag, this, out gorgeRoute, false);
             chickens = GetComponentsInChildren<PreyController>();
             chickenStarts = new Pose[chickens.Length];
             for (int i = 0; i < chickens.Length; i++)
                 chickenStarts[i] = new Pose(chickens[i].transform.position, chickens[i].transform.rotation);
 
+            SetCoopClosed(coopClosed);
             missing = new bool[chickens.Length];
             path = new NavMeshPath();
 
@@ -151,6 +182,21 @@ namespace StayClose.Game.Hunter
             
             lastKnownPosition = coopPoint.position;
             
+            ChangeState(State.Patrol);
+
+            if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false))
+                dayProgression.DayStarted += StartNewDay;
+        }
+
+        private void StartNewDay(int day)
+        {
+            MoveToSpawnPoint();
+            lastKnownPosition = coopPoint.position;
+            suspicion = 0f;
+            noiseTime = 0f;
+            pendingThefts = 0;
+            lootCheckPending = false;
+            lootStolen = false;
             ChangeState(State.Patrol);
         }
 
@@ -187,7 +233,8 @@ namespace StayClose.Game.Hunter
                 lastKnownPosition = lastKnownPosition,
                 patrolIndex = patrolIndex,
                 restTime = restTime,
-                pendingThefts = pendingThefts
+                pendingThefts = pendingThefts,
+                lootStolen = lootStolen
             };
 
             for (int i = 0; i < chickens.Length; i++)
@@ -210,6 +257,7 @@ namespace StayClose.Game.Hunter
             PlaceActor(data.position, data.rotation);
             lastKnownPosition = data.lastKnownPosition;
             pendingThefts = Mathf.Max(0, data.pendingThefts);
+            lootStolen = data.lootStolen;
             suspicion = 0f;
             noiseTime = 0f;
 
@@ -231,9 +279,23 @@ namespace StayClose.Game.Hunter
             {
                 Pose start = chickenStarts[index];
                 chickens[index] = Instantiate(chickenPrefab, start.position, start.rotation, transform);
+                chickens[index].SetCatchBlocked(coopClosed);
             }
 
             missing[index] = isMissing || chickens[index] == null;
+        }
+
+        public void SetCoopClosed(bool closed)
+        {
+            coopClosed = closed;
+            if (chickens == null)
+                return;
+
+            foreach (PreyController chicken in chickens)
+            {
+                if (chicken != null)
+                    chicken.SetCatchBlocked(closed);
+            }
         }
 
         private void Update()
@@ -317,6 +379,9 @@ namespace StayClose.Game.Hunter
                 case State.Sitting:
                 case State.Sleeping:
                     restTime += delta;
+
+                    if (state == State.Sleeping)
+                        UpdateSnoring(delta);
 
                     if (restTime >= 30f)
                         ChangeState(State.Patrol);
@@ -428,6 +493,10 @@ namespace StayClose.Game.Hunter
 
                             ChangeState(theftPending ? State.PostTheftSearch : State.ReturningHome);
                         }
+                        else if (lootCheckPending)
+                        {
+                            StartLootCheck();
+                        }
                         else
                         {
                             ChangeState(State.Patrol);
@@ -441,6 +510,60 @@ namespace StayClose.Game.Hunter
 
                         Move(lastKnownPosition + new Vector3(offset.x, 0f, offset.y), walkSpeed);
                     }
+                    break;
+
+                case State.CheckingLoot:
+                    if (!Near(lastKnownPosition, 1.5f) && age < LootReachTimeout)
+                    {
+                        Move(lastKnownPosition, lootCheckSpeed);
+                        break;
+                    }
+
+                    if (hasDestination)
+                        Stop();
+
+                    actor.transform.Rotate(0f, LookAroundSpeed * delta, 0f);
+                    inspectionTime += delta;
+
+                    if (inspectionTime >= lootInspectionTime)
+                        ChangeState(lootStolen ? State.GorgeSearch : State.Search);
+                    break;
+
+                case State.GorgeSearch:
+                    if (gorgeRoute == null || age >= gorgeTravelTimeout + gorgeSearchDuration)
+                    {
+                        ChangeState(State.ReturningFromGorge);
+                        break;
+                    }
+
+                    if (routeIndex < gorgeRoute.Count)
+                    {
+                        FollowRoute(1);
+                        break;
+                    }
+
+                    inspectionTime += delta;
+                    searchTimer -= delta;
+
+                    if (inspectionTime >= gorgeSearchDuration)
+                    {
+                        ChangeState(State.ReturningFromGorge);
+                    }
+                    else if (searchTimer <= 0f)
+                    {
+                        searchTimer = 2f;
+
+                        Vector2 offset = Random.insideUnitCircle * 6f;
+
+                        Move(gorgeRoute.End + new Vector3(offset.x, 0f, offset.y), walkSpeed);
+                    }
+                    break;
+
+                case State.ReturningFromGorge:
+                    if (gorgeRoute == null || routeIndex < 0 || age >= gorgeTravelTimeout)
+                        ChangeState(State.ReturningHome);
+                    else
+                        FollowRoute(-1);
                     break;
 
                 case State.Patrol:
@@ -463,7 +586,7 @@ namespace StayClose.Game.Hunter
                     break;
 
                 case State.ReturningHome:
-                    Move(home, walkSpeed);
+                    Travel(home, walkSpeed);
 
                     if (Near(home))
                         ChangeState(State.Sitting);
@@ -516,10 +639,31 @@ namespace StayClose.Game.Hunter
                 Alarm(noiseTime >= 3f);
         }
 
-        public void ReportTheft()
+        public void ReportLootTheft(Vector3 lootPosition) => CheckLoot(lootPosition, true);
+
+        public void InvestigateLoot(Vector3 lootPosition) => CheckLoot(lootPosition, false);
+
+        private void CheckLoot(Vector3 lootPosition, bool stolen)
         {
-            pendingThefts++;
-            Alarm(true);
+            lootCheckPosition = lootPosition;
+            lootStolen = stolen;
+            lootCheckPending = true;
+
+            if (AgentReady && state != State.ChaseShoot)
+                StartLootCheck();
+        }
+
+        private void StartLootCheck()
+        {
+            lootCheckPending = false;
+            lastKnownPosition = lootCheckPosition;
+            ChangeState(State.CheckingLoot);
+        }
+
+        private void UpdateSnoring(float delta)
+        {
+            snoreTime = (snoreTime + delta) % (snoreDuration + quietDuration);
+            SetSleepIndicator(IsSnoring);
         }
 
         public void HearTrap(Vector3 trapPosition)
@@ -540,6 +684,8 @@ namespace StayClose.Game.Hunter
                 state == State.StrongAlarm ||
                 state == State.Search ||
                 state == State.PostTheftSearch ||
+                state == State.CheckingLoot ||
+                state == State.GorgeSearch ||
                 (state == State.Patrol && theftPending))
                 return;
 
@@ -554,7 +700,7 @@ namespace StayClose.Game.Hunter
 
         private void NoticeFootsteps()
         {
-            if (state is State.WeakAlarm or State.CheckingCoop or State.StrongAlarm or State.PostTheftSearch)
+            if (state is State.WeakAlarm or State.CheckingCoop or State.StrongAlarm or State.PostTheftSearch or State.CheckingLoot or State.GorgeSearch)
                 return;
 
             lastKnownPosition = player.transform.position;
@@ -625,6 +771,34 @@ namespace StayClose.Game.Hunter
 
             actor.acceleration = Mathf.Max(navigationAcceleration, runAcceleration.AccelerationFloor);
             Move(destination, runAcceleration.Speed);
+        }
+
+        private void FollowRoute(int direction)
+        {
+            Vector3 point = gorgeRoute.GetPoint(routeIndex);
+            Travel(point, walkSpeed);
+
+            if (Near(point, RoutePointRadius))
+            {
+                routeIndex += direction;
+                moveTimer = 0f;
+            }
+        }
+
+        private void Travel(Vector3 destination, float speed)
+        {
+            Vector3 offset = destination - actor.transform.position;
+            offset.y = 0f;
+
+            if (offset.magnitude <= TravelStep)
+            {
+                Move(destination, speed);
+                return;
+            }
+
+            Vector3 waypoint = actor.transform.position + offset.normalized * TravelStep;
+            if (NavMesh.SamplePosition(waypoint, out NavMeshHit hit, TravelStep * 0.5f, actor.areaMask))
+                Move(hit.position, speed);
         }
 
         private void Move(Vector3 destination, float speed)
@@ -700,17 +874,20 @@ namespace StayClose.Game.Hunter
                 restTime = 0f;
             }
 
-            if (next == State.Sleeping)
-                ShowSleepIndicator();
-            else if (sleepIndicator != null)
-                sleepIndicator.Hide();
+            if (gorgeRoute != null && (next == State.GorgeSearch || next == State.ReturningFromGorge))
+                routeIndex = gorgeRoute.FindClosest(actor.transform.position);
+
+            snoreTime = 0f;
+            SetSleepIndicator(next == State.Sleeping);
         }
 
-        private void ShowSleepIndicator()
+        private void SetSleepIndicator(bool visible)
         {
-            if (sleepIndicator == null)
+            if (visible && sleepIndicator == null)
                 sleepIndicator = SleepIndicator.Create(actor.transform, actor.GetComponent<Collider>(), UIFactory.FindFont(this));
-            sleepIndicator.Show();
+
+            if (sleepIndicator != null)
+                sleepIndicator.SetVisible(visible);
         }
 
         private void Stop()
@@ -744,6 +921,8 @@ namespace StayClose.Game.Hunter
 
         private void OnDestroy()
         {
+            if (dayProgression != null)
+                dayProgression.DayStarted -= StartNewDay;
             if (detectionIndicator != null)
                 Destroy(detectionIndicator.gameObject);
             if (sleepIndicator != null)
