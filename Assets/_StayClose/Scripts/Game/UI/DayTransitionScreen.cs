@@ -30,8 +30,15 @@ namespace StayClose.Game.UI
         private static readonly Color ScreenColor = new Color(0.13f, 0.14f, 0.13f, 1f);
         private static readonly Color CardColor = new Color(0.2f, 0.22f, 0.2f, 1f);
         private readonly List<UpgradeCard> cards = new List<UpgradeCard>();
+        private const string TransitionTitle = "O tri dni neskôr…";
+
         private RectTransform root, content, choice;
+        private Text title;
         private Text summary;
+        private Text remainingUpgrades;
+        private IReadOnlyList<string> storyPages;
+        private int storyPage;
+        private Action storyFinished;
         private Button continueButton;
         private GameController controller;
         private PlayerUpgrades playerUpgrades;
@@ -52,12 +59,14 @@ namespace StayClose.Game.UI
 
             root = UIFactory.Overlay("DayTransition", canvas.transform, ScreenColor);
             content = UIFactory.Box("Content", root, Vector2.zero, new Vector2(960, 520), Color.clear, false);
-            UIFactory.Label(content, font, "O tri dni neskôr…", new Vector2(0, 190), new Vector2(900, 60), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
+            title = UIFactory.Label(content, font, TransitionTitle, new Vector2(0, 190), new Vector2(900, 60), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
             summary = UIFactory.Label(content, font, string.Empty, new Vector2(0, 115), new Vector2(900, 70), 20, TextAnchor.MiddleCenter, FontStyle.Italic);
             summary.color = UIFactory.MutedTextColor;
             choice = UIFactory.Box("UpgradeChoice", content, new Vector2(0, -40), new Vector2(760, 220), Color.clear, false);
             UIFactory.Label(choice, font, "Získal si bod vylepšenia - vyber jedno vylepšenie:", new Vector2(0, 90), new Vector2(760, 34), 20);
             BuildCards(font);
+            remainingUpgrades = UIFactory.Label(choice, font, string.Empty, new Vector2(0, -125), new Vector2(760, 24), 16);
+            remainingUpgrades.color = UIFactory.MutedTextColor;
             continueButton = UIFactory.Button(content, font, "Pokračovať", new Vector2(0, -210), new Vector2(240, 46), Continue, 20, UIFactory.PrimaryButtonColor);
             root.gameObject.SetActive(false);
         }
@@ -85,16 +94,45 @@ namespace StayClose.Game.UI
         public bool TryShow(int day)
         {
             if (root == null || IsOpen) return false;
+            title.text = TransitionTitle;
             summary.text = Summaries.TryGetValue(day, out string text) ? text : string.Empty;
             chosen = null;
+            storyPages = null;
+            Open();
+            Refresh();
+            return true;
+        }
+
+        public bool TryShowStory(string heading, IReadOnlyList<string> pages, Action onFinished)
+        {
+            if (root == null || IsOpen || pages == null || pages.Count == 0) return false;
+            title.text = heading;
+            storyPages = pages;
+            storyPage = 0;
+            storyFinished = onFinished;
+            summary.text = pages[0];
+            choice.gameObject.SetActive(false);
+            ((RectTransform)continueButton.transform).anchoredPosition = new Vector2(0, -60);
+            continueButton.interactable = true;
+            Open();
+            return true;
+        }
+
+        private void Open()
+        {
             previousTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             UIFactory.FitToCanvas(content, 40);
-            Refresh();
             controller.RefreshInputState();
-            return true;
+        }
+
+        private void Close()
+        {
+            root.gameObject.SetActive(false);
+            Time.timeScale = previousTimeScale;
+            controller.RefreshInputState();
         }
 
         private Vector2 canvasSize;
@@ -123,6 +161,8 @@ namespace StayClose.Game.UI
                 card.State.color = selected ? UIFactory.AccentColor : UIFactory.MutedTextColor;
             }
             choice.gameObject.SetActive(hasChoice);
+            int remaining = playerUpgrades.RemainingUpgradeCount - (chosen != null ? 1 : 0);
+            remainingUpgrades.text = "Zostávajúce vylepšenia: " + remaining + "/" + playerUpgrades.TotalUpgradeCount;
             ((RectTransform)continueButton.transform).anchoredPosition = new Vector2(0, hasChoice ? -210 : 20);
             continueButton.interactable = !hasChoice || chosen != null;
         }
@@ -147,11 +187,32 @@ namespace StayClose.Game.UI
 
         private void Continue()
         {
-            if (!IsOpen || (chosen == null && HasChoice())) return;
+            if (!IsOpen) return;
+            if (storyPages != null)
+            {
+                ContinueStory();
+                return;
+            }
+
+            if (chosen == null && HasChoice()) return;
             if (chosen != null) playerUpgrades.TryUnlock(chosen);
-            root.gameObject.SetActive(false);
-            Time.timeScale = previousTimeScale;
-            controller.RefreshInputState();
+            Close();
+        }
+
+        private void ContinueStory()
+        {
+            storyPage++;
+            if (storyPage < storyPages.Count)
+            {
+                summary.text = storyPages[storyPage];
+                return;
+            }
+
+            storyPages = null;
+            Close();
+            Action finished = storyFinished;
+            storyFinished = null;
+            finished?.Invoke();
         }
 
         private void OnDestroy()

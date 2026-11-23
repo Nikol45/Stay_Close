@@ -13,7 +13,12 @@ MonoBehaviour:
   m_Name: Day10
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.DayData
   day: 10
-  task:
-    id: Day10_StealLoot
+  tasks:
+  - id: Day10_StealLoot
     title: "Ukradni po\u013eovn\u00edkov \u00falovok"
     description: "Pri chatke vis\u00ed ve\u013ek\u00fd \u00falovok. Ke\u010f po\u013eovn\u00edk sp\u00ed a chr\u00e1pe, dr\u017e E a \u0165ahaj ho. Ke\u010f prestane chr\u00e1pa\u0165, pus\u0165."
+    goal: 0
+  - id: Day10_ReachGorge
+    title: "Ute\u010dte k rokline"
+    description: "Vezmi \u00falovok a s ml\u00e1\u010fa\u0165om (R) cho\u010f po ceste k rokline."
+    goal: 0

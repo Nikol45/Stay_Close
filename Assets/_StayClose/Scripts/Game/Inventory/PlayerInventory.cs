@@ -35,6 +35,7 @@ namespace StayClose.Game.Inventory
         private FoodDecay decay;
         public int SelectedSlot => selectedSlot;
         public event Action SelectionChanged;
+        public event Action HuntLootCollected;
         public GameConfig Config => gameConfig;
 
         private void Awake()
@@ -125,7 +126,9 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems()) return false;
             if (decay != null) decay.UpdateFreshness();
-            return GetContainer()?.TryAdd(item) == true;
+            if (GetContainer()?.TryAdd(item) != true) return false;
+            HuntLootCollected?.Invoke();
+            return true;
         }
 
         public bool TryPickup(WorldItem worldItem)

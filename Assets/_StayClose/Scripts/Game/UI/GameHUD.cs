@@ -489,7 +489,7 @@ namespace StayClose.Game.UI
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false)) return;
 
-            objectiveText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(-28, -28), new Vector2(380, 120), 17, TextAnchor.UpperRight);
+            objectiveText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(-28, -28), new Vector2(380, 180), 17, TextAnchor.UpperRight);
             objectiveText.rectTransform.anchorMin = objectiveText.rectTransform.anchorMax = new Vector2(1, 1);
             objectiveText.rectTransform.pivot = new Vector2(1, 1);
 
@@ -509,12 +509,12 @@ namespace StayClose.Game.UI
 
             string text = "Deň " + story.CurrentDay;
             DayTask task = story.CurrentObjective;
-            bool completed = story.IsObjectiveCompleted(task);
             if (task != null)
-                text += "\n<b>" + task.Title + (completed ? " (splnené)" : string.Empty) + "</b>\n" + task.Description;
+                text += "\n<b>" + task.Title + "</b>\n" + task.Description;
+            else if (story.CanSleep)
+                text += "\n<b>" + story.SleepMessage + "</b>";
 
             objectiveText.text = text;
-            objectiveText.color = completed ? UIFactory.MutedTextColor : UIFactory.TextColor;
         }
 
         private void ShowSubtitle(string text)

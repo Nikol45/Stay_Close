@@ -1,9 +1,11 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
 using StayClose.Game.Save;
+using StayClose.Game.Story;
 using StayClose.Game.UI;
 using StayClose.Game.World;
 
@@ -64,6 +66,9 @@ namespace StayClose.Game.Hunter
         [SerializeField, Min(1f)] private float gorgeSearchDuration = 40f;
         [SerializeField, Min(1f)] private float gorgeTravelTimeout = 300f;
 
+        [Header("Presence")]
+        [SerializeField, Min(1)] private int presentFromDay = 7;
+
         [Header("Snoring")]
         [SerializeField, Min(0.1f)] private float snoreDuration = 4f;
         [SerializeField, Min(0.1f)] private float quietDuration = 2.5f;
@@ -86,6 +91,7 @@ namespace StayClose.Game.Hunter
 
         private PlayerStats player;
         private DayProgression dayProgression;
+        private StoryController story;
         private PlayerController playerMovement;
         private Collider playerBody;
         private PreyController[] chickens;
@@ -126,6 +132,8 @@ namespace StayClose.Game.Hunter
             actor.isOnNavMesh;
 
         public bool IsSleeping => state == State.Sleeping;
+
+        private bool IsPresent => story == null || story.CurrentDay >= presentFromDay;
 
         public bool IsSnoring => IsSleeping && snoreTime < snoreDuration;
 
@@ -186,6 +194,30 @@ namespace StayClose.Game.Hunter
 
             if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false))
                 dayProgression.DayStarted += StartNewDay;
+
+            StartCoroutine(StartPresence());
+        }
+
+        private IEnumerator StartPresence()
+        {
+            yield return null;
+
+            if (!SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false))
+                yield break;
+
+            story.ProgressChanged += RefreshPresence;
+            RefreshPresence();
+        }
+
+        private void RefreshPresence()
+        {
+            actor.gameObject.SetActive(IsPresent);
+
+            foreach (PreyController chicken in chickens)
+            {
+                if (chicken != null)
+                    chicken.gameObject.SetActive(IsPresent);
+            }
         }
 
         private void StartNewDay(int day)
@@ -216,7 +248,7 @@ namespace StayClose.Game.Hunter
 
         private void PlaceActor(Vector3 position, Quaternion rotation)
         {
-            if (!SpawnPoint.TryFindNavMeshPosition(position, out Vector3 navMeshPosition))
+            if (!actor.isActiveAndEnabled || !SpawnPoint.TryFindNavMeshPosition(position, out Vector3 navMeshPosition))
                 return;
 
             actor.Warp(navMeshPosition);
@@ -280,6 +312,7 @@ namespace StayClose.Game.Hunter
                 Pose start = chickenStarts[index];
                 chickens[index] = Instantiate(chickenPrefab, start.position, start.rotation, transform);
                 chickens[index].SetCatchBlocked(coopClosed);
+                chickens[index].gameObject.SetActive(IsPresent);
             }
 
             missing[index] = isMissing || chickens[index] == null;
@@ -923,6 +956,8 @@ namespace StayClose.Game.Hunter
         {
             if (dayProgression != null)
                 dayProgression.DayStarted -= StartNewDay;
+            if (story != null)
+                story.ProgressChanged -= RefreshPresence;
             if (detectionIndicator != null)
                 Destroy(detectionIndicator.gameObject);
             if (sleepIndicator != null)

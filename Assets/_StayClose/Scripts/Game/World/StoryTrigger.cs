@@ -18,6 +18,7 @@ namespace StayClose.Game.World
         [SerializeField] private bool requiresCub;
         [SerializeField, Min(0f)] private float cubRadius = 10f;
         [SerializeField] private bool requiresDrinking;
+        [SerializeField] private string requiredEventId;
 
         private BoxCollider zone;
         private StoryController story;
@@ -69,6 +70,9 @@ namespace StayClose.Game.World
         private void TryComplete()
         {
             if (!enabled || story.CurrentDay < fromDay)
+                return;
+
+            if (!string.IsNullOrEmpty(requiredEventId) && !story.IsEventCompleted(requiredEventId))
                 return;
 
             if (requiresCub && !IsCubNearby())

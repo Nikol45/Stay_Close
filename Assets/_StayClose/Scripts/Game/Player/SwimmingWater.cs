@@ -13,11 +13,10 @@ namespace StayClose.Game.Player
 
         private readonly List<FrogWaterArea> areas = new List<FrogWaterArea>();
         private readonly List<float> surfaces = new List<float>();
+        private readonly HashSet<Collider> surfaceColliders = new HashSet<Collider>();
 
         public SwimmingWater(Collider[] swimmerColliders)
         {
-            var surfaceColliders = new HashSet<Collider>();
-
             foreach (GameObject candidate in SceneReferences.FindAllTagged(SceneReferences.FrogWaterTag))
             {
                 WaterSource source = candidate.GetComponentInParent<WaterSource>();
@@ -38,6 +37,8 @@ namespace StayClose.Game.Player
                 }
             }
         }
+
+        public bool IsSurface(Collider collider) => surfaceColliders.Contains(collider);
 
         public bool TryGetSurface(Vector3 point, out float surface)
         {

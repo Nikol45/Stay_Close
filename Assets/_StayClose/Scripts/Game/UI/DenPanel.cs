@@ -26,6 +26,7 @@ namespace StayClose.Game.UI
         }
 
         private const float RowWidth = InventoryWindow.DenColumnWidth - 40;
+        private const string CubInSleepSpotMessage = "Tu leží mláďa. Ľahni si kúsok vedľa neho.";
         private View view;
         private RectTransform upgradesRoot, savesRoot, confirmRoot;
         private readonly List<UpgradeRow> upgradeRows = new List<UpgradeRow>();
@@ -97,7 +98,7 @@ namespace StayClose.Game.UI
             if (open && !wasOpen) ShowUpgrades();
             wasOpen = open;
             if (!open) return;
-            sleep.interactable = den.CanSleep(true);
+            sleep.interactable = den.IsSleepAvailable(true);
             save.interactable = den.CanSaveManually();
             saves.interactable = view != View.Upgrades || save.interactable;
             if (view == View.Upgrades && (mouthVersion != (inventory.Mouth?.ContentsVersion ?? -1)
@@ -107,7 +108,13 @@ namespace StayClose.Game.UI
 
         private void Sleep()
         {
-            if (!den.CanSleep(true)) return;
+            if (!den.IsSleepAvailable(true)) return;
+            if (den.IsCubInSleepSpot)
+            {
+                inventory.ShowMessage(CubInSleepSpotMessage);
+                return;
+            }
+
             Close();
             den.TrySleep();
         }

@@ -73,3 +73,4 @@ MonoBehaviour:
   requiresCub: 0
   cubRadius: 10
   requiresDrinking: 0
+  requiredEventId: 

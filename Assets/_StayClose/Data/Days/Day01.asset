@@ -13,7 +13,20 @@ MonoBehaviour:
   m_Name: Day01
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.DayData
   day: 1
-  task:
-    id: Day1_FirstTripToPond
+  tasks:
+  - id: Day1_Nurse
+    title: "Nakoj ml\u00e1\u010fa"
+    description: "Ml\u00e1\u010fa je hladn\u00e9. Pri \u0148om v brlohu stla\u010d E."
+    goal: 1
+  - id: Day1_Scent
+    title: "Pou\u017ei \u010duch"
+    description: "Stla\u010d C. \u010cuch na chv\u00ed\u013eu zv\u00fdrazn\u00ed koris\u0165 okolo teba."
+    goal: 6
+  - id: Day1_CatchPrey
+    title: "Ulov zviera"
+    description: "Ulov ak\u00e9ko\u013evek zviera, napr\u00edklad my\u0161, \u017eabu alebo zajaca. Dr\u017e prav\u00e9 tla\u010didlo my\u0161i a pusti ho na loveck\u00fd skok."
+    goal: 2
+  - id: Day1_FirstTripToPond
     title: "Prv\u00e1 cesta k jazierku"
-    description: "N\u00e1jdi jazierko ne\u010faleko brlohu a napi sa."
+    description: "N\u00e1jdi jazierko ne\u010faleko brlohu a napi sa (E)."
+    goal: 0

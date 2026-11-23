@@ -98,7 +98,13 @@ namespace StayClose.Game.Den
         private GameClock clock;
         private DayProgression dayProgression;
         private SaveManager saveManager;
-        private Collider playerBody;
+        private BoxCollider playerBody;
+        private Collider cubBody;
+        private CubController cub;
+        private bool nightActive;
+
+        public event System.Action NightStarted;
+        public event System.Action NightEnded;
         private PlayerController playerController;
         private ActorAnimation playerAnimation;
         private GameInput gameInput;
@@ -145,6 +151,11 @@ namespace StayClose.Game.Den
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
+            if (cubStats != null)
+            {
+                cubBody = cubStats.GetComponent<CapsuleCollider>();
+                cub = cubStats.GetComponent<CubController>();
+            }
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
             dayTransition = GetComponent<DayTransitionScreen>();
@@ -216,7 +227,25 @@ namespace StayClose.Game.Den
             return true;
         }
 
-        public bool CanSleep(bool fromMenu = false)
+        public bool CanSleep(bool fromMenu = false) => IsSleepAvailable(fromMenu) && !IsCubInSleepSpot;
+
+        public bool IsCubInSleepSpot
+        {
+            get
+            {
+                if (cubBody == null || playerBody == null || !cubBody.enabled)
+                    return false;
+
+                Vector3 center = playerBody.bounds.center;
+                Vector3 scale = playerBody.transform.lossyScale;
+                float sleepingRadius = Mathf.Max(playerBody.size.x * scale.x, playerBody.size.z * scale.z) * 0.5f;
+                Vector3 offset = cubBody.ClosestPoint(center) - center;
+                offset.y = 0f;
+                return offset.sqrMagnitude < sleepingRadius * sleepingRadius;
+            }
+        }
+
+        public bool IsSleepAvailable(bool fromMenu = false)
         {
             return isActiveAndEnabled && !HasFailed && !isSleeping && Time.timeScale > 0f &&
                 (gameInput == null || gameInput.GameplayEnabled || (fromMenu && denPanel != null && denPanel.IsOpen())) &&
@@ -246,6 +275,7 @@ namespace StayClose.Game.Den
             }
 
             isSleeping = true;
+            StartNight();
             clockWasRunning = clock.IsRunning();
             clock.SetRunning(false);
             if (playerController != null) playerController.SetMovementLocked(true);
@@ -280,6 +310,7 @@ namespace StayClose.Game.Den
                 yield return new WaitWhile(() => dayTransition.IsOpen);
             // create the checkpoint after choosing an upgrade so the earned point is saved
             saveManager.TryCreateCheckpoint();
+            EndNight();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
                 playerAnimation.WakeUp();
@@ -316,7 +347,25 @@ namespace StayClose.Game.Den
                 clock.SetRunning(clockWasRunning);
             if (isSleeping && playerController != null)
                 playerController.SetMovementLocked(false);
+            EndNight();
             isSleeping = false;
+        }
+
+        private void StartNight()
+        {
+            nightActive = true;
+            if (cub != null) cub.Sleep();
+            NightStarted?.Invoke();
+        }
+
+        private void EndNight()
+        {
+            if (!nightActive)
+                return;
+
+            nightActive = false;
+            if (cub != null) cub.WakeUp();
+            NightEnded?.Invoke();
         }
 
         public void CancelSleep(bool restoreClock = true)

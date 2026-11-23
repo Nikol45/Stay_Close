@@ -1457,6 +1457,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubController
   olderFromDay: 4
   companionFromDay: 7
+  followCallRange: 8
+  followStartDistance: 1.8
+  followStopDistance: 1.2
+  followRunDistance: 5
+  followRunSpeed: 3.2
   gazeHead: {fileID: 8183474698117337601}
   newborn:
     satietyDrainMultiplier: 3

@@ -17,7 +17,7 @@ namespace StayClose.Game.Interaction
             return player != null && IsWithinDrinkDistance(player.transform.position);
         }
 
-        public override string GetPrompt(PlayerInteraction player) => "Press E to Drink";
+        public override string GetPrompt(PlayerInteraction player) => "E - Napiť sa";
 
         public override void Interact(PlayerInteraction player) {
             PlayerStats stats = player.GetPlayerStats();

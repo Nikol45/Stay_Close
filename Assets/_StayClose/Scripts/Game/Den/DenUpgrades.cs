@@ -43,7 +43,22 @@ namespace StayClose.Game.Den
 
         internal bool CanBuild(UpgradeData recipe, System.Func<ItemData, int> countAvailable)
         {
-            if (!CanStartBuild(recipe)) return false;
+            return CanStartBuild(recipe) && HasMaterials(recipe, countAvailable);
+        }
+
+        public bool HasMaterialsFor(DenUpgradeType upgrade)
+        {
+            foreach (UpgradeData recipe in recipes)
+            {
+                if (recipe != null && recipe.DenUpgrade == upgrade)
+                    return HasMaterials(recipe, CountAvailable);
+            }
+
+            return false;
+        }
+
+        private static bool HasMaterials(UpgradeData recipe, System.Func<ItemData, int> countAvailable)
+        {
             foreach (var requirement in GetRequiredMaterials(recipe))
                 if (requirement.Key == null || countAvailable(requirement.Key) < requirement.Value) return false;
             return true;
