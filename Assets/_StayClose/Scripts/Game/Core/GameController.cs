@@ -40,6 +40,14 @@ namespace StayClose.Game.Core
         private float timeScaleBeforeFailure;
 
         public bool HasFailed { get; private set; }
+        public bool IsTraversalActive { get; private set; }
+
+        public void SetTraversalActive(bool active)
+        {
+            IsTraversalActive = active;
+            if (active && inventoryPanel != null) inventoryPanel.Close();
+            RefreshInputState();
+        }
 
         public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
@@ -156,6 +164,7 @@ namespace StayClose.Game.Core
 
         private void ToggleInventory()
         {
+            if (IsTraversalActive) return;
             if (HasFailed || paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null || IsDenMenuOpen)
                 return;
 
@@ -178,6 +187,7 @@ namespace StayClose.Game.Core
                 && !HasFailed && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
+                sceneInput.SetTraversalActive(IsTraversalActive);
                 sceneInput.SetGameplayEnabled(gameplayEnabled);
                 sceneInput.SetCameraEnabled(gameplayEnabled);
             }
@@ -262,15 +272,15 @@ namespace StayClose.Game.Core
                 failureTransition = false;
                 yield break;
             }
-            hud.SetVisible(true);
-            if (inventoryPanel != null) inventoryPanel.SetVisible(true);
+            hud.SetVisible(!IsTraversalActive);
+            if (inventoryPanel != null) inventoryPanel.SetVisible(!IsTraversalActive);
             yield return hud.FadeIn(0.75f, true);
             HasFailed = false;
             failureTransition = false;
             if (playerStats != null)
             {
                 var movement = playerStats.GetComponent<PlayerController>();
-                if (movement != null) movement.SetMovementLocked(false);
+                if (movement != null && !movement.IsGuidedMovement) movement.SetMovementLocked(false);
             }
             Time.timeScale = timeScaleBeforeFailure;
             if (clock != null) clock.SetRunning(clockBeforeFailure);

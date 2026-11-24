@@ -259,6 +259,15 @@ namespace StayClose.Game.UI
         private void OnDisable()
         {
             if (messageLayer != null) messageLayer.gameObject.SetActive(false);
+            if (upgradeTooltip != null) upgradeTooltip.gameObject.SetActive(false);
+            tooltipIcon = null;
+            // This image is reparented to the canvas, outside the hidden HUD root.
+            if (bloodVignette != null)
+            {
+                Color color = bloodVignette.color;
+                color.a = 0f;
+                bloodVignette.color = color;
+            }
         }
 
         private void CreateCareIndicator()
@@ -407,11 +416,13 @@ namespace StayClose.Game.UI
             deathScreen.gameObject.SetActive(false);
         }
 
-        public void ShowDeathMenu(SaveEntry checkpoint, PlayerStats stats)
+        public void ShowDeathMenu(SaveEntry checkpoint, PlayerStats stats, bool ravine = false, string message = "")
         {
             if (deathScreen == null) return;
             deadPlayer = stats;
-            ShowDeathScreen("Matka zomrela", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Začiatok hry", string.Empty, true);
+            ShowDeathScreen(ravine ? "You died" : "Matka zomrela",
+                checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Začiatok hry", message, true);
+            if (ravine) restartButton.interactable = checkpoint != null;
         }
 
         // the mother and cub death flows share one screen

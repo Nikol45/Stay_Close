@@ -395,6 +395,25 @@ MonoBehaviour:
   - {fileID: 8218290937830509266}
   - {fileID: 7559845786784409005}
   - {fileID: 6737941317036363739}
+  bridgePaws:
+    hints:
+    - {fileID: 4322989076931777785}
+    - {fileID: 5804059891471790348}
+    - {fileID: 1819726118387706294}
+    - {fileID: 3697085480851558958}
+    correctiveReach: 0.036
+    stepDuration: 0.22
+    stepLift: 0.018
+    idleGive: 0.009
+    idleInterval: 3.4
+    strongGiveDistance: 0.024
+    contactBlendSpeed: 16
+    swingClearance: 0.045
+    weightShift: 0.014
+    maxCrouch: 0.025
+    leftReachPaw: {fileID: 1241280076669168456}
+    rightReachPaw: {fileID: 8218290937830509266}
+    straightLegResponse: 8
   maxPawLift: 0.22
   maxBodyRaise: 0.07
   maxBodyLower: 0.25

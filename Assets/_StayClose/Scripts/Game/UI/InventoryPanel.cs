@@ -49,6 +49,7 @@ namespace StayClose.Game.UI
         private bool open;
         private bool canInteract;
         private bool hudVisible = true;
+        public bool IsHUDVisible => hudVisible;
         private bool layoutNeeded;
         private bool refreshNeeded;
         private string actionMessage;
@@ -116,6 +117,7 @@ namespace StayClose.Game.UI
         }
         public void Open()
         {
+            if (gameController != null && gameController.IsTraversalActive) return;
             if (open || !isActiveAndEnabled || inventory == null || gameController == null
                 || !gameController.isActiveAndEnabled || gameController.IsPaused || !inventory.CanUseItems()) return;
             open = true;

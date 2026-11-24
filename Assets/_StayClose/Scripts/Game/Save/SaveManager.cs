@@ -12,6 +12,7 @@ using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Cub;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Save
 {
@@ -41,12 +42,14 @@ namespace StayClose.Game.Save
         private CubController cub;
         private CubCare cubCare;
         private GameController gameController;
+        private BridgeSequence bridge;
         private SaveData latestCheckpoint;
 
         private bool HasFailed => gameController != null && gameController.HasFailed;
         private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
+        private static string BeforeRavinePath => Path.Combine(Application.persistentDataPath, "before-ravine.json");
 
         private void Awake()
         {
@@ -73,6 +76,7 @@ namespace StayClose.Game.Save
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
             if (cub != null) cubCare = cub.GetComponent<CubCare>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
+            bridge = FindFirstObjectByType<BridgeSequence>();
             if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
             if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
             {
@@ -84,17 +88,60 @@ namespace StayClose.Game.Save
             }
         }
 
-        public bool TryCreateCheckpoint()
+        public bool TryCreateCheckpoint() => TryCreateCheckpoint(RavineCheckpoint.None, null);
+
+        internal bool TryCreateRavineCheckpoint(RavineCheckpoint checkpoint, PlayerMovementSaveData pose,
+            PlayerStatsSaveData entryPlayerStats, CubStatsSaveData entryCubStats) =>
+            TryCreateCheckpoint(checkpoint, pose, entryPlayerStats, entryCubStats);
+
+        private bool TryCreateCheckpoint(RavineCheckpoint checkpoint, PlayerMovementSaveData pose,
+            PlayerStatsSaveData entryPlayerStats = null, CubStatsSaveData entryCubStats = null)
         {
             if (!isActiveAndEnabled || !CanSaveProgress)
                 return false;
 
             SaveData data = CreateSaveData();
+            data.ravineCheckpoint = checkpoint;
+            if (checkpoint == RavineCheckpoint.Entrance)
+            {
+                data.ravineEntryPlayerStats = entryPlayerStats;
+                data.ravineEntryCubStats = entryCubStats;
+            }
+            if (pose != null) data.playerMovement = pose;
+            if (checkpoint == RavineCheckpoint.Entrance && latestCheckpoint != null
+                && latestCheckpoint.ravineCheckpoint != RavineCheckpoint.Entrance
+                && !WriteSave(BeforeRavinePath, latestCheckpoint))
+                return false;
             if (!WriteSave(CheckpointPath, data))
                 return false;
 
             latestCheckpoint = data;
             return true;
+        }
+
+        internal void CancelRavineEntranceCheckpoint()
+        {
+            if (latestCheckpoint == null || latestCheckpoint.ravineCheckpoint != RavineCheckpoint.Entrance) return;
+            if (TryReadSave(BeforeRavinePath, out SaveData previous) && ValidateState(previous)
+                && previous.ravineCheckpoint != RavineCheckpoint.Entrance)
+            {
+                if (WriteSave(CheckpointPath, previous)) latestCheckpoint = previous;
+                return;
+            }
+
+            try
+            {
+                DeleteSavedCheckpoint();
+                latestCheckpoint = null;
+            }
+            catch (IOException exception)
+            {
+                Debug.LogWarning("Vstupný checkpoint sa nepodarilo odstrániť: " + exception.Message, this);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogWarning("Vstupný checkpoint sa nepodarilo odstrániť: " + exception.Message, this);
+            }
         }
 
         public bool TryLoadCheckpoint(out SaveData data)
@@ -106,7 +153,14 @@ namespace StayClose.Game.Save
 
         public SaveEntry GetFailureCheckpointEntry() => TryGetFailureCheckpoint(out SaveData data) ? DescribeCheckpoint(data) : null;
 
-        private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, SaveKind.Morning,
+        private static SaveKind CheckpointKind(SaveData data) => data.ravineCheckpoint switch
+        {
+            RavineCheckpoint.Entrance => SaveKind.RavineEntrance,
+            RavineCheckpoint.Midpoint => SaveKind.RavineMidpoint,
+            _ => SaveKind.Morning
+        };
+
+        private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, CheckpointKind(data),
             data.progress.currentDay, data.clock.timeOfDay, data.savedAtUtcTicks);
 
         public bool TryRestoreLatestCheckpoint()
@@ -193,6 +247,7 @@ namespace StayClose.Game.Save
             clock.SetRunning(false);
             try
             {
+                if (bridge != null) bridge.ResetCrossing();
                 dayProgression.RestoreState(data.progress);
                 clock.RestoreState(data.clock);
                 // restore upgrades before stats because Endurance changes stamina capacity
@@ -220,6 +275,8 @@ namespace StayClose.Game.Save
                     cub.GetStats().RestoreState(data.cubStats);
                 }
                 Physics.SyncTransforms();
+                if (data.ravineCheckpoint != RavineCheckpoint.None)
+                    bridge.ResumeCheckpoint(data.ravineCheckpoint, data.ravineEntryPlayerStats, data.ravineEntryCubStats);
                 PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
                 if (camera != null) camera.RefreshAfterRestore();
             }
@@ -291,6 +348,7 @@ namespace StayClose.Game.Save
         private void AddEntry(List<SaveEntry> entries, string path, SaveKind kind)
         {
             if (!TryReadSave(path, out SaveData data) || !ValidateState(data)) return;
+            if (kind == SaveKind.Morning) kind = CheckpointKind(data);
             long ticks = data.savedAtUtcTicks;
             if (ticks == 0)
             {
@@ -303,6 +361,9 @@ namespace StayClose.Game.Save
         private bool ValidateState(SaveData data)
         {
             if (!IsValid(data) || data.scenePath != gameObject.scene.path || gameConfig == null) return false;
+            if (data.ravineCheckpoint != RavineCheckpoint.None
+                && (bridge == null || data.playerStats.health <= 0f || !bridge.TryGetCheckpointPose(data.ravineCheckpoint, out _)))
+                return false;
             // avoid inventing full cub needs when loading older data without a cub
             if (data.hasCub != (cub != null) || (data.version < 3 && cub != null)) return false;
             var identities = new HashSet<string>();
@@ -355,6 +416,8 @@ namespace StayClose.Game.Save
         {
             if (File.Exists(CheckpointPath))
                 File.Delete(CheckpointPath);
+            if (File.Exists(BeforeRavinePath))
+                File.Delete(BeforeRavinePath);
         }
 
         private bool WriteSave(string path, SaveData data)

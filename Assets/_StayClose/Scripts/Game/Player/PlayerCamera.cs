@@ -81,6 +81,7 @@ namespace StayClose.Game.Player
 
         private Transform target;
         private GroundTilt groundTilt;
+        private PlayerController followedPlayer;
         private GameInput gameInput;
         private InventoryPanel inventoryPanel;
         private CubCare cubCare;
@@ -284,7 +285,7 @@ namespace StayClose.Game.Player
 
         private Quaternion GetCameraTerrainTilt()
         {
-            if (groundTilt == null)
+            if (groundTilt == null || (followedPlayer != null && (followedPlayer.IsGuidedMovement || followedPlayer.IsRavineFalling)))
                 return Quaternion.identity;
 
             Quaternion planarRotation = PlanarRotation;
@@ -404,6 +405,7 @@ namespace StayClose.Game.Player
         private void ResetFollow()
         {
             groundTilt = target != null ? target.GetComponentInParent<GroundTilt>() : null;
+            followedPlayer = target != null ? target.GetComponentInParent<PlayerController>() : null;
             interaction = target != null ? target.GetComponentInParent<PlayerInteraction>() : null;
             animationState = target != null ? target.GetComponentInParent<ActorAnimation>() : null;
             framingBlend = framingVelocity = 0f;

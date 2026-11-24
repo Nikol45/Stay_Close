@@ -21,6 +21,8 @@ namespace StayClose.Game.UI
 
         private static string Name(SaveKind kind, int index)
         {
+            if (kind == SaveKind.RavineEntrance) return "Roklina - vstup na kmeň";
+            if (kind == SaveKind.RavineMidpoint) return "Roklina - stred kmeňa";
             if (kind == SaveKind.Morning) return "Začiatok posledného dňa";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
             return index switch

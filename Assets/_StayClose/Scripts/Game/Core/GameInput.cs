@@ -18,9 +18,11 @@ namespace StayClose.Game.Core
         private InputAction inventoryAction;
         private bool gameplayEnabled = true;
         private bool cameraEnabled = true;
+        private bool traversalActive;
 
-        public bool GameplayEnabled => isActiveAndEnabled && gameplayEnabled;
+        public bool GameplayEnabled => isActiveAndEnabled && gameplayEnabled && !traversalActive;
         public bool CameraEnabled => isActiveAndEnabled && cameraEnabled;
+        public bool TraversalEnabled => isActiveAndEnabled && gameplayEnabled && traversalActive;
 
         public static Vector2 ReadMovement()
         {
@@ -36,6 +38,17 @@ namespace StayClose.Game.Core
         public static float ReadPounceDistanceScroll() => ReadInventoryScroll();
         public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
         public static bool IsJumpHeld() => Input.GetKey(KeyCode.Space);
+        public static bool IsTraversalForwardHeld() => Input.GetKey(KeyCode.W);
+        public static int ReadTraversalBalanceDirection()
+        {
+            return (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
+        }
+        public static bool AreBothTraversalBalanceKeysHeld() => Input.GetKey(KeyCode.A) && Input.GetKey(KeyCode.D);
+        public static int ReadTraversalBalanceTap()
+        {
+            if (AreBothTraversalBalanceKeysHeld()) return 0;
+            return (Input.GetKeyDown(KeyCode.D) ? 1 : 0) - (Input.GetKeyDown(KeyCode.A) ? 1 : 0);
+        }
         public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
         public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
         public static bool IsEatModifierHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
@@ -98,5 +111,6 @@ namespace StayClose.Game.Core
 
         public void SetGameplayEnabled(bool enabled) { gameplayEnabled = enabled; }
         public void SetCameraEnabled(bool enabled) { cameraEnabled = enabled; }
+        public void SetTraversalActive(bool active) { traversalActive = active; }
     }
 }

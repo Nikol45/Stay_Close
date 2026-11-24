@@ -76,8 +76,25 @@ namespace StayClose.Game.Player
         private float staminaRecoveryMultiplier = 1f;
         private bool isDead = false;
         private bool isExhausted = false;
+        public bool NeedsFrozen { get; private set; }
+
+        public void SetSequenceNeedsFrozen(bool frozen)
+        {
+            if (frozen && !NeedsFrozen)
+            {
+                health = maxHealth;
+                satiety = maxSatiety;
+                hydration = maxHydration;
+                dailyEnergy = maximumDailyEnergy;
+                stamina = GetMaximumStamina();
+                isExhausted = false;
+            }
+            NeedsFrozen = frozen;
+        }
         private CursorLockMode cursorLockBeforeDeath;
         private bool cursorVisibleBeforeDeath;
+        private bool ravineDeath, respawning;
+        private float timeScaleBeforeRavineDeath;
 
         private void Awake()
         {
@@ -107,6 +124,7 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
+            if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
 
             if (transform.position.y < fallOutHeight)
@@ -117,6 +135,7 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
+            if (NeedsFrozen) return;
             if (!IsAlive() || Time.timeScale <= 0f) return;
             float staminaLimit = GetMaximumStamina();
             if (!IsCreativeMode && stamina > staminaLimit)
@@ -130,6 +149,7 @@ namespace StayClose.Game.Player
         // potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania
         public void Tick(float elapsedGameSeconds)
         {
+            if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
             float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;
             if (gameHours > 0f)
@@ -213,7 +233,7 @@ namespace StayClose.Game.Player
             if (rb != null) rb.linearVelocity = Vector3.zero;
 
             // fade to black over 2 seconds
-            GameHUD hud = FindFirstObjectByType<GameHUD>();
+            GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
             if (hud != null) yield return StartCoroutine(hud.FadeOut(2f));
             else yield return new WaitForSeconds(2f);
 
@@ -222,35 +242,63 @@ namespace StayClose.Game.Player
             cursorVisibleBeforeDeath = Cursor.visible;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (hud != null) hud.ShowDeathMenu(saveManager.GetCheckpointEntry(), this);
+            if (ravineDeath && hud != null)
+            {
+                timeScaleBeforeRavineDeath = Time.timeScale;
+                Time.timeScale = 0f;
+            }
+            if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, ravineDeath);
+        }
+
+        internal void DieInRavine()
+        {
+            ravineDeath = true;
+            health = 0f;
+            CheckDeath();
         }
 
         public void TriggerRespawn()
         {
-            if (gameController != null && gameController.HasFailed) return;
+            if (respawning || !isDead || (gameController != null && gameController.HasFailed)) return;
+            respawning = true;
             StartCoroutine(RespawnSequence());
         }
 
         // cub death takes priority over an ongoing mother death screen
-        public void CancelDeathPresentation() => StopAllCoroutines();
+        public void CancelDeathPresentation()
+        {
+            StopAllCoroutines();
+            respawning = false;
+        }
 
         private IEnumerator RespawnSequence()
         {
-            GameHUD hud = FindFirstObjectByType<GameHUD>();
+            GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
+            bool restored = saveManager != null && saveManager.TryRestoreLatestCheckpoint();
+            if (ravineDeath && !restored)
+            {
+                if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, true,
+                    "Checkpoint sa nepodarilo načítať.");
+                respawning = false;
+                yield break;
+            }
+            bool wasRavineDeath = ravineDeath;
+            ravineDeath = false;
             if (hud != null) hud.HideDeathMenu();
 
             Cursor.lockState = cursorLockBeforeDeath;
             Cursor.visible = cursorVisibleBeforeDeath;
 
-            // the checkpoint returns the fox to the den with the start-of-day state
-            saveManager.TryRestoreLatestCheckpoint();
-            RestoreAfterDeath();
+            if (!wasRavineDeath) RestoreAfterDeath();
 
-            if (hud != null) yield return StartCoroutine(hud.FadeIn(2f));
+            if (hud != null) yield return StartCoroutine(hud.FadeIn(2f, wasRavineDeath));
+            if (wasRavineDeath) Time.timeScale = timeScaleBeforeRavineDeath;
+            respawning = false;
         }
 
         public void ApplyFood(ItemData food)
         {
+            if (NeedsFrozen) return;
             if (food == null || !food.IsEdible || !IsAlive()) return;
             satiety = Mathf.Min(maxSatiety, satiety + food.SatietyRestore);
             hydration = Mathf.Min(maxHydration, hydration + food.HydrationRestore);
@@ -261,6 +309,7 @@ namespace StayClose.Game.Player
 
         public void Drink(float amount)
         {
+            if (NeedsFrozen) return;
             hydration = Mathf.Min(maxHydration, hydration + amount);
         }
 
@@ -296,7 +345,7 @@ namespace StayClose.Game.Player
 
         private void SpendStamina(float amount)
         {
-            if (IsCreativeMode) return;
+            if (IsCreativeMode || NeedsFrozen) return;
             float available = Mathf.Max(0f, Mathf.Min(stamina, GetMaximumStamina()));
             // spend only the remaining stamina if it changed during charging
             float cost = Mathf.Clamp(amount, 0f, available);
@@ -314,6 +363,7 @@ namespace StayClose.Game.Player
 
         public bool TrySpendCareResources(float satietyCost, float energyCost)
         {
+            if (NeedsFrozen) return false;
             if (!IsAlive() || satietyCost < 0f || energyCost < 0f) return false;
             if (IsCreativeMode) return true;
             if (satiety >= satietyCost && dailyEnergy >= energyCost)
@@ -327,13 +377,13 @@ namespace StayClose.Game.Player
 
         public void SpendDailyEnergy(float amount)
         {
-            if (IsCreativeMode) return;
+            if (IsCreativeMode || NeedsFrozen) return;
             dailyEnergy = Mathf.Clamp(dailyEnergy - Mathf.Max(0f, amount), 0f, maximumDailyEnergy);
         }
 
         public void TakeDamage(float amount)
         {
-            if (IsCreativeMode) return;
+            if (IsCreativeMode || NeedsFrozen) return;
             health = Mathf.Max(0, health - amount);
         }
 
@@ -342,6 +392,7 @@ namespace StayClose.Game.Player
         // healthMultiplier increases healing during sleep, for example with soft bedding
         public void ApplySleep(float portion, float restRestore, float healthMultiplier = 1f)
         {
+            if (NeedsFrozen) return;
             if (!IsAlive()) return;
             portion = Mathf.Clamp01(portion);
             health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * healthMultiplier) * portion);

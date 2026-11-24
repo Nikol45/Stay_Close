@@ -19,6 +19,9 @@ namespace StayClose.Game.Save
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
         public PlayerMovementSaveData playerMovement;
+        public RavineCheckpoint ravineCheckpoint;
+        public PlayerStatsSaveData ravineEntryPlayerStats;
+        public CubStatsSaveData ravineEntryCubStats;
         public bool hasCub;
         public CubStatsSaveData cubStats;
         public CubMovementSaveData cubMovement;
@@ -36,7 +39,8 @@ namespace StayClose.Game.Save
         public WorldSaveData world;
     }
 
-    public enum SaveKind { Manual, Morning, Recovery }
+    public enum RavineCheckpoint { None, Entrance, Midpoint }
+    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint }
 
     // save summaries are used in the list while SaveData holds the full game state
     public sealed class SaveEntry

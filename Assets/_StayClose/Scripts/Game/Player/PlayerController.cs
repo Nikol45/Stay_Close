@@ -119,6 +119,21 @@ namespace StayClose.Game.Player
         private bool isGrounded;
         private bool isPouncing;
         private bool movementLocked;
+        private bool guidedMovement;
+        private bool gravityBeforeGuided;
+        private bool kinematicBeforeGuided;
+        private float guidedSpeed;
+        private bool guidedAligning;
+        private CollisionDetectionMode collisionModeBeforeGuided;
+        internal Collider GuidedSupport { get; private set; }
+        internal Vector3 GuidedNormal => groundNormal;
+        internal Vector3 GuidedSlipVelocity { get; private set; }
+        internal float GuidedBalance { get; set; }
+        internal float GuidedLeanAngle { get; set; }
+        internal bool IsGuidedAligning => guidedAligning;
+        public bool IsGuidedMovement => guidedMovement;
+        private Collider ravineFallSupport;
+        internal bool IsRavineFalling => ravineFallSupport != null;
         private float noiseMultiplier = 1f;
 
         public bool IsMovementLocked => movementLocked;
@@ -212,6 +227,8 @@ namespace StayClose.Game.Player
         }
 
         private void FixedUpdate() {
+            // The sequence is the sole writer of the kinematic body until it releases control.
+            if (guidedMovement || IsRavineFalling) return;
             if (isFlying && (!creativeMode || movementLocked || IsDead()))
                 SetFlying(false);
 
@@ -413,6 +430,7 @@ namespace StayClose.Game.Player
 
         public float GetHorizontalSpeed()
         {
+            if (guidedMovement) return guidedSpeed;
             if (rb == null)
                 return 0f;
             return new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude;
@@ -426,8 +444,103 @@ namespace StayClose.Game.Player
                 if (isPouncing)
                     FinishPounce();
                 currentInput = Vector2.zero;
-                StopHorizontalMovement();
+                if (!guidedMovement) StopHorizontalMovement();
             }
+        }
+
+        public bool BeginGuidedMovement(Collider support)
+        {
+            if (guidedMovement || movementLocked || IsDead() || IsFlying || isPouncing || rb.isKinematic)
+                return false;
+            SetMovementLocked(true);
+            gravityBeforeGuided = rb.useGravity;
+            kinematicBeforeGuided = rb.isKinematic;
+            collisionModeBeforeGuided = rb.collisionDetectionMode;
+            rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+            rb.useGravity = false;
+            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            rb.isKinematic = true;
+            guidedMovement = true;
+            GuidedSupport = support;
+            GuidedSlipVelocity = Vector3.zero;
+            GuidedBalance = 0f;
+            GuidedLeanAngle = 0f;
+            guidedAligning = true;
+            isGrounded = true;
+            IsJumping = false;
+            groundTerrain = null;
+            terrainTiltNormal = null;
+            groundVelocity = previousGroundVelocity = Vector3.zero;
+            jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
+            return true;
+        }
+
+        internal float GuidedFootOffset =>
+            (bodyCollider.center.y - bodyCollider.size.y * 0.5f) * transform.lossyScale.y;
+
+        internal float GuidedHalfWidth =>
+            (Mathf.Abs(bodyCollider.center.x) + bodyCollider.size.x * 0.5f) * Mathf.Abs(transform.lossyScale.x);
+
+        internal void MoveGuided(Vector3 position, Quaternion rotation, RaycastHit support, float speed, bool aligning,
+            Vector3 slipVelocity)
+        {
+            if (!guidedMovement) return;
+            groundPoint = support.point;
+            groundNormal = support.normal;
+            MoveGuided(position, rotation, speed, aligning, slipVelocity);
+        }
+
+        internal void MoveGuided(Vector3 position, Quaternion rotation, float speed, bool aligning,
+            Vector3 slipVelocity)
+        {
+            if (!guidedMovement) return;
+            guidedSpeed = Mathf.Max(0f, speed);
+            guidedAligning = aligning;
+            GuidedSlipVelocity = slipVelocity;
+            rb.MovePosition(position);
+            rb.MoveRotation(rotation);
+        }
+
+        public void EndGuidedMovement()
+        {
+            if (!guidedMovement) return;
+            guidedMovement = false;
+            guidedSpeed = 0f;
+            GuidedSupport = null;
+            GuidedSlipVelocity = Vector3.zero;
+            GuidedBalance = 0f;
+            GuidedLeanAngle = 0f;
+            rb.isKinematic = kinematicBeforeGuided;
+            rb.useGravity = gravityBeforeGuided;
+            rb.collisionDetectionMode = collisionModeBeforeGuided;
+            // Reset ground and fall history before normal physics resumes.
+            Teleport(rb.position, rb.rotation);
+            SetMovementLocked(false);
+        }
+
+        internal void BeginRavineFall(Collider support, Vector3 velocity)
+        {
+            EndGuidedMovement();
+            SetMovementLocked(true);
+            ravineFallSupport = support;
+            Physics.IgnoreCollision(bodyCollider, support, true);
+            rb.linearVelocity = velocity;
+        }
+
+        internal bool HasLandedOnRavineBank()
+        {
+            const float maxBankDrop = 1.25f;
+            UpdateGroundContact();
+            return GroundTerrain != null && !uphillBlocked && fallStartY - groundPoint.y <= maxBankDrop;
+        }
+
+        internal void EndRavineFall()
+        {
+            if (!IsRavineFalling) return;
+            Physics.IgnoreCollision(bodyCollider, ravineFallSupport, false);
+            ravineFallSupport = null;
+            GuidedLeanAngle = 0f;
+            SetMovementLocked(false);
         }
 
         private void StopHorizontalMovement() {
@@ -532,15 +645,15 @@ namespace StayClose.Game.Player
             return GetMovementSpeed(IsSprinting());
         }
 
+        internal float StealthSpeed => stealthSpeed;
+
         private float GetMovementSpeed(bool sprinting)
         {
-            float speed = walkSpeed;
+            float speed = IsCrouching() ? stealthSpeed : walkSpeed;
             if (playerHunt != null && playerHunt.IsAiming())
                 speed = walkSpeed * pounceMoveMultiplier;
             else if (sprinting)
                 speed = sprintSpeed;
-            else if (IsCrouching())
-                speed = stealthSpeed;
 
             return playerStats != null ? speed * playerStats.GetMovementMultiplier() : speed;
         }
@@ -558,6 +671,13 @@ namespace StayClose.Game.Player
 
         internal float GetLocomotionInput(out bool sprinting)
         {
+            if (guidedMovement)
+            {
+                float speed = Time.timeScale > 0f && gameInput != null && gameInput.TraversalEnabled
+                    && (guidedAligning || GameInput.IsTraversalForwardHeld()) ? guidedSpeed : 0f;
+                sprinting = false;
+                return speed;
+            }
             sprinting = WantsSprint();
             if (!HasLocomotionInput)
                 return 0f;
@@ -574,7 +694,7 @@ namespace StayClose.Game.Player
         }
 
         public bool IsCrouching() {
-            return GameInput.IsCrouchHeld();
+            return !movementLocked && GameInput.IsCrouchHeld();
         }
 
         public bool TryJump() {
@@ -599,6 +719,7 @@ namespace StayClose.Game.Player
         }
 
         public bool IsMoving() {
+            if (guidedMovement) return guidedSpeed > 0.001f && Time.timeScale > 0f;
             return !movementLocked && !isPouncing && GetGroundRelativeVelocity().sqrMagnitude > 0.06f * 0.06f;
         }
 

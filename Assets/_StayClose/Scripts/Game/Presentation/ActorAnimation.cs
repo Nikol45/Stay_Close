@@ -41,6 +41,12 @@ namespace StayClose.Game.Presentation
         internal Vector3 NursingCubOffset => nursingCubOffset;
         internal bool IsLyingForNursing => nursing && (HasFinishedNursingLayDown(animator)
             || animator.GetCurrentAnimatorStateInfo(0).IsName(NursingMotherState));
+        internal bool IsPlayingLocomotion => animator != null
+            && (IsLocomotionState(animator.GetCurrentAnimatorStateInfo(0))
+                || (animator.IsInTransition(0) && IsLocomotionState(animator.GetNextAnimatorStateInfo(0))));
+
+        private static bool IsLocomotionState(AnimatorStateInfo state) =>
+            state.shortNameHash == WalkState || state.shortNameHash == RunState;
 
         public bool IsBusy { get; private set; }
         public bool IsSleeping { get; private set; }

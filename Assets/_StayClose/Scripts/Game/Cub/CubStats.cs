@@ -34,6 +34,18 @@ namespace StayClose.Game.Cub
         private StayClose.Game.Player.PlayerStats mother;
         private CubController cub;
         private bool isDead;
+        public bool NeedsFrozen { get; private set; }
+
+        public void SetSequenceNeedsFrozen(bool frozen)
+        {
+            if (frozen && !NeedsFrozen)
+            {
+                health = GetMaximumHealth();
+                satiety = GetMaximumSatiety();
+                hydration = GetMaximumHydration();
+            }
+            NeedsFrozen = frozen;
+        }
 
         public event Action Died;
 
@@ -62,7 +74,7 @@ namespace StayClose.Game.Cub
         // elapsedGameSeconds are game seconds, not seconds spent playing
         public void Tick(float elapsedGameSeconds)
         {
-            if (isDead || mother == null || elapsedGameSeconds <= 0f)
+            if (NeedsFrozen || isDead || mother == null || elapsedGameSeconds <= 0f)
                 return;
 
             float gameHours = elapsedGameSeconds / 3600f;
@@ -88,7 +100,7 @@ namespace StayClose.Game.Cub
 
         public void TakeDamage(float amount)
         {
-            if (isDead)
+            if (NeedsFrozen || isDead)
                 return;
             health = Mathf.Max(0f, health - Mathf.Max(0f, amount));
             CheckDeath();
@@ -107,7 +119,7 @@ namespace StayClose.Game.Cub
         public bool IsFull => satiety >= GetMaximumSatiety() && hydration >= GetMaximumHydration();
         public void ApplyNursing(float food, float water)
         {
-            if (!IsAlive()) return;
+            if (NeedsFrozen || !IsAlive()) return;
             satiety = Mathf.Min(GetMaximumSatiety(), satiety + Mathf.Max(0f, food));
             hydration = Mathf.Min(GetMaximumHydration(), hydration + Mathf.Max(0f, water));
         }
@@ -124,7 +136,7 @@ namespace StayClose.Game.Cub
         }
         public void ApplySleep(float portion = 1f)
         {
-            if (!IsAlive() || mother == null) return;
+            if (NeedsFrozen || !IsAlive() || mother == null) return;
             portion = Mathf.Clamp01(portion);
             health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, sleepHealthRestore) * portion);
             satiety = Mathf.Max(0f, satiety - mother.GetSleepSatietyCost() * portion);
