@@ -1,11 +1,15 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace StayClose.Game.UI
 {
     internal sealed class BridgeBalanceHUD
     {
         private readonly RectTransform panel;
-        private readonly RectTransform marker;
+        private readonly RectTransform marker, shotZone;
+        private readonly Text hint;
+        private readonly RectTransform jumpPrompt;
+        private readonly Text jumpTitle;
 
         internal BridgeBalanceHUD(Canvas canvas, Font font)
         {
@@ -16,25 +20,51 @@ namespace StayClose.Game.UI
             panel.anchoredPosition = new Vector2(0f, 28f);
             RectTransform track = UIFactory.Box("Balance Track", panel, new Vector2(0f, 17f),
                 new Vector2(470f, 3f), UIFactory.TextColor, false);
+            shotZone = UIFactory.Box("Shot Hit Zone", track, Vector2.zero,
+                new Vector2(0f, 14f), new Color(0.88f, 0.14f, 0.13f, 0.92f), false);
+            shotZone.gameObject.SetActive(false);
             marker = UIFactory.Box("Balance Marker", track, Vector2.zero, new Vector2(10f, 24f), UIFactory.TextColor, false);
             UIFactory.Border(marker, UIFactory.WindowColor, 1f);
 
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            UIFactory.Label(panel, font, "A / D - rovnováha    W - zakrádanie",
+            hint = UIFactory.Label(panel, font, "A / D - rovnováha    W - zakrádanie",
                 new Vector2(0f, -18f), new Vector2(504f, 26f), 19);
+            jumpPrompt = UIFactory.Box("Ravine Jump Prompt", canvas.transform, new Vector2(0f, 105f),
+                new Vector2(540f, 132f), new Color(0.07f, 0.09f, 0.08f, 0.92f), false);
+            UIFactory.Border(jumpPrompt, new Color(1f, 0.74f, 0.31f), 2f);
+            jumpTitle = UIFactory.Label(jumpPrompt, font, "SKOČ!", new Vector2(0f, 27f),
+                new Vector2(500f, 58f), 48, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIFactory.Label(jumpPrompt, font, "Medzerník", new Vector2(0f, -30f),
+                new Vector2(500f, 42f), 29, TextAnchor.MiddleCenter, FontStyle.Bold);
+            jumpPrompt.gameObject.SetActive(false);
             panel.gameObject.SetActive(false);
         }
 
-        internal void Refresh(bool visible, float balance)
+        internal void Refresh(bool visible, float balance, bool takeoff = false, Vector2 hitZone = default)
         {
             if (panel == null) return;
             if (panel.gameObject.activeSelf != visible) panel.gameObject.SetActive(visible);
+            bool showJump = visible && takeoff;
+            if (jumpPrompt.gameObject.activeSelf != showJump) jumpPrompt.gameObject.SetActive(showJump);
             if (!visible) return;
 
+            hint.gameObject.SetActive(!takeoff);
+            if (showJump)
+            {
+                UIFactory.FitToCanvas(jumpPrompt, 56f);
+                jumpTitle.color = Color.Lerp(UIFactory.TextColor, new Color(1f, 0.74f, 0.31f),
+                    0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f));
+            }
+
+            shotZone.gameObject.SetActive(hitZone.y > hitZone.x);
+            shotZone.anchorMin = new Vector2(hitZone.x, 0.5f);
+            shotZone.anchorMax = new Vector2(hitZone.y, 0.5f);
+            shotZone.anchoredPosition = Vector2.zero;
             UIFactory.FitToCanvas(panel, 56f);
             float x = TrackPosition(balance);
             marker.anchorMin = marker.anchorMax = new Vector2(x, 0.5f);
             marker.anchoredPosition = Vector2.zero;
+
         }
 
         private static float TrackPosition(float balance) => Mathf.InverseLerp(-1f, 1f, balance);
@@ -42,6 +72,7 @@ namespace StayClose.Game.UI
         internal void Destroy()
         {
             if (panel != null) Object.Destroy(panel.gameObject);
+            if (jumpPrompt != null) Object.Destroy(jumpPrompt.gameObject);
         }
     }
 }

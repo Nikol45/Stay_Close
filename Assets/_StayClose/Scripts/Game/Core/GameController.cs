@@ -41,6 +41,14 @@ namespace StayClose.Game.Core
 
         public bool HasFailed { get; private set; }
         public bool IsTraversalActive { get; private set; }
+        private bool demoEnding;
+
+        internal void BeginDemoEnding()
+        {
+            demoEnding = true;
+            if (clock != null) clock.SetRunning(false);
+            RefreshInputState();
+        }
 
         public void SetTraversalActive(bool active)
         {
@@ -51,6 +59,10 @@ namespace StayClose.Game.Core
 
         public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
+        internal void RestorePausedTimeScale(float scale)
+        {
+            if (paused) previousTimeScale = scale;
+        }
         public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
         public bool IsDayTransitionOpen => dayTransition != null && dayTransition.IsOpen;
 
@@ -102,7 +114,7 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
-            if (HasFailed) return;
+            if (HasFailed || demoEnding) return;
             if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
                 return;
@@ -184,7 +196,7 @@ namespace StayClose.Game.Core
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
                 sceneInput.SetTraversalActive(IsTraversalActive);

@@ -660,8 +660,8 @@ namespace StayClose.Game.Player
         {
             if (guidedMovement)
             {
-                float speed = Time.timeScale > 0f && gameInput != null && gameInput.TraversalEnabled
-                    && (guidedAligning || GameInput.IsTraversalForwardHeld()) ? guidedSpeed : 0f;
+                float speed = Time.timeScale > 0f && (guidedAligning
+                    || (gameInput != null && gameInput.TraversalEnabled && GameInput.IsTraversalForwardHeld())) ? guidedSpeed : 0f;
                 sprinting = false;
                 return speed;
             }

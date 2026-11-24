@@ -11,6 +11,29 @@ namespace StayClose.Game.Story
         [SerializeField, Range(0f, 15f)] private float twist = 7f;
         [SerializeField, Range(0f, 0.22f)] private float widthVariation = 0.14f;
 
+        [Header("Drop Poses")]
+        [SerializeField] private Transform afterDrop;
+
+        internal Transform AfterDrop => afterDrop;
+
+        private void OnDrawGizmos()
+        {
+            if (Application.isPlaying || originalMesh == null) return;
+            Matrix4x4 previousMatrix = Gizmos.matrix;
+            Color previousColor = Gizmos.color;
+            DrawPoseOutline(afterDrop, new Color(1f, 0.65f, 0.2f));
+            Gizmos.matrix = previousMatrix;
+            Gizmos.color = previousColor;
+        }
+
+        private void DrawPoseOutline(Transform pose, Color color)
+        {
+            if (pose == null) return;
+            Gizmos.matrix = Matrix4x4.TRS(pose.position, pose.rotation, transform.lossyScale);
+            Gizmos.color = color;
+            Gizmos.DrawWireMesh(originalMesh);
+        }
+
         // The top keeps the original width and height at both banks.
         private const int Sections = 96;
         private const float TopHeight = 1.0392305f;

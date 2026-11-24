@@ -11,7 +11,7 @@ using UnityEngine.Serialization;
 namespace StayClose.Game.Story
 {
     [DisallowMultipleComponent, RequireComponent(typeof(BoxCollider))]
-    public class BridgeSequence : MonoBehaviour
+    public partial class BridgeSequence : MonoBehaviour
     {
         private const float GreenBalanceLimit = 0.05f;
         private const float FallWarningBalance = 0.75f;
@@ -97,11 +97,13 @@ namespace StayClose.Game.Story
         [Header("Nastup z brehu, vzdialenosti v metroch")]
         [SerializeField, Min(0.01f)] private float entryHalfWidth = 0.28f;
         [SerializeField, Min(0.01f)] private float entryHeightTolerance = 0.3f;
-        [SerializeField, Range(0f, 1f)] private float minimumApproachDot = 0.65f;
 
         private Rigidbody body;
+        private bool initialized;
         private Vector3 loweredLogPosition, logPivot;
         private Quaternion loweredLogRotation;
+        private Vector3 beforePositionCorrection;
+        private Quaternion beforeRotationCorrection = Quaternion.identity;
         private bool dropStarted, dropping;
         private float dropTime, dropRecoveryTime;
         private AudioSource dropAudio;
@@ -114,9 +116,6 @@ namespace StayClose.Game.Story
         private float fallTime;
         private PlayerStats motherStats;
         private ActorAnimation actorAnimation;
-        private bool trackingApproach;
-        private bool approachedFromBank;
-        private Vector3 previousApproachPosition;
         private bool aligning;
         private float alignmentTime;
         private Vector3 alignmentStartPosition;
@@ -144,8 +143,12 @@ namespace StayClose.Game.Story
         // Negative leans left, positive leans right, relative to the direction of crossing.
         public float Balance { get; private set; }
 
-        private void Start()
+        private void Start() => Initialize();
+
+        private void Initialize()
         {
+            if (initialized || !enabled) return;
+            RefreshShotWarning(0);
             BoxCollider entranceTrigger = GetComponent<BoxCollider>();
             if (mother == null) SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother);
             if (cubStats == null) SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
@@ -167,64 +170,92 @@ namespace StayClose.Game.Story
             actorAnimation = mother.GetComponent<ActorAnimation>();
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager);
             Transform log = logCollider.transform;
+            Vector3 beforePosition = log.position;
+            Quaternion beforeRotation = log.rotation;
+            Transform afterDrop = logSurface != null ? logSurface.AfterDrop : null;
+            if (afterDrop != null) log.SetPositionAndRotation(afterDrop.position, afterDrop.rotation);
             loweredLogPosition = log.position;
             loweredLogRotation = log.rotation;
             logPivot = PathPoint(0f);
-            SetLogLift(raisedAngle);
+            if (afterDrop != null)
+            {
+                GetRaisedPose(loweredLogPosition, loweredLogRotation, logPivot, raisedAngle, out Vector3 defaultPosition, out Quaternion defaultRotation);
+                beforePositionCorrection = beforePosition - defaultPosition;
+                beforeRotationCorrection = beforeRotation * Quaternion.Inverse(defaultRotation);
+            }
+            SetLogLift(raisedAngle, 1f);
+            Bounds boarding = BoardingTriggerBounds();
+            entranceTrigger.center = boarding.center;
+            entranceTrigger.size = boarding.size;
+            initialized = true;
         }
 
         private bool IsMotherBody(Collider other) => mother != null
             && other == mother.GetComponent<BoxCollider>();
 
-        private void OnTriggerEnter(Collider other)
-        {
-            if (!enabled || IsActive || !IsMotherBody(other)) return;
-            previousApproachPosition = body.position;
-            trackingApproach = true;
-            approachedFromBank = SignedEntryDistance(body.position) < -0.02f;
-        }
+        private const float BoardingEnd = 0.5f;
+        private const int BoardingSegments = 24;
 
-        private void OnTriggerExit(Collider other)
-        {
-            if (IsMotherBody(other)) trackingApproach = approachedFromBank = false;
-        }
+        private void OnTriggerEnter(Collider other) => OnTriggerStay(other);
 
         private void OnTriggerStay(Collider other)
         {
             if (!enabled || IsActive || !IsMotherBody(other)) return;
-            if (!trackingApproach)
-            {
-                // Trigger stay can be the first callback after a script reload.
-                OnTriggerEnter(other);
-                return;
-            }
-            Vector3 position = body.position;
-            float distance = SignedEntryDistance(position);
-            Vector3 motion = Vector3.ProjectOnPlane(position - previousApproachPosition, Vector3.up);
-            previousApproachPosition = position;
-            if (distance < -0.02f) approachedFromBank = true;
-            // Keep the bank approach until the fox has stepped onto the start of the log.
-            // Ground contact and foot height may only become valid after crossing the gate.
-            float boardingLength = Mathf.Max(0f, SignedEntryDistance(entry.position)) + 0.3f;
-            if (!approachedFromBank || distance < 0f || distance > boardingLength || motion.sqrMagnitude < 0.000001f)
-                return;
-
-            Vector3 forward = PathHeading(0f);
-            Vector3 lateral = Vector3.Cross(Vector3.up, forward);
             bool valid = gameInput.GameplayEnabled && !gameController.IsPaused && !gameController.IsDayTransitionOpen
                 && !gameController.IsDenMenuOpen && !gameController.IsInventoryOpen && !gameController.IsTraversalActive
                 && mother.IsGrounded && !mother.IsMovementLocked && !mother.IsFlying && !mother.IsPouncing()
                 && motherStats != null && motherStats.IsAlive() && (cubStats == null || cubStats.IsAlive())
-                && (actorAnimation == null || !actorAnimation.IsBusy)
-                && Mathf.Abs(Vector3.Dot(position - transform.position, lateral)) <= entryHalfWidth
-                && Vector3.Dot(motion.normalized, forward) >= minimumApproachDot;
-            if (!valid || !TryGetSupport(PathPoint(0f), out RaycastHit support)) return;
-            float footHeight = position.y + mother.GuidedFootOffset;
-            if (Mathf.Abs(footHeight - support.point.y) > entryHeightTolerance) return;
-            BeginCrossing();
+                && (actorAnimation == null || !actorAnimation.IsBusy);
+            if (!valid) return;
+
+            Vector3 position = body.position;
+            if (Vector3.Dot(position - PathPoint(0f), PathHeading(0f)) < 0f
+                || Vector3.Dot(position - PathPoint(BoardingEnd), PathHeading(BoardingEnd)) > 0f) return;
+            float start = NearestBoardingProgress(position);
+            if (!TryGetSupport(position, out RaycastHit support) || !TryGetSupport(PathPoint(start), out _)) return;
+            if (Mathf.Abs(position.y + mother.GuidedFootOffset - support.point.y) > entryHeightTolerance) return;
+            BeginCrossing(start);
         }
 
-        private float SignedEntryDistance(Vector3 position) => Vector3.Dot(position - transform.position, PathHeading(0f));
+        private float NearestBoardingProgress(Vector3 position)
+        {
+            float bestProgress = 0f;
+            float bestDistance = float.PositiveInfinity;
+            Vector3 previous = PathPoint(0f);
+            for (int i = 1; i <= BoardingSegments; i++)
+            {
+                Vector3 point = PathPoint(BoardingEnd * i / BoardingSegments);
+                Vector3 segment = Vector3.ProjectOnPlane(point - previous, Vector3.up);
+                Vector3 offset = Vector3.ProjectOnPlane(position - previous, Vector3.up);
+                float fraction = segment.sqrMagnitude > 0f ? Mathf.Clamp01(Vector3.Dot(offset, segment) / segment.sqrMagnitude) : 0f;
+                float distance = (offset - segment * fraction).sqrMagnitude;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestProgress = BoardingEnd * (i - 1 + fraction) / BoardingSegments;
+                }
+                previous = point;
+            }
+            return bestProgress;
+        }
+
+        private Bounds BoardingTriggerBounds()
+        {
+            Bounds bounds = new Bounds(transform.InverseTransformPoint(PathPoint(0f)), Vector3.zero);
+            for (int i = 0; i <= BoardingSegments; i++)
+            {
+                float t = BoardingEnd * i / BoardingSegments;
+                Vector3 point = PathPoint(t);
+                Vector3 right = Vector3.Cross(Vector3.up, PathHeading(t));
+                float width = Mathf.Max(entryHalfWidth, GetSlipLimit(logCollider.transform,
+                    logCollider.transform.InverseTransformPoint(point).z, true) / 0.75f);
+                bounds.Encapsulate(transform.InverseTransformPoint(point - right * width - Vector3.up * entryHeightTolerance));
+                bounds.Encapsulate(transform.InverseTransformPoint(point + right * width + Vector3.up * (1f + entryHeightTolerance)));
+                bounds.Encapsulate(transform.InverseTransformPoint(point + right * width - Vector3.up * entryHeightTolerance));
+                bounds.Encapsulate(transform.InverseTransformPoint(point - right * width + Vector3.up * (1f + entryHeightTolerance)));
+            }
+            return bounds;
+        }
 
         private Vector3 PathPoint(float t)
         {
@@ -250,18 +281,19 @@ namespace StayClose.Game.Story
             return BridgeLogSurface.MossWetness(logSurface.transform.InverseTransformPoint(point).z);
         }
 
-        private void BeginCrossing()
+        private void BeginCrossing(float start)
         {
-            if (!StartCrossing(RavineCheckpoint.Entrance, true)) return;
-            SaveCheckpoint(RavineCheckpoint.Entrance);
+            RavineCheckpoint checkpoint = start >= MidpointProgress ? RavineCheckpoint.Midpoint : RavineCheckpoint.Entrance;
+            if (!StartCrossing(checkpoint, true, start)) return;
+            SaveCheckpoint(checkpoint);
         }
 
-        private bool StartCrossing(RavineCheckpoint checkpoint, bool align)
+        private bool StartCrossing(RavineCheckpoint checkpoint, bool align, float? start = null)
         {
             if (IsActive || !mother.BeginGuidedMovement(logCollider)) return false;
             IsActive = true;
             aligning = align;
-            progress = ProgressAt(checkpoint);
+            progress = start ?? ProgressAt(checkpoint);
             alignmentTime = 0f;
             alignmentStartPosition = body.position;
             alignmentStartRotation = body.rotation;
@@ -270,7 +302,7 @@ namespace StayClose.Game.Story
             gameController.SetTraversalActive(true);
             entryPlayerStats = motherStats.CaptureState();
             entryCubStats = cubStats != null ? cubStats.CaptureState() : null;
-            motherStats.SetSequenceNeedsFrozen(true);
+            motherStats.SetSequenceNeedsFrozen(true, checkpoint != RavineCheckpoint.Takeoff);
             if (cubStats != null) cubStats.SetSequenceNeedsFrozen(true);
             hudWasVisible = hud != null && hud.gameObject.activeSelf;
             inventoryWasVisible = inventory != null && inventory.IsHUDVisible;
@@ -284,14 +316,21 @@ namespace StayClose.Game.Story
             return true;
         }
 
-        private static float ProgressAt(RavineCheckpoint checkpoint) =>
-            checkpoint == RavineCheckpoint.Midpoint ? 0.5f : 0f;
+        private const float MidpointProgress = 0.45f;
+
+        private static float ProgressAt(RavineCheckpoint checkpoint) => checkpoint switch
+        {
+            RavineCheckpoint.Midpoint => MidpointProgress,
+            RavineCheckpoint.Takeoff => 1f,
+            _ => 0f
+        };
 
         internal bool TryGetCheckpointPose(RavineCheckpoint checkpoint, out PlayerMovementSaveData pose)
         {
             pose = null;
             if (!isActiveAndEnabled || !mother || !entry || !exit || !logCollider
-                || (checkpoint != RavineCheckpoint.Entrance && checkpoint != RavineCheckpoint.Midpoint))
+                || (checkpoint != RavineCheckpoint.Entrance && checkpoint != RavineCheckpoint.Midpoint
+                    && checkpoint != RavineCheckpoint.Takeoff))
                 return false;
             float t = ProgressAt(checkpoint);
             if (!TryGetSupport(PathPoint(t), out RaycastHit support)) return false;
@@ -312,10 +351,17 @@ namespace StayClose.Game.Story
         internal void ResumeCheckpoint(RavineCheckpoint checkpoint, PlayerStatsSaveData savedEntryPlayerStats,
             CubStatsSaveData savedEntryCubStats)
         {
+            Initialize();
+            if (!initialized) return;
+
+            bool atTakeoff = checkpoint == RavineCheckpoint.Takeoff;
+            SetLogLift(atTakeoff ? 0f : raisedAngle, atTakeoff ? 0f : 1f);
             if (!TryGetCheckpointPose(checkpoint, out PlayerMovementSaveData pose)) return;
             mother.SetMovementLocked(false);
             mother.Teleport(pose.position, pose.rotation);
             if (!StartCrossing(checkpoint, false)) return;
+            if (atTakeoff)
+                dropStarted = takeoffReady = true;
             if (savedEntryPlayerStats != null) entryPlayerStats = savedEntryPlayerStats;
             if (savedEntryCubStats != null) entryCubStats = savedEntryCubStats;
             if (TryGetSupport(PathPoint(progress), out RaycastHit support))
@@ -324,6 +370,9 @@ namespace StayClose.Game.Story
 
         private void StartFall(float side)
         {
+            EndTakeoffSlowMotion();
+            EndShotSlowMotion();
+            RefreshShotWarning(0);
             falling = true;
             fallTime = 0f;
             balanceHUD?.Refresh(false, Balance);
@@ -356,6 +405,7 @@ namespace StayClose.Game.Story
             if (Time.timeScale <= 0f || !gameInput.TraversalEnabled) return;
 
             float dt = Time.fixedDeltaTime;
+            if (AdvanceFinale(dt)) return;
             if (!aligning && !dropStarted && progress >= dropProgress) BeginLogDrop();
             if (dropping)
             {
@@ -365,8 +415,8 @@ namespace StayClose.Game.Story
             float nextProgress = NextPathProgress(dt);
             Vector3 pathPoint = PathPoint(nextProgress);
             Vector3 heading = PathHeading(nextProgress);
-            float moss = MossAtPathPoint(pathPoint);
-            UpdateBalance(GameInput.ReadTraversalBalanceDirection(), pendingTap, dt, moss);
+            float moss = IsHunterRecovery ? 0f : MossAtPathPoint(pathPoint);
+            UpdateBalance(GameInput.ReadTraversalBalanceDirection(), pendingTap, shotPreviousScale > 0f ? dt / ShotSlowScale : dt, moss);
             pendingTap = 0;
             mother.GuidedLeanAngle = GetBodyLeanAngle(Balance);
             if (!aligning && Mathf.Abs(Balance) >= 1f)
@@ -379,7 +429,7 @@ namespace StayClose.Game.Story
             if (!TryGetSupport(pathPoint, out RaycastHit support)
                 || (!aligning && !TryUpdateSlip(pathPoint, heading, dt, moss, ref support)))
             {
-                mother.MoveGuided(body.position, body.rotation, 0f, aligning);
+                if (!falling) mother.MoveGuided(body.position, body.rotation, 0f, aligning);
                 return;
             }
 
@@ -400,7 +450,7 @@ namespace StayClose.Game.Story
             {
                 speed = nextProgress > progress ? Vector3.Distance(PathPoint(progress), pathPoint) / dt : 0f;
             }
-            bool reachedMidpoint = progress < 0.5f && nextProgress >= 0.5f;
+            bool reachedMidpoint = progress < MidpointProgress && nextProgress >= MidpointProgress;
             progress = nextProgress;
             mother.MoveGuided(target, rotation, support, speed, aligning);
             if (reachedMidpoint) SaveCheckpoint(RavineCheckpoint.Midpoint);
@@ -414,11 +464,19 @@ namespace StayClose.Game.Story
             PlayDropEffects();
         }
 
-        private void SetLogLift(float degrees)
+        private static void GetRaisedPose(Vector3 position, Quaternion rotation, Vector3 pivot, float degrees,
+            out Vector3 raisedPosition, out Quaternion raisedRotation)
         {
-            Quaternion lift = Quaternion.AngleAxis(-degrees, loweredLogRotation * Vector3.right);
-            logCollider.transform.SetPositionAndRotation(logPivot + lift * (loweredLogPosition - logPivot),
-                lift * loweredLogRotation);
+            Quaternion lift = Quaternion.AngleAxis(-degrees, rotation * Vector3.right);
+            raisedPosition = pivot + lift * (position - pivot);
+            raisedRotation = lift * rotation;
+        }
+
+        private void SetLogLift(float degrees, float beforeBlend = 0f)
+        {
+            GetRaisedPose(loweredLogPosition, loweredLogRotation, logPivot, degrees, out Vector3 position, out Quaternion rotation);
+            logCollider.transform.SetPositionAndRotation(position + beforePositionCorrection * beforeBlend,
+                Quaternion.Slerp(Quaternion.identity, beforeRotationCorrection, beforeBlend) * rotation);
         }
 
         private void AdvanceLogDrop(float dt)
@@ -430,7 +488,8 @@ namespace StayClose.Game.Story
             float bounce = Mathf.Clamp01((dropTime - impactTime) / bounceDuration);
             float shake = 0.09f * Mathf.Sin(t * 6f * Mathf.PI) * Mathf.Sin(t * Mathf.PI);
             float rebound = bounce < 1f ? 0.18f * Mathf.Sin(bounce * Mathf.PI) : 0f;
-            SetLogLift(raisedAngle * (1f - t * t) + shake + rebound);
+            float beforeBlend = 1f - t * t;
+            SetLogLift(raisedAngle * beforeBlend + shake + rebound, beforeBlend);
 
             Vector3 point = PathPoint(progress);
             Vector3 heading = PathHeading(progress);
@@ -529,7 +588,7 @@ namespace StayClose.Game.Story
             Transform log = logCollider.transform;
             Vector3 right = Vector3.Cross(support.normal, heading).normalized;
             float lean = Mathf.Abs(Balance);
-            float strength = EvaluateLeanCurve(slipCurve, lean);
+            float strength = EvaluateLeanCurve(slipCurve, IsHunterRecovery ? Mathf.Min(lean, GreenBalanceLimit) : lean);
             float surfaceMultiplier = Mathf.Lerp(1f, mossSlipMultiplier, moss);
             float targetSpeed = lean < 0.0001f ? 0f : Mathf.Sign(Balance) * strength * maxSlipSpeed
                 * surfaceMultiplier;
@@ -543,12 +602,26 @@ namespace StayClose.Game.Story
 
             float previousOffset = lateralOffset;
             float localZ = log.InverseTransformPoint(support.point).z;
-            float nextOffset = LimitSlipOffset(previousOffset + slipSpeed * dt, log, localZ);
+            bool impactSliding = impactSlipTime > 0f;
+            impactSlipTime = Mathf.Max(0f, impactSlipTime - dt);
+            float requestedOffset = previousOffset + slipSpeed * dt;
+            float limit = GetSlipLimit(log, localZ, impactSliding);
+            if (impactSliding && Mathf.Abs(requestedOffset) >= limit)
+            {
+                StartFall(Mathf.Sign(slipSpeed));
+                return false;
+            }
+            float nextOffset = LimitSlipOffset(requestedOffset, Mathf.Max(limit, Mathf.Abs(previousOffset)));
             if (nextOffset != 0f)
             {
                 if (!TryGetSupport(pathPoint + right * nextOffset, out RaycastHit shiftedSupport)
                     || Vector3.Dot(shiftedSupport.normal, support.normal) < 0.95f)
                 {
+                    if (impactSliding && Mathf.Abs(nextOffset) > Mathf.Abs(previousOffset))
+                    {
+                        StartFall(Mathf.Sign(slipSpeed));
+                        return false;
+                    }
                     // Keep the previous contact if we encounter an unsupported part of the top.
                     nextOffset = previousOffset;
                     slipSpeed = 0f;
@@ -563,12 +636,16 @@ namespace StayClose.Game.Story
         }
 
         // Temporary boundary until leaving the usable top triggers a fall.
-        private float LimitSlipOffset(float requestedOffset, Transform log, float localZ)
+        private float GetSlipLimit(Transform log, float localZ, bool impactSliding)
         {
             float usableWidth = logSurface != null && logSurface.isActiveAndEnabled
                 ? logSurface.WorldTopHalfWidth(localZ, topHalfWidth)
                 : log.TransformVector(Vector3.right * topHalfWidth).magnitude;
-            float limit = usableWidth * 0.15f;
+            return usableWidth * (impactSliding ? 0.75f : 0.15f);
+        }
+
+        private float LimitSlipOffset(float requestedOffset, float limit)
+        {
             float offset = Mathf.Clamp(requestedOffset, -limit, limit);
             if ((offset >= limit && slipSpeed > 0f) || (offset <= -limit && slipSpeed < 0f))
                 slipSpeed = 0f;
@@ -577,7 +654,10 @@ namespace StayClose.Game.Story
 
         private void Update()
         {
-            if (!IsActive || falling || dropping || Time.timeScale <= 0f || !gameInput || !gameInput.TraversalEnabled) return;
+            if (takeoffReady && !jumpingToBank && !falling && gameInput && gameInput.TraversalEnabled
+                && GameInput.WasJumpPressed())
+                jumpRequested = true;
+            if (!IsActive || falling || dropping || IsHunterView || Time.timeScale <= 0f || !gameInput || !gameInput.TraversalEnabled) return;
             // Read presses in the input frame so a tap between physics ticks is still seen.
             int tap = GameInput.ReadTraversalBalanceTap();
             if (tap != 0 || GameInput.AreBothTraversalBalanceKeysHeld()) pendingTap = tap;
@@ -707,7 +787,17 @@ namespace StayClose.Game.Story
                 if (Time.timeScale <= 0f) dropAudio.Pause();
                 else dropAudio.UnPause();
             }
-            balanceHUD?.Refresh(inputEnabled, Balance);
+            if (hunterAudio != null)
+            {
+                if (Time.timeScale <= 0f) hunterAudio.Pause();
+                else hunterAudio.UnPause();
+            }
+            bool visible = inputEnabled && !jumpingToBank && !reachedBank && !IsHunterView;
+            balanceHUD?.Refresh(visible, Balance, takeoffReady, ShotWarningSide != 0 ? shotZone : Vector2.zero);
+            if (inputEnabled && jumpingToBank && !reachedBank && jumpTime < JumpShotTime)
+                RefreshShotWarning(1, jumpTime / JumpShotTime);
+            else
+                RefreshShotWarning(visible ? ShotWarningSide : 0, ShotWarningProgress);
         }
 
         private void ClearBalanceInput()
@@ -740,12 +830,12 @@ namespace StayClose.Game.Story
 
         internal void ResetCrossing(bool restoreEntryStats = false)
         {
-            trackingApproach = approachedFromBank = false;
             if (!IsActive) return;
+            ResetFinale();
             IsActive = aligning = falling = onMoss = false;
             dropStarted = dropping = false;
             dropTime = dropRecoveryTime = 0f;
-            if (logCollider != null) SetLogLift(raisedAngle);
+            if (logCollider != null) SetLogLift(raisedAngle, 1f);
             if (dropAudio != null) dropAudio.Stop();
             if (pebbles != null) pebbles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             Balance = lateralOffset = slipSpeed = 0f;
@@ -794,9 +884,9 @@ namespace StayClose.Game.Story
                 previous = point;
             }
             Gizmos.color = Color.cyan;
-            Vector3 forward = PathTangent(0.5f).normalized;
+            Vector3 forward = PathTangent(MidpointProgress).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
-            Vector3 middle = PathPoint(0.5f);
+            Vector3 middle = PathPoint(MidpointProgress);
             Gizmos.DrawLine(middle, middle - forward * 0.4f + right * 0.2f);
             Gizmos.DrawLine(middle, middle - forward * 0.4f - right * 0.2f);
             Gizmos.color = new Color(1f, 0.55f, 0.2f);
@@ -807,12 +897,8 @@ namespace StayClose.Game.Story
             if (trigger == null) return;
             Gizmos.color = new Color(0.3f, 1f, 0.3f, 0.6f);
             Gizmos.matrix = transform.localToWorldMatrix;
-            Gizmos.DrawWireCube(trigger.center, trigger.size);
-            Gizmos.matrix = Matrix4x4.identity;
-            // The narrow gate is checked against the feet, not just collider overlap.
-            Gizmos.matrix = Matrix4x4.TRS(transform.position, Quaternion.LookRotation(PathHeading(0f)), Vector3.one);
-            Gizmos.DrawWireCube(Vector3.zero,
-                new Vector3(entryHalfWidth * 2f, entryHeightTolerance * 2f, 0.02f));
+            Bounds boarding = logCollider != null && !Application.isPlaying ? BoardingTriggerBounds() : new Bounds(trigger.center, trigger.size);
+            Gizmos.DrawWireCube(boarding.center, boarding.size);
             Gizmos.matrix = Matrix4x4.identity;
         }
     }

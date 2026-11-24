@@ -39,8 +39,8 @@ namespace StayClose.Game.Save
         public WorldSaveData world;
     }
 
-    public enum RavineCheckpoint { None, Entrance, Midpoint }
-    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint }
+    public enum RavineCheckpoint { None, Entrance, Midpoint, Takeoff }
+    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint, RavineTakeoff }
 
     // save summaries are used in the list while SaveData holds the full game state
     public sealed class SaveEntry

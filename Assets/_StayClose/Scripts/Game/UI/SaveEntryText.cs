@@ -23,6 +23,7 @@ namespace StayClose.Game.UI
         {
             if (kind == SaveKind.RavineEntrance) return "Roklina - vstup na kmeň";
             if (kind == SaveKind.RavineMidpoint) return "Roklina - stred kmeňa";
+            if (kind == SaveKind.RavineTakeoff) return "Roklina - odraz";
             if (kind == SaveKind.Morning) return "Začiatok posledného dňa";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
             return index switch

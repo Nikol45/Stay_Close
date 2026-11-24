@@ -157,6 +157,7 @@ namespace StayClose.Game.Save
         {
             RavineCheckpoint.Entrance => SaveKind.RavineEntrance,
             RavineCheckpoint.Midpoint => SaveKind.RavineMidpoint,
+            RavineCheckpoint.Takeoff => SaveKind.RavineTakeoff,
             _ => SaveKind.Morning
         };
 

@@ -101,6 +101,21 @@ namespace StayClose.Game.Player
         private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
         private bool initialized;
         private Camera viewCamera;
+        private bool storyView;
+
+        internal void ShowStoryView(Vector3 position, Quaternion rotation)
+        {
+            storyView = true;
+            RestoreBody();
+            transform.SetPositionAndRotation(position, rotation);
+        }
+
+        internal void ClearStoryView()
+        {
+            if (!storyView) return;
+            storyView = false;
+            RefreshAfterRestore();
+        }
         private Transform bodyTarget;
         private Renderer[] bodyRenderers;
         private bool[] previousRendering;
@@ -143,7 +158,7 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
-            if (target == null || Time.deltaTime <= 0f)
+            if (storyView || target == null || Time.deltaTime <= 0f)
                 return;
 
             bool nursing = IsNursing;
@@ -158,7 +173,14 @@ namespace StayClose.Game.Player
                 SwitchView(true);
             }
 
-            if (gameInput == null || gameInput.CameraEnabled)
+            if (followedPlayer != null && followedPlayer.IsGuidedMovement)
+            {
+                if (firstPerson) SwitchView(false);
+                float blend = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
+                yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, blend);
+                pitch = Mathf.Lerp(pitch, DefaultThirdPersonPitch(), blend);
+            }
+            else if (gameInput == null || gameInput.CameraEnabled)
             {
                 if (!nursing && GameInput.WasToggleViewPressed())
                 {
@@ -193,7 +215,7 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
-            if (target == null || Time.deltaTime <= 0f)
+            if (storyView || target == null || Time.deltaTime <= 0f)
                 return;
 
             viewCamera.fieldOfView = firstPerson ? firstPersonFieldOfView : originalFieldOfView;
@@ -402,6 +424,10 @@ namespace StayClose.Game.Player
             else FollowTarget(0f);
         }
 
+        private float DefaultThirdPersonPitch() =>
+            Mathf.Clamp(Mathf.Atan2(cameraHeight - focusHeight, distance + lookAhead)
+                * Mathf.Rad2Deg, minPitch, maxPitch);
+
         private void ResetFollow()
         {
             groundTilt = target != null ? target.GetComponentInParent<GroundTilt>() : null;
@@ -415,8 +441,7 @@ namespace StayClose.Game.Player
             frontLegs = target != null ? target.GetComponentInParent<FirstPersonLegs>() : null;
             yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
             // restore the configured framing height and distance
-            thirdPersonPitch = Mathf.Clamp(Mathf.Atan2(cameraHeight - focusHeight, distance + lookAhead)
-                * Mathf.Rad2Deg, minPitch, maxPitch);
+            thirdPersonPitch = DefaultThirdPersonPitch();
             pitch = firstPerson ? Mathf.Clamp(firstPersonPitch, firstPersonMinPitch, firstPersonMaxPitch) : thirdPersonPitch;
             switchingView = false;
             initialized = false;
@@ -424,7 +449,7 @@ namespace StayClose.Game.Player
 
         private void BeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (camera != viewCamera || !firstPerson || target == null)
+            if (camera != viewCamera || storyView || !firstPerson || target == null)
                 return;
 
             if (bodyTarget != target)

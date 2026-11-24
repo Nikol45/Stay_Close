@@ -78,9 +78,9 @@ namespace StayClose.Game.Player
         private bool isExhausted = false;
         public bool NeedsFrozen { get; private set; }
 
-        public void SetSequenceNeedsFrozen(bool frozen)
+        public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
-            if (frozen && !NeedsFrozen)
+            if (frozen && !NeedsFrozen && refill)
             {
                 health = maxHealth;
                 satiety = maxSatiety;
@@ -90,6 +90,11 @@ namespace StayClose.Game.Player
                 isExhausted = false;
             }
             NeedsFrozen = frozen;
+        }
+
+        internal void ApplyRavineInjury(bool lethalEnding = false)
+        {
+            health = Mathf.Max(1f, lethalEnding ? maxHealth * 0.015f : health - maxHealth * 0.35f);
         }
         private CursorLockMode cursorLockBeforeDeath;
         private bool cursorVisibleBeforeDeath;

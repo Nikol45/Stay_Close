@@ -272,6 +272,13 @@ namespace StayClose.Game.Cub
             EndGuidedMovement();
         }
 
+        internal void PlayFarewellPose(bool tiltHead)
+        {
+            string state = tiltHead ? HeadTiltState : SitState;
+            if (animator && animator.isActiveAndEnabled && ActorAnimation.HasActionState(animator, state))
+                ActorAnimation.BlendToAction(animator, state, 0.15f);
+        }
+
         internal void SetWalking(bool walking)
         {
             if (!animator || !animator.isActiveAndEnabled)

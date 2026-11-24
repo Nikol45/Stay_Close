@@ -42,7 +42,7 @@ Svet a príbeh
 - WorldController: loot a zmeny sveta. WorldState: trvalé záznamy sveta.
 - PreyController/PreyData: základ koristi. FrogController/FrogWaterArea a ChickenController: druhové správanie. PreySpawner: výskyt podľa oblasti a dňa.
 - HunterController: poľovník. HunterSenses: výhľad a hluk. ChickenAlarm: poplach. HunterLoot: krádež visiacej koristi.
-- StoryTrigger/StoryController: jednorazové udalosti. BridgeSequence: vedený prechod a bočný šmyk matky. BridgeLogSurface: tvar, opora a machové úseky kmeňa. EndingSequence: plánovaný záver.
+- StoryTrigger/StoryController: jednorazové udalosti. BridgeSequence: vedený prechod, bočný šmyk a odraz matky. BridgeLogSurface: tvar, opora a machové úseky kmeňa. EndingSequence: záver dema.
 
 Ukladanie a prezentácia
 - SaveManager/SaveData: bezpečný zápis, validácia a obnova priebehu.
@@ -74,7 +74,7 @@ Aktuálne pravidlá
 - Úlovok ide priamo do papule, ak má voľné miesto, inak padne na zem.
 - Čuch na 5 s zvýrazní ciele a stopy do 12 m; prach navedie k jednej viditeľnej stope.
 - V tretej osobe sa kamera voľne otáča a záber mení polohou. Pri pohľade dopredu je vyššie a ďalej. Pri pohľade nadol a chôdzi dopredu sa priblíži. Pri pohybe do strany či dozadu je nižšie, ďalej a viac centrovaná na matku. Pri státí rozhoduje natočenie matky voči kamere. Pri zameraní lootu či otvorení inventára sa záber podrží.
-- Svah mení iba zvislý uhol v smere pohľadu. Korekcia je nulová do 15 % sklonu a pri 35 % dosiahne polovicu náklonu matky. Pri prechode po kmeni kamera preberá polohu matky bez korekcie podľa sklonu.
+- Svah mení iba zvislý uhol v smere pohľadu. Korekcia je nulová do 15 % sklonu a pri 35 % dosiahne polovicu náklonu matky. Pri prechode po kmeni sa kamera drží v existujúcom pohľade dopredu bez voľného otáčania a korekcie podľa sklonu.
 - Matka a mláďa cez seba prechádzajú. Filter vrstvy Player platí aj pri hľadaní opory a prekážok.
 - Ochrana kamery reaguje na terén a pevné prekážky. Ignoruje predmety, postavy a prekrývanie pri tele, ktoré nepretína dráhu kamery.
 - Kojenie používa široký záber v tretej osobe a po skončení obnoví pôvodný režim.
@@ -158,8 +158,8 @@ Plánované alebo čiastočne zapojené mechaniky.
 - Pasce majú pevné miesta a aktivujú sa podľa dňa. Vyslobodenie stojí zdravie, čas a hluk; mláďa možno upozorniť na nebezpečie.
 - Deň mení úlohy, rast, korisť, pasce, sliepky, poľovníka a atmosféru. Obnova nesmie opakovať pridelenie bodov ani jednorazové udalosti.
 - Udalosť nového dňa sa pripraví pred ranným checkpointom, prehrá až po ňom. Uloženie rozlišuje čakajúcu a odohranú udalosť.
-- Finále: búrka a padnutý strom otvoria roklinu. Matka a mláďa prejdú s balansovaním, pripravený výstrel zraní matku bez bežného respawnu.
-- Za roklinou nasleduje zoslabnutie matky, rozlúčka, odchod mláďaťa k líškam z jej pohľadu, stmavenie, text „Bola si dobrou matkou“, titulky a menu. Bežná simulácia počas záveru nepokračuje.
+- Finále: po zábere poľovníka na vstupnom brehu sa matka vyhýba opakovaným výstrelom až po miesto odrazu tak, že pri výstrele drží kurzor mimo vyznačeného pásma. Odrazový checkpoint zachová zdravie a stav kmeňa po poklese. Posledný výstrel počas presného skoku cez Medzerník zasiahne matku a spustí krvavý efekt do zatvorenia očí.
+- Po dopade sa pridá mláďa a nasleduje rozlúčka z pohľadu matky, zatvorenie očí, text „Bola si dobrou matkou“ a prázdne titulky. Podržanie Esc vráti hráča do menu.
 
 Tvorba prostredia
 

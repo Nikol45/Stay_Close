@@ -254,6 +254,11 @@ namespace StayClose.Game.UI
             rect.anchoredPosition = offset;
         }
 
+        internal void SetBloodVignette(float alpha)
+        {
+            if (bloodVignette != null) bloodVignette.color = new Color(1f, 1f, 1f, alpha);
+        }
+
         private void OnEnable() => EnsureMessageLayer();
 
         private void OnDisable()
@@ -330,9 +335,7 @@ namespace StayClose.Game.UI
                     vignetteAlpha = severity; 
                 }
                 
-                Color vColor = Color.white;
-                vColor.a = vignetteAlpha;
-                bloodVignette.color = vColor;
+                SetBloodVignette(vignetteAlpha);
             }
         }
 
