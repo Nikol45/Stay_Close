@@ -10,7 +10,6 @@ namespace StayClose.Game.Presentation
         [SerializeField] private ActorAnimation actorAnimation;
         [SerializeField] private Transform visualRig;
         [SerializeField] private Transform[] paws;
-        [SerializeField] private BridgePawIK bridgePaws = new BridgePawIK();
         [SerializeField, Min(0f)] private float maxPawLift = 0.22f;
         [SerializeField, Min(0f)] private float maxBodyRaise = 0.07f;
         [SerializeField, Min(0f)] private float maxBodyLower = 0.25f;
@@ -29,10 +28,6 @@ namespace StayClose.Game.Presentation
         private float pawOffset;
         private bool applied;
         private uint teleportVersion;
-        internal float IdlePawGive => bridgePaws != null ? bridgePaws.IdlePawGive : 0f;
-        internal void RequestPawSlip(int direction) => bridgePaws?.RequestSlip(direction);
-        internal int TakePawSlip() => bridgePaws != null ? bridgePaws.TakeSlip() : 0;
-        internal void ResetBridgeContacts() => bridgePaws?.ResetContacts();
 
         internal Quaternion WorldTilt
         {
@@ -48,15 +43,10 @@ namespace StayClose.Game.Presentation
         }
 
         private void Update() => RestorePose();
-        private void OnDisable()
-        {
-            RestorePose();
-            bridgePaws?.ResetContacts();
-        }
+        private void OnDisable() => RestorePose();
 
         private void RestorePose()
         {
-            bridgePaws?.RestorePose();
             if (!applied)
                 return;
 
@@ -114,39 +104,24 @@ namespace StayClose.Game.Presentation
             poseRotation = visualRig.localRotation;
             Vector3 localUp = transform.InverseTransformVector(Vector3.up);
             visualRig.SetLocalPositionAndRotation(posePosition + localUp * height, tilt * poseRotation);
-            bool useBridgePaws = support && player.IsGuidedMovement && !player.IsGuidedAligning;
-            if (useBridgePaws)
-                bridgePaws?.UpdateReach(player.GuidedBalance, dt);
-
-            float targetOffset = support ? GetPawOffset(support, useBridgePaws) : 0f;
+            float targetOffset = support ? GetPawOffset(support) : 0f;
             pawOffset = Mathf.MoveTowards(pawOffset, Mathf.Lerp(pawOffset, targetOffset, blend), bodyHeightSpeed * dt);
             if (support)
                 pawOffset = Mathf.Max(pawOffset, targetOffset);
             visualRig.localPosition += localUp * pawOffset;
-            if (useBridgePaws)
-                bridgePaws?.Apply(player, visualRig, paws, support,
-                    player.IsMoving() || (actorAnimation != null && actorAnimation.IsPlayingLocomotion), dt);
-            else
-                bridgePaws?.ResetContacts();
             applied = true;
         }
 
-        private float GetPawOffset(Collider terrain, bool useBridgePaws)
+        private float GetPawOffset(Collider terrain)
         {
             if (paws == null || paws.Length == 0)
                 return 0f;
 
             float clearance = float.PositiveInfinity;
             int supported = 0;
-            int expectedSupport = paws.Length;
             foreach (Transform paw in paws)
             {
                 if (!paw) continue;
-                if (useBridgePaws && bridgePaws != null && bridgePaws.IsReleasingPaw(paw))
-                {
-                    expectedSupport--;
-                    continue;
-                }
 
                 // the foot bone's forward axis points through the pad and up points toward the toes
                 Vector3 pad = paw.position + paw.forward * 0.017f;
@@ -160,7 +135,7 @@ namespace StayClose.Game.Presentation
             if (supported == 0)
                 return 0f;
 
-            float maxLower = supported == expectedSupport && !player.IsMoving() ? 0.04f : 0f;
+            float maxLower = supported == paws.Length && !player.IsMoving() ? 0.04f : 0f;
             return Mathf.Clamp(-clearance, -maxLower, maxPawLift);
         }
 

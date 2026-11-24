@@ -62,7 +62,7 @@ Aktuálne pravidlá
 - Pri prechode po pevnom kmeni sa matka môže cez W iba zakrádať, A a D prenášajú váhu do strán aj pri státí. Ukazovateľ rovnováhy nahrádza bežný HUD a počas pauzy sa skryje pri zachovaní vychýlenia. Bežné akcie sú zablokované. Štatistiky oboch postáv sa pri vstupe doplnia a počas prechodu zmrazia.
 - Matka sa na mokrom kmeni zosúva na stranu svojho vychýlenia. Po vyrovnaní zabrzdí na dosiahnutom mieste.
 - Trasa sleduje ohyb kmeňa. Mokrý mach zrýchľuje samovoľné vychyľovanie a bočný šmyk a pridáva krátke náhodné impulzy aj v zelenej zóne.
-- Rovnováha matky sa po ustálení pri strede samovoľne vychýli. Ťuknutie dá malú korekciu, podržanie prekoná samovoľný ťah a pošmyknutie labky krátko zvýši rýchlosť náklonu.
+- Rovnováha matky sa po ustálení pri strede samovoľne vychýli. Ťuknutie dá malú korekciu a podržanie prekoná samovoľný ťah.
 - Pri krajnom vychýlení matka stratí oporu a spadne. Vstup a stred kmeňa postupne nahradia posledný checkpoint. Načítanie po páde obnoví prechod na osi kmeňa s neutrálnou rovnováhou.
 - Bezpečný dopad na blízky breh pred stredom ukončí prechod a obnoví checkpoint aj potreby oboch postáv spred nástupu.
 - Kúsok za stredom sa kmeň raz za pokus prepadne okolo vstupnej opory a preruší ovládanie do dosadnutia. Načítanie checkpointu vráti vyššiu polohu.

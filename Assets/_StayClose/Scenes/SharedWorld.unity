@@ -2323,7 +2323,6 @@ MonoBehaviour:
   maxBalanceSpeed: 1.5
   balanceSpeedMultiplier: 2
   balanceDampingDuration: 0.12
-  idlePawImbalance: 0.035
   tapCorrectionSpeed: 0.32
   centerSettleTime: 0.4
   centerBand: 0.065
@@ -2335,8 +2334,6 @@ MonoBehaviour:
   centerDriftDamping: 0.95
   driftSpeedFraction: 0.41666666
   mossDriftSpeedFraction: 0.7833333
-  pawSlipImpulse: 0.22
-  pawSlipInterval: {x: 4, y: 6}
   slipCurve:
     serializedVersion: 2
     m_Curve:
@@ -2392,7 +2389,6 @@ MonoBehaviour:
   slipAcceleration: 0.48
   slipBraking: 0.55
   topHalfWidth: 0.6
-  pawEdgeMargin: 0.045
   mossDriftMultiplier: 4
   mossSlipMultiplier: 4
   mossAccelerationBoost: 1.5

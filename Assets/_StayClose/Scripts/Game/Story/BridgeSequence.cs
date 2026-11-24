@@ -13,7 +13,7 @@ namespace StayClose.Game.Story
     [DisallowMultipleComponent, RequireComponent(typeof(BoxCollider))]
     public class BridgeSequence : MonoBehaviour
     {
-        internal const float GreenBalanceLimit = 0.05f;
+        private const float GreenBalanceLimit = 0.05f;
         private const float FallWarningBalance = 0.75f;
         private const float LeanAtOrangeStart = 1f;
         private const float LeanAtRedStart = 14f;
@@ -54,9 +54,6 @@ namespace StayClose.Game.Story
         [SerializeField, InspectorName("Základný limit zmeny Balance za sekundu"), Min(0f)] private float maxBalanceSpeed = 1.5f;
         [SerializeField, InspectorName("Násobiteľ rýchlosti náklonu"), Min(0f)] private float balanceSpeedMultiplier = 2f;
         [SerializeField, InspectorName("Čas utlmenia (s)"), Min(0.01f)] private float balanceDampingDuration = 0.12f;
-        [Tooltip("Maximálne dočasné vychýlenie Balance pri jemnom povolení labky v stoji.")]
-        [SerializeField, InspectorName("Vychýlenie pri povolení labky"), Range(0f, 0.15f)]
-        private float idlePawImbalance = 0.035f;
 
         [Header("Samovoľná strata rovnováhy")]
         [SerializeField, Range(0f, 0.5f)] private float tapCorrectionSpeed = 0.32f;
@@ -72,9 +69,6 @@ namespace StayClose.Game.Story
         [Tooltip("Podiel z maximálnej rýchlosti ovládania. Zvyšok ostáva hráčovi na korekciu.")]
         [SerializeField, Range(0f, 0.85f)] private float driftSpeedFraction = 1.25f / 3f;
         [SerializeField, Range(0f, 0.85f)] private float mossDriftSpeedFraction = 2.35f / 3f;
-        [SerializeField, Min(0f)] private float pawSlipImpulse = 0.22f;
-        [Tooltip("Minimálny a maximálny odstup medzi výraznými pošmyknutiami v sekundách.")]
-        [SerializeField] private Vector2 pawSlipInterval = new Vector2(4f, 6f);
 
         [Header("Šmýkanie podľa vychýlenia matky")]
         [SerializeField] private AnimationCurve slipCurve = CreatePowerCurve();
@@ -89,8 +83,6 @@ namespace StayClose.Game.Story
         [SerializeField, Min(0.01f)] private float slipBraking = 0.55f;
         [Tooltip("Polovica sirky rovnej hornej plochy v lokalnych jednotkach kmena.")]
         [SerializeField, Min(0f)] private float topHalfWidth = 0.6f;
-        [Tooltip("Rezerva pri okraji navyse k polovici sirky tela matky, v metroch.")]
-        [SerializeField, Min(0f)] private float pawEdgeMargin = 0.045f;
 
         [Header("Mokrý mach")]
         [SerializeField, Min(1f)] private float mossDriftMultiplier = 4f;
@@ -122,12 +114,9 @@ namespace StayClose.Game.Story
         private float fallTime;
         private PlayerStats motherStats;
         private ActorAnimation actorAnimation;
-        private GroundTilt groundTilt;
-        private BoxCollider entranceTrigger;
         private bool trackingApproach;
         private bool approachedFromBank;
         private Vector3 previousApproachPosition;
-        private bool consumed;
         private bool aligning;
         private float alignmentTime;
         private Vector3 alignmentStartPosition;
@@ -143,25 +132,21 @@ namespace StayClose.Game.Story
         private float holdVelocity;
         private float tapVelocity;
         private float driftVelocity;
-        private float controlledBalance;
         private float settledTime;
         private int centerDriftDirection;
         private int pendingTap;
-        private float pawSlipCooldown;
-        private bool pawSlipRequested;
         private float mossJoltCooldown;
         private bool onMoss;
         private float lateralOffset;
         private float slipSpeed;
 
         public bool IsActive { get; private set; }
-        public bool IsAtTakeoff => IsActive && !aligning && progress >= 1f;
         // Negative leans left, positive leans right, relative to the direction of crossing.
         public float Balance { get; private set; }
 
         private void Start()
         {
-            entranceTrigger = GetComponent<BoxCollider>();
+            BoxCollider entranceTrigger = GetComponent<BoxCollider>();
             if (mother == null) SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother);
             if (cubStats == null) SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
             if (gameController == null) SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController);
@@ -180,7 +165,6 @@ namespace StayClose.Game.Story
             body = mother.GetComponent<Rigidbody>();
             motherStats = mother.GetComponent<PlayerStats>();
             actorAnimation = mother.GetComponent<ActorAnimation>();
-            groundTilt = mother.GetComponent<GroundTilt>();
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager);
             Transform log = logCollider.transform;
             loweredLogPosition = log.position;
@@ -194,7 +178,7 @@ namespace StayClose.Game.Story
 
         private void OnTriggerEnter(Collider other)
         {
-            if (!enabled || consumed || !IsMotherBody(other)) return;
+            if (!enabled || IsActive || !IsMotherBody(other)) return;
             previousApproachPosition = body.position;
             trackingApproach = true;
             approachedFromBank = SignedEntryDistance(body.position) < -0.02f;
@@ -207,7 +191,7 @@ namespace StayClose.Game.Story
 
         private void OnTriggerStay(Collider other)
         {
-            if (!enabled || consumed || !IsMotherBody(other)) return;
+            if (!enabled || IsActive || !IsMotherBody(other)) return;
             if (!trackingApproach)
             {
                 // Trigger stay can be the first callback after a script reload.
@@ -274,12 +258,11 @@ namespace StayClose.Game.Story
 
         private bool StartCrossing(RavineCheckpoint checkpoint, bool align)
         {
-            if (consumed || !mother.BeginGuidedMovement(logCollider)) return false;
-            consumed = IsActive = true;
+            if (IsActive || !mother.BeginGuidedMovement(logCollider)) return false;
+            IsActive = true;
             aligning = align;
             progress = ProgressAt(checkpoint);
             alignmentTime = 0f;
-            pawSlipCooldown = NextPawSlipInterval();
             alignmentStartPosition = body.position;
             alignmentStartRotation = body.rotation;
             mother.GetComponent<PlayerHunt>()?.CancelHunt();
@@ -336,7 +319,7 @@ namespace StayClose.Game.Story
             if (savedEntryPlayerStats != null) entryPlayerStats = savedEntryPlayerStats;
             if (savedEntryCubStats != null) entryCubStats = savedEntryCubStats;
             if (TryGetSupport(PathPoint(progress), out RaycastHit support))
-                mother.MoveGuided(pose.position, pose.rotation, support, 0f, false, Vector3.zero);
+                mother.MoveGuided(pose.position, pose.rotation, support, 0f, false);
         }
 
         private void StartFall(float side)
@@ -385,9 +368,6 @@ namespace StayClose.Game.Story
             float moss = MossAtPathPoint(pathPoint);
             UpdateBalance(GameInput.ReadTraversalBalanceDirection(), pendingTap, dt, moss);
             pendingTap = 0;
-            float pawGive = groundTilt != null ? groundTilt.IdlePawGive : 0f;
-            Balance = Mathf.Clamp(controlledBalance + pawGive * idlePawImbalance, -1f, 1f);
-            mother.GuidedBalance = Balance;
             mother.GuidedLeanAngle = GetBodyLeanAngle(Balance);
             if (!aligning && Mathf.Abs(Balance) >= 1f)
             {
@@ -395,12 +375,11 @@ namespace StayClose.Game.Story
                 return;
             }
 
-            Vector3 lateralVelocity = Vector3.zero;
             // Query this collider directly. Terrain and neighbouring colliders cannot become support.
             if (!TryGetSupport(pathPoint, out RaycastHit support)
-                || (!aligning && !TryUpdateSlip(pathPoint, heading, dt, moss, ref support, out lateralVelocity)))
+                || (!aligning && !TryUpdateSlip(pathPoint, heading, dt, moss, ref support)))
             {
-                mother.MoveGuided(body.position, body.rotation, 0f, aligning, Vector3.zero);
+                mother.MoveGuided(body.position, body.rotation, 0f, aligning);
                 return;
             }
 
@@ -423,7 +402,7 @@ namespace StayClose.Game.Story
             }
             bool reachedMidpoint = progress < 0.5f && nextProgress >= 0.5f;
             progress = nextProgress;
-            mother.MoveGuided(target, rotation, support, speed, aligning, lateralVelocity);
+            mother.MoveGuided(target, rotation, support, speed, aligning);
             if (reachedMidpoint) SaveCheckpoint(RavineCheckpoint.Midpoint);
         }
 
@@ -461,7 +440,7 @@ namespace StayClose.Game.Story
                 if (lateralOffset != 0f && TryGetSupport(point + right * lateralOffset, out RaycastHit shifted))
                     support = shifted;
                 Vector3 position = support.point + Vector3.up * (surfaceOffset - mother.GuidedFootOffset);
-                mother.MoveGuided(position, Quaternion.LookRotation(heading, Vector3.up), support, 0f, false, Vector3.zero);
+                mother.MoveGuided(position, Quaternion.LookRotation(heading, Vector3.up), support, 0f, false);
             }
             if (bounce >= 1f)
             {
@@ -545,9 +524,8 @@ namespace StayClose.Game.Story
         }
 
         private bool TryUpdateSlip(Vector3 pathPoint, Vector3 heading, float dt, float moss,
-            ref RaycastHit support, out Vector3 lateralVelocity)
+            ref RaycastHit support)
         {
-            lateralVelocity = Vector3.zero;
             Transform log = logCollider.transform;
             Vector3 right = Vector3.Cross(support.normal, heading).normalized;
             float lean = Mathf.Abs(Balance);
@@ -581,7 +559,6 @@ namespace StayClose.Game.Story
                 if (nextOffset != 0f) support = shiftedSupport;
             }
             lateralOffset = nextOffset;
-            lateralVelocity = right * ((nextOffset - previousOffset) / dt);
             return true;
         }
 
@@ -591,9 +568,7 @@ namespace StayClose.Game.Story
             float usableWidth = logSurface != null && logSurface.isActiveAndEnabled
                 ? logSurface.WorldTopHalfWidth(localZ, topHalfWidth)
                 : log.TransformVector(Vector3.right * topHalfWidth).magnitude;
-            // On narrow wood the collider and margin can take up the entire crown.
-            // Allow a small shift of the center while the support ray still checks the actual top.
-            float limit = Mathf.Max(usableWidth * 0.15f, usableWidth - mother.GuidedHalfWidth - pawEdgeMargin);
+            float limit = usableWidth * 0.15f;
             float offset = Mathf.Clamp(requestedOffset, -limit, limit);
             if ((offset >= limit && slipSpeed > 0f) || (offset <= -limit && slipSpeed < 0f))
                 slipSpeed = 0f;
@@ -631,7 +606,6 @@ namespace StayClose.Game.Story
                 float surfaceMultiplier = Mathf.Lerp(1f, mossDriftMultiplier, moss);
                 float accelerationMultiplier = surfaceMultiplier * Mathf.Lerp(1f, mossAccelerationBoost, moss);
                 UpdateDrift(direction == 0 && tap == 0, dt, surfaceMultiplier, accelerationMultiplier);
-                if (dropRecoveryTime <= 0f) UpdatePawSlip(dt);
                 if (direction * driftVelocity < 0f)
                     driftVelocity = Mathf.MoveTowards(driftVelocity, 0f, counterDriftBraking * accelerationMultiplier * dt);
                 if (dropRecoveryTime <= 0f) UpdateMossJolt(moss, dt);
@@ -645,7 +619,7 @@ namespace StayClose.Game.Story
             float correction = holdVelocity * tapVelocity <= 0f ? holdVelocity + tapVelocity
                 : Mathf.Abs(holdVelocity) >= Mathf.Abs(tapVelocity) ? holdVelocity : tapVelocity;
             balanceVelocity = Mathf.Clamp(correction + driftVelocity, -maxBalanceSpeed, maxBalanceSpeed) * balanceSpeedMultiplier;
-            controlledBalance = Mathf.Clamp(controlledBalance + balanceVelocity * dt, -1f, 1f);
+            Balance = Mathf.Clamp(Balance + balanceVelocity * dt, -1f, 1f);
         }
 
         private void UpdateMossJolt(float moss, float dt)
@@ -681,10 +655,9 @@ namespace StayClose.Game.Story
 
         private void UpdateDrift(bool noInput, float dt, float surfaceMultiplier, float accelerationMultiplier)
         {
-            float lean = Mathf.Abs(controlledBalance);
-            float accelerationBalance = Mathf.Abs(Balance);
-            if (dropRecoveryTime > 0f) accelerationBalance = Mathf.Min(accelerationBalance, GreenBalanceLimit);
-            float acceleration = GetDriftAcceleration(accelerationBalance) * accelerationMultiplier;
+            float lean = Mathf.Abs(Balance);
+            float acceleration = GetDriftAcceleration(dropRecoveryTime > 0f ? Mathf.Min(lean, GreenBalanceLimit) : lean)
+                * accelerationMultiplier;
             if (lean <= centerBand)
             {
                 if (!noInput) centerDriftDirection = 0;
@@ -705,7 +678,7 @@ namespace StayClose.Game.Story
 
             settledTime = 0f;
             centerDriftDirection = 0;
-            driftVelocity += Mathf.Sign(controlledBalance) * acceleration * dt;
+            driftVelocity += Mathf.Sign(Balance) * acceleration * dt;
         }
 
         private float GetDriftAcceleration(float lean)
@@ -720,38 +693,6 @@ namespace StayClose.Game.Story
             return Mathf.Lerp(redDriftAcceleration.x, redDriftAcceleration.y,
                 Mathf.InverseLerp(FallWarningBalance, 1f, lean));
         }
-
-        private void UpdatePawSlip(float dt)
-        {
-            if (groundTilt == null || pawSlipImpulse <= 0f) return;
-
-            int slippedSide = groundTilt.TakePawSlip();
-            if (slippedSide != 0)
-            {
-                int side = Mathf.Abs(Balance) <= centerBand ? slippedSide : (int)Mathf.Sign(Balance);
-                driftVelocity += side * pawSlipImpulse;
-                pawSlipRequested = false;
-                pawSlipCooldown = NextPawSlipInterval();
-                return;
-            }
-
-            pawSlipCooldown = Mathf.Max(0f, pawSlipCooldown - dt);
-            if (pawSlipRequested)
-            {
-                // While waiting for a planted paw, follow the current side outside the center band.
-                if (Mathf.Abs(Balance) > centerBand)
-                    groundTilt.RequestPawSlip((int)Mathf.Sign(Balance));
-            }
-            else if (pawSlipCooldown <= 0f)
-            {
-                int side = Mathf.Abs(Balance) <= centerBand ? RandomSide() : (int)Mathf.Sign(Balance);
-                groundTilt.RequestPawSlip(side);
-                pawSlipRequested = true;
-            }
-        }
-
-        private float NextPawSlipInterval() =>
-            Random.Range(Mathf.Max(0.1f, pawSlipInterval.x), Mathf.Max(0.1f, pawSlipInterval.x, pawSlipInterval.y));
 
         private static int RandomSide() => Random.value < 0.5f ? -1 : 1;
 
@@ -800,25 +741,23 @@ namespace StayClose.Game.Story
         internal void ResetCrossing(bool restoreEntryStats = false)
         {
             trackingApproach = approachedFromBank = false;
-            consumed = false;
             if (!IsActive) return;
-            IsActive = aligning = falling = onMoss = pawSlipRequested = false;
+            IsActive = aligning = falling = onMoss = false;
             dropStarted = dropping = false;
             dropTime = dropRecoveryTime = 0f;
             if (logCollider != null) SetLogLift(raisedAngle);
             if (dropAudio != null) dropAudio.Stop();
             if (pebbles != null) pebbles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            Balance = controlledBalance = lateralOffset = slipSpeed = 0f;
-            balanceVelocity = driftVelocity = holdVelocity = tapVelocity = 0f;
-            balanceHoldTime = settledTime = mossJoltCooldown = 0f;
-            heldBalanceDirection = pendingTap = centerDriftDirection = 0;
+            Balance = lateralOffset = slipSpeed = 0f;
+            ClearBalanceInput();
+            driftVelocity = settledTime = mossJoltCooldown = 0f;
+            centerDriftDirection = 0;
             balanceHUD?.Refresh(false, Balance);
             if (mother != null)
             {
                 mother.EndRavineFall();
                 mother.EndGuidedMovement();
             }
-            if (groundTilt != null) groundTilt.ResetBridgeContacts();
             if (motherStats != null) motherStats.SetSequenceNeedsFrozen(false);
             if (cubStats != null) cubStats.SetSequenceNeedsFrozen(false);
             if (restoreEntryStats)
