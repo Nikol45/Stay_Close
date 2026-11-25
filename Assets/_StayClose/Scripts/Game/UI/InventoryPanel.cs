@@ -44,6 +44,7 @@ namespace StayClose.Game.UI
         public StayClose.Game.Cub.CubCare Care { get; private set; }
         private InventoryWindow window;
         private ItemContainer storage;
+        private readonly ItemContainer cubMealSlot = new ItemContainer(1);
         private bool selectedStorage;
         private int storageSelection;
         private bool open;
@@ -58,14 +59,14 @@ namespace StayClose.Game.UI
         public Font UIFont => totalWeightText != null ? totalWeightText.font : null;
         public PlayerInventory PlayerInventory => inventory;
         public ItemContainer Mouth => container;
-        public ItemContainer Storage => storage;
+        public ItemContainer Storage => Care != null ? cubMealSlot : storage;
         public DenController CurrentDen => currentDen;
         public RectTransform DenArea => window.DenArea;
         public RectTransform DenFooter => window.DenFooter;
         public bool SelectedStorage => selectedStorage;
         public int SelectedIndex => selectedStorage ? storageSelection : inventory.SelectedSlot;
         public bool CanInteract => canInteract && open && inventory != null && inventory.CanUseItems()
-            && (currentDen == null || currentDen.CanOpenMenu());
+            && (currentDen == null || currentDen.CanOpenMenu()) && (Care == null || Care.IsInReach());
         public string Message => Time.unscaledTime < messageUntil ? actionMessage : string.Empty;
         public Vector2 SlotSize => slotSize;
         public float FrameWidth => frameWidth;
@@ -111,7 +112,7 @@ namespace StayClose.Game.UI
         {
             // pausing stops time and keeps the open window underneath the pause menu
             if (open && !gameController.IsPaused && (inventory == null || !inventory.CanUseItems()
-                || (currentDen != null && !currentDen.CanOpenMenu()))) Close();
+                || (currentDen != null && !currentDen.CanOpenMenu()) || (Care != null && !Care.IsInReach()))) Close();
             if (layoutNeeded) ApplyLayout();
             if (refreshNeeded) Refresh();
         }
@@ -166,11 +167,14 @@ namespace StayClose.Game.UI
             storage.Changed += RequestRefresh;
             SetInteractionEnabled(true);
         }
-        public void OpenCare(StayClose.Game.Cub.CubCare care, DenController den)
+        public void OpenCare(StayClose.Game.Cub.CubCare care)
         {
             if (care == null || !care.IsInReach()) return;
-            if (den != null) OpenStorage(den); else Open();
-            if (open) Care = care;
+            Close();
+            Open();
+            if (!open) return;
+            Care = care;
+            SetInteractionEnabled(true);
         }
         public void FeedSelected()
         {
@@ -222,6 +226,18 @@ namespace StayClose.Game.UI
         public bool MoveToSlot(bool fromStorage, bool toStorage, int index, System.Collections.Generic.IReadOnlyList<ItemInstance> pieces)
         {
             if (!CanInteract) return false;
+            if (Care != null && toStorage)
+            {
+                if (fromStorage || index != 0 || pieces == null || pieces.Count == 0) return false;
+                bool fed = false;
+                foreach (var item in pieces)
+                {
+                    if (!Care.TryFeedItem(container, item)) break;
+                    fed = true;
+                }
+                ShowMessage(fed ? string.Empty : Care.Message);
+                return fed;
+            }
             bool success = currentDen != null ? currentDen.TryMoveToSlot(inventory, fromStorage, toStorage, pieces, index)
                 : !fromStorage && !toStorage && inventory.TryMoveToSlot(pieces, index);
             ShowMessage(success ? string.Empty : "Predmety sa do tohto slotu nezmestia.");

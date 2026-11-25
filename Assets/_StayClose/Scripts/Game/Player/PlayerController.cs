@@ -33,7 +33,8 @@ namespace StayClose.Game.Player
         [SerializeField]
         private float jumpForce = 3.535534f;
         [SerializeField, Min(0f)]
-        private float turnSpeed = 480f;
+        private float turnSpeed = 150f;
+        [SerializeField, Min(1f)] private float sprintTurnSpeed = 100f;
         [SerializeField, Min(0f)]
         private float carefulTurnSpeed = 180f;
         [SerializeField, Range(0f, 1f)]
@@ -503,6 +504,7 @@ namespace StayClose.Game.Player
         }
 
         public void SetMovementLocked(bool locked) {
+            if (locked) turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             movementLocked = locked;
             if (locked) {
                 if (isFlying)
@@ -610,6 +612,19 @@ namespace StayClose.Game.Player
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         }
 
+        internal float TurnAngle { get; private set; }
+        internal float TurnVelocity { get; private set; }
+        private float turnStepSpeed;
+
+        private Quaternion TurnTowards(Vector3 direction, float rate)
+        {
+            TurnAngle = Vector3.SignedAngle(rb.rotation * Vector3.forward, direction, Vector3.up);
+            Quaternion rotation = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(direction), rate * Time.fixedDeltaTime);
+            TurnVelocity = Mathf.DeltaAngle(rb.rotation.eulerAngles.y, rotation.eulerAngles.y) / Time.fixedDeltaTime;
+            rb.MoveRotation(rotation);
+            return rotation;
+        }
+
         private void Move(Vector2 input)
         {
             Quaternion viewRotation = GetViewRotation();
@@ -620,14 +635,18 @@ namespace StayClose.Game.Player
             Vector3 direction = viewRotation * new Vector3(movement.x, 0f, movement.y);
             Vector3 facing = faceView ? viewRotation * Vector3.forward : direction;
             float alignment = 1f;
+            turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             if (!IsJumping && facing.sqrMagnitude > 0.0001f)
             {
-                float rotationSpeed = aiming ? carefulTurnSpeed : turnSpeed;
-                Quaternion rotation = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(facing),
-                    rotationSpeed * Time.fixedDeltaTime);
-                rb.MoveRotation(rotation);
-                // slow down during a sharp turn before accelerating in the new direction
-                alignment = Mathf.Clamp01((Vector3.Dot(rotation * Vector3.forward, facing.normalized) + 0.2f) / 1.2f);
+                Quaternion rotation = TurnTowards(facing, aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed);
+                alignment = Mathf.Clamp01(Vector3.Dot(rotation * Vector3.forward, facing.normalized));
+                if (!faceView && isGrounded && !isSwimming)
+                {
+                    // Travel in the body's direction, braking before a tight turn.
+                    direction = rotation * Vector3.forward * movement.magnitude;
+                    if (Mathf.Abs(TurnAngle) > 45f && new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude < 0.2f)
+                        turnStepSpeed = 0.12f;
+                }
             }
 
             bool onGround = isGrounded && !isSwimming;
@@ -735,6 +754,11 @@ namespace StayClose.Game.Player
 
         internal float GetLocomotionInput(out bool sprinting)
         {
+            if (!guidedMovement && !movementLocked && turnStepSpeed > 0f)
+            {
+                sprinting = false;
+                return Mathf.Max(turnStepSpeed, new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude);
+            }
             if (guidedMovement)
             {
                 float speed = Time.timeScale > 0f && (guidedAligning
@@ -1008,6 +1032,7 @@ namespace StayClose.Game.Player
         }
 
         public void Teleport(Vector3 position, Quaternion rotation) {
+            turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             if (isFlying)
                 SetFlying(false);
             if (isPouncing)

@@ -15,6 +15,7 @@ namespace StayClose.Game.Save
 
         public int version = CurrentVersion;
         public long savedAtUtcTicks;
+        public SavePreviewData preview;
         public ProgressSaveData progress;
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
@@ -40,6 +41,14 @@ namespace StayClose.Game.Save
         public PreySaveData prey;
         public StorySaveData story;
         public HunterSaveData hunter;
+    }
+
+    [Serializable]
+    public class SavePreviewData
+    {
+        public Vector3 position;
+        public Quaternion rotation;
+        public float fieldOfView;
     }
 
     public enum RavineCheckpoint { None, Entrance, Midpoint, Takeoff }

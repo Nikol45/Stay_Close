@@ -119,6 +119,26 @@ namespace StayClose.Game.Presentation
             animator.SetTrigger("LayDown");
         }
 
+        internal bool EnterSleepingPose()
+        {
+            if (!TryStartAction()) return false;
+            IsSleeping = true;
+            ShowSleepingPose(animator);
+            return true;
+        }
+
+        internal static void ShowSleepingPose(Animator target)
+        {
+            if (target == null || !target.isActiveAndEnabled || !HasActionState(target, "FoxSleep_80")) return;
+            target.SetBool("Idle", true);
+            target.SetBool("Walk", false);
+            target.SetBool("Run", false);
+            target.ResetTrigger("LayDown");
+            target.ResetTrigger("GetUp");
+            target.Play("Base Layer.FoxSleep_80", 0, 0f);
+            target.Update(0f);
+        }
+
         public void WakeUp()
         {
             if (!isActiveAndEnabled || !IsSleeping || wakingUp)

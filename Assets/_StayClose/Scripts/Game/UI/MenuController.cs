@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using StayClose.Game.Core;
+using StayClose.Game.Save;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -31,6 +32,8 @@ namespace StayClose.Game.UI
         [SerializeField] private GameObject homePanel;
         [SerializeField] private GameObject continuePanel;
         [SerializeField] private GameObject settingsPanel;
+        [SerializeField] private RectTransform checkpointSlot;
+        private Button checkpointButton;
 
         [Header("Výber klávesnicou")]
         [SerializeField] private Button homeSelection;
@@ -43,12 +46,14 @@ namespace StayClose.Game.UI
         private Panel currentPanel;
         private GameObject previousSelection;
         private ControlsPanel controls;
+        private MenuSavePreview savePreview;
 
         public MenuMode Mode => mode;
 
         private void Awake()
         {
             gameController = GetComponent<GameController>();
+            savePreview = GetComponent<MenuSavePreview>();
             // scena ma jeden EventSystem, netreba ho prepajat rucne
             eventSystem = FindFirstObjectByType<EventSystem>();
 
@@ -121,11 +126,41 @@ namespace StayClose.Game.UI
                 gameController.StartNewGame();
         }
 
-        // vyber ulozenych hier bude napojeny na SaveManager
         public void ShowCheckpointSelection()
         {
             if (mode == MenuMode.MainMenu && currentPanel == Panel.Home && continuePanel != null)
+            {
+                RefreshCheckpointButton();
+                savePreview?.ShowCheckpoint();
                 ShowPanel(Panel.Continue);
+                if (checkpointButton != null && checkpointButton.interactable && eventSystem != null)
+                    eventSystem.SetSelectedGameObject(checkpointButton.gameObject);
+            }
+        }
+
+        private void RefreshCheckpointButton()
+        {
+            if (checkpointSlot == null) return;
+            if (checkpointButton == null)
+            {
+                Font font = homeSelection != null ? homeSelection.GetComponentInChildren<Text>().font
+                    : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                checkpointButton = UIFactory.Button(checkpointSlot, font, "", Vector2.zero,
+                    checkpointSlot.sizeDelta, ContinueFromCheckpoint, 18);
+            }
+            SaveData data = null;
+            bool available = savePreview != null && savePreview.TryGetCheckpoint(out data);
+            checkpointButton.interactable = available;
+            checkpointButton.GetComponentInChildren<Text>().text =
+                available
+                    ? SaveEntryText.Describe(SaveManager.DescribeCheckpoint(data), 0)
+                    : "Checkpoint nie je dostupný.";
+        }
+
+        private void ContinueFromCheckpoint()
+        {
+            if (mode == MenuMode.MainMenu && currentPanel == Panel.Continue)
+                gameController.ContinueGame();
         }
 
         public void ShowSettings()
@@ -195,6 +230,7 @@ namespace StayClose.Game.UI
             }
 
             currentPanel = panel;
+            if (mode == MenuMode.MainMenu && panel == Panel.Home) savePreview?.ShowDefault();
             homePanel.SetActive(panel == Panel.Home);
             if (continuePanel != null)
                 continuePanel.SetActive(panel == Panel.Continue);

@@ -134,6 +134,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 9509000000001}
   - component: {fileID: 1478673803230250379}
   - component: {fileID: 8034796319629647571}
   - component: {fileID: 7131470592781252421}
@@ -259,7 +260,7 @@ MonoBehaviour:
   walkSpeed: 1
   sprintSpeed: 2.7
   jumpForce: 3.535534
-  turnSpeed: 480
+  turnSpeed: 150
   carefulTurnSpeed: 180
   pounceMoveMultiplier: 0.5
   acceleration: 18
@@ -1698,3 +1699,18 @@ MonoBehaviour:
   longerLeapRangeMultiplier: 1.25
   enduranceStaminaMultiplier: 1.15
   enduranceRecoveryMultiplier: 1.25
+--- !u!114 &9509000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 754989819954397486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8f1b795d2454827b261ee88574869ad, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.FoxTurningPose
+  headLimit: 60
+  spineLimit: 8
+  bankLimit: 6

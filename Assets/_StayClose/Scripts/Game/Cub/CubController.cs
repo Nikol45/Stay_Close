@@ -48,6 +48,7 @@ namespace StayClose.Game.Cub
         private float gazeTime;
         private float nextHeadTiltAt;
         private bool headTiltPlaying;
+        private bool sitAfterWake;
         private bool hasHeadTilt;
         private Rigidbody body;
         private CapsuleCollider bodyCollider;
@@ -134,14 +135,7 @@ namespace StayClose.Game.Cub
                 dayProgression.DayStarted -= StartNewDay;
         }
 
-        private void StartNewDay(int day)
-        {
-            SpawnPoint start = SpawnPoint.Find(SpawnPointType.CubStart);
-            if (start != null)
-                PlaceAt(start.transform.position, start.transform.rotation);
-            else
-                PlaceAt(homePosition, homeRotation);
-        }
+        private void StartNewDay(int day) => PlaceAt(homePosition, homeRotation);
 
         private void Update()
         {
@@ -187,17 +181,30 @@ namespace StayClose.Game.Cub
             PlayAction(LayDownState);
         }
 
+        internal void EnterSleepingPose()
+        {
+            sitAfterWake = false;
+            StopFollowing();
+            StopReturnHome();
+            IsSleeping = true;
+            ActorAnimation.ShowSleepingPose(animator);
+        }
+
+        internal void ReturnToHome() => PlaceAt(homePosition, homeRotation);
+
         public void WakeUp()
         {
             if (!IsSleeping)
                 return;
 
             IsSleeping = false;
+            sitAfterWake = true;
             PlayAction(GetUpState);
         }
 
         private void PlayAction(string state)
         {
+            if (state != GetUpState) sitAfterWake = false;
             if (!animator || !animator.isActiveAndEnabled || !ActorAnimation.HasActionState(animator, state))
                 return;
 
@@ -251,11 +258,17 @@ namespace StayClose.Game.Cub
 
         private void LateUpdate()
         {
-            if (!hasHeadTilt || !animator || !animator.isActiveAndEnabled)
-                return;
+            if (!animator || !animator.isActiveAndEnabled) return;
 
             AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
             bool transitioning = animator.IsInTransition(0);
+            if (sitAfterWake && Time.deltaTime > 0f && !transitioning && state.IsName(ActorAnimation.IdleState))
+            {
+                sitAfterWake = false;
+                PlayAction(SitState);
+                return;
+            }
+            if (!hasHeadTilt) return;
             if (headTiltPlaying && !transitioning && !state.IsName(HeadTiltState))
             {
                 headTiltPlaying = false;
@@ -447,6 +460,7 @@ namespace StayClose.Game.Cub
             animator.SetBool("Run", false);
             if (walking)
             {
+                sitAfterWake = false;
                 animator.SetFloat("WalkDirection", 2.5f);
                 ActorAnimation.BlendToAction(animator, WalkState, 0.2f);
             }
@@ -546,6 +560,7 @@ namespace StayClose.Game.Cub
 
         private void OnDisable()
         {
+            sitAfterWake = false;
             StopFollowing();
             StopReturnHome();
         }
@@ -555,7 +570,7 @@ namespace StayClose.Game.Cub
         {
             int day = dayProgression != null ? dayProgression.GetCurrentDay() : 1;
             if (day >= companionFromDay) return CubStage.Companion;
-            return day >= olderFromDay ? CubStage.WaterTrips : CubStage.Newborn;
+            return day >= olderFromDay ? CubStage.WaterTrips : day >= 2 ? CubStage.Weaning : CubStage.Newborn;
         }
 
         public CubStats GetStats() => stats;
@@ -571,6 +586,7 @@ namespace StayClose.Game.Cub
 
         public void PlaceAt(Vector3 position, Quaternion rotation)
         {
+            sitAfterWake = false;
             StopFollowing();
             StopReturnHome();
             transform.SetPositionAndRotation(position, rotation);

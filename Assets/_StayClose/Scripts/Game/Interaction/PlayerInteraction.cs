@@ -2,6 +2,7 @@ using UnityEngine;
 using StayClose.Game.Player;
 using StayClose.Game.Core;
 using StayClose.Game.Den;
+using StayClose.Game.Cub;
 using StayClose.Game.Inventory;
 
 namespace StayClose.Game.Interaction
@@ -23,6 +24,8 @@ namespace StayClose.Game.Interaction
 
         public float GetAimCircleDiameter(Camera camera) => aimCircleSize * camera.pixelHeight / 1080f;
 
+        private DenController nearbyDen;
+        private CubCare nearbyCub;
         private PlayerStats playerStats;
         private PlayerController playerController;
         private GameInput gameInput;
@@ -39,6 +42,25 @@ namespace StayClose.Game.Interaction
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
         }
 
+        private void Start()
+        {
+            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out nearbyDen, false);
+            SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out nearbyCub, false);
+        }
+
+        private bool HasSharedDenPrompt() => (currentTarget == nearbyDen || currentTarget == nearbyCub)
+            && nearbyDen != null && nearbyCub != null
+            && nearbyDen.CanInteract(this) && nearbyCub.CanInteract(this)
+            && nearbyDen.IsNearEntrance(nearbyCub.transform.position, interactionDistance);
+
+        public bool ReservesEatShortcut()
+        {
+            if (!CanUseInteraction()) return false;
+            // Inventory reads F before this component's LateUpdate, so refresh the target here.
+            UpdateTarget();
+            return HasSharedDenPrompt();
+        }
+
         private void LateUpdate()
         {
             if (!CanUseInteraction())
@@ -49,12 +71,14 @@ namespace StayClose.Game.Interaction
 
             UpdateTarget();
             if (GameInput.WasInteractPressed()) InteractWithTarget();
+            else if (GameInput.WasEatPressed() && HasSharedDenPrompt()) nearbyCub.Interact(this);
         }
 
         public PlayerStats GetPlayerStats() => playerStats;
         public PlayerInventory GetInventory() => inventory;
         public Interactable GetTarget() => currentTarget;
-        public string GetPrompt() => currentTarget != null ? currentTarget.GetPrompt(this) : string.Empty;
+        public string GetPrompt() => HasSharedDenPrompt() ? "E - Brloh    F - Mláďa"
+            : currentTarget != null ? currentTarget.GetPrompt(this) : string.Empty;
 
         public bool TryInteract()
         {
@@ -68,6 +92,11 @@ namespace StayClose.Game.Interaction
         private bool InteractWithTarget()
         {
             if (currentTarget == null) return false;
+            if (HasSharedDenPrompt())
+            {
+                nearbyDen.Interact(this);
+                return true;
+            }
             if (currentTarget is WorldItem item)
                 return GameInput.IsEatModifierHeld() ? item.TryEat(playerStats) : TryPickup(item);
 

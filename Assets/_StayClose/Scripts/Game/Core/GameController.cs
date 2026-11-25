@@ -145,8 +145,18 @@ namespace StayClose.Game.Core
         public void StartNewGame()
         {
             // start a new game without the previous checkpoint
+            GetComponent<MenuSavePreview>()?.ShowDen();
             SaveManager.DeleteSavedCheckpoint();
             LoadScene(worldScene, false);
+        }
+
+        public void ContinueGame()
+        {
+            if (!SaveManager.TryReadCheckpoint(out SaveData data) || !Application.CanStreamedLevelBeLoaded(data.scenePath))
+                return;
+            GetComponent<MenuSavePreview>()?.ShowCheckpoint();
+            SaveManager.RequestCheckpointLoad();
+            LoadScene(data.scenePath, false);
         }
 
         public void PauseGame()
@@ -196,7 +206,8 @@ namespace StayClose.Game.Core
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen
+                && (den == null || !den.IsSleeping) && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
                 sceneInput.SetTraversalActive(IsTraversalActive);
@@ -296,6 +307,7 @@ namespace StayClose.Game.Core
             }
             Time.timeScale = timeScaleBeforeFailure;
             if (clock != null) clock.SetRunning(clockBeforeFailure);
+            if (!IsTraversalActive && den != null) den.WakeAtCheckpoint();
             playerWasAlive = playerStats == null || playerStats.IsAlive();
             RefreshInputState();
         }
@@ -322,6 +334,8 @@ namespace StayClose.Game.Core
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
+            if (!mainMenu && menuController.Mode == MenuController.MenuMode.MainMenu)
+                menuController.HideMenu();
             paused = false;
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;

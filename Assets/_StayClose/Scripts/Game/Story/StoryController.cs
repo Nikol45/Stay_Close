@@ -104,6 +104,8 @@ namespace StayClose.Game.Story
             FindTaskSources();
 
             yield return null;
+            if (storyScreen != null && storyScreen.TryGetComponent(out DenController den))
+                yield return new WaitWhile(() => den.IsSleeping);
 
             if (TryCompleteEvent(OpeningEventId) && storyScreen != null)
                 storyScreen.TryShowStory(openingTitle, openingPages, null);

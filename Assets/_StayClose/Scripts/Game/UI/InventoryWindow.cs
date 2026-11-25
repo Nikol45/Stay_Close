@@ -157,7 +157,7 @@ namespace StayClose.Game.UI
             if (panel.CanInteract && StorageOpen && hovered != null && dragSource == null && GameInput.WasInteractPressed()) Click(hovered);
             if (!wasOpen) { hovered = null; refreshAt = 0; overlay.SetAsLastSibling(); }
             int mouthCapacity = panel.Mouth?.GetCapacity() ?? 0;
-            int storageCapacity = StorageOpen ? panel.Storage?.GetCapacity() ?? 0 : -1;
+            int storageCapacity = StorageOpen || panel.Care != null ? panel.Storage?.GetCapacity() ?? 0 : -1;
             Vector2 size = overlay.rect.size;
             if (!wasOpen || layoutMouthCapacity != mouthCapacity || layoutStorageCapacity != storageCapacity || canvasSize != size)
             {
@@ -186,6 +186,15 @@ namespace StayClose.Game.UI
         private ItemContainer Items(bool inStorage) => inStorage ? panel.Storage : panel.Mouth;
         private void ApplyLayout()
         {
+            if (panel.Care != null)
+            {
+                ApplyCareLayout();
+                return;
+            }
+            mouthHeading.fontSize = storageHeading.fontSize = 24;
+            storageHeading.rectTransform.sizeDelta = new Vector2(460f, 60f);
+            storageRoot.gameObject.SetActive(StorageOpen);
+            cooling.transform.parent.gameObject.SetActive(StorageOpen);
             foreach (RectTransform area in new[] { storageRoot, storageFrame, denArea, denFooter })
                 area.gameObject.SetActive(StorageOpen);
             storeAll.gameObject.SetActive(StorageOpen);
@@ -237,12 +246,48 @@ namespace StayClose.Game.UI
             }
         }
 
+        private void ApplyCareLayout()
+        {
+            window.sizeDelta = new Vector2(760f, 350f);
+            UIFactory.FitToCanvas(window, 60f);
+            foreach (var area in new[] { storageFrame, denArea, denFooter })
+                area.gameObject.SetActive(false);
+            storageRoot.gameObject.SetActive(true);
+            storeAll.gameObject.SetActive(false);
+            takeAll.gameObject.SetActive(false);
+            cooling.transform.parent.gameObject.SetActive(false);
+            mouthRoot.anchoredPosition = new Vector2(-120f, 0f);
+            storageRoot.anchoredPosition = new Vector2(260f, 0f);
+            mouthHeading.rectTransform.anchoredPosition = new Vector2(0f, 110f);
+            mouthHeading.rectTransform.sizeDelta = new Vector2(470f, 60f);
+            storageHeading.rectTransform.anchoredPosition = new Vector2(0f, 110f);
+            storageHeading.rectTransform.sizeDelta = new Vector2(190f, 60f);
+            mouthHeading.fontSize = storageHeading.fontSize = 21;
+            foreach (var slot in slots)
+            {
+                bool visible = !slot.input.InStorage || slot.input.Index == 0;
+                slot.root.gameObject.SetActive(visible);
+                if (!visible) continue;
+                slot.root.sizeDelta = new Vector2(104f, 96f);
+                slot.root.anchoredPosition = slot.input.InStorage ? new Vector2(0f, 0f)
+                    : new Vector2((slot.input.Index - 1.5f) * 112f, 0f);
+            }
+            ((RectTransform)nurseCub.transform).anchoredPosition = new Vector2(0f, -125f);
+            transferHint.rectTransform.anchoredPosition = new Vector2(0f, -85f);
+            transferHint.rectTransform.sizeDelta = new Vector2(700f, 32f);
+            message.rectTransform.anchoredPosition = new Vector2(0f, -155f);
+            message.rectTransform.sizeDelta = new Vector2(700f, 30f);
+        }
+
         private void Refresh()
         {
-            feedCub.gameObject.SetActive(panel.Care != null);
-            nurseCub.gameObject.SetActive(panel.Care != null && panel.Care.NursingAvailable);
+            feedCub.gameObject.SetActive(false);
+            nurseCub.gameObject.SetActive(panel.Care != null);
+            nurseCub.interactable = panel.Care != null && panel.Care.NursingAvailable;
             mouthHeading.text = "PAPUĽA\n" + Weight(panel.PlayerInventory.GetCarriedWeight()) + " / "
                 + Weight(panel.PlayerInventory.CarryingCapacityKg) + " kg";
+            if (panel.Care != null)
+                storageHeading.text = "MLÁĎA";
             if (StorageOpen)
             {
                 storageHeading.text = "SKLAD\n" + Weight(panel.Storage.GetTotalWeight()) + " / ∞ kg";
@@ -292,7 +337,7 @@ namespace StayClose.Game.UI
             bool showHints = GameSettings.ShowControlHints;
             if (dragSource != null) return showHints ? "Pustiť MB1: vložiť   ·   MB2: rozdeliť stoh"
                 + (CanDropToGround ? "   ·   Mimo okna: položiť na zem" : string.Empty) : string.Empty;
-            if (panel.Care != null) return "Vyber slot a stlač Nakŕmiť vybraným.";
+            if (panel.Care != null) return "Presuň jedlo do slotu mláďaťa. Hneď ho zje.";
             if (StorageOpen && hovered != null)
             {
                 string action = hovered.InStorage ? "Zobrať " : "Odložiť ";

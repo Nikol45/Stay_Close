@@ -1,5 +1,7 @@
 // volne obzeranie, pohlad prvej a tretej osoby a ochrana kamery pred stenami
 
+using System.Collections;
+using StayClose.Game.Save;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Cub;
@@ -102,6 +104,51 @@ namespace StayClose.Game.Player
         private bool initialized;
         private Camera viewCamera;
         private bool storyView;
+        private bool introView;
+        private Vector3 authoredPosition;
+        private Quaternion authoredRotation;
+        private float authoredFieldOfView;
+        private Vector3 introPosition;
+        private Quaternion introRotation;
+        private float introFieldOfView;
+
+        internal void BeginIntro()
+        {
+            introPosition = authoredPosition;
+            introRotation = authoredRotation;
+            introFieldOfView = authoredFieldOfView;
+            introView = true;
+            RestoreBody();
+            firstPerson = false;
+            ResetFollow();
+            transform.SetPositionAndRotation(introPosition, introRotation);
+            viewCamera.fieldOfView = introFieldOfView;
+        }
+
+        internal IEnumerator ApproachSleepingPlayer(float duration)
+        {
+            if (!introView) BeginIntro();
+            try
+            {
+                float elapsed = 0f;
+                while (elapsed < duration)
+                {
+                    if (Time.deltaTime <= 0f) { yield return null; continue; }
+                    elapsed = Mathf.Min(duration, elapsed + Time.deltaTime);
+                    FollowTarget(Time.deltaTime);
+                    float blend = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+                    transform.SetPositionAndRotation(Vector3.Lerp(introPosition, transform.position, blend),
+                        Quaternion.Slerp(introRotation, transform.rotation, blend));
+                    viewCamera.fieldOfView = Mathf.Lerp(introFieldOfView, originalFieldOfView, blend);
+                    yield return null;
+                }
+                viewCamera.fieldOfView = originalFieldOfView;
+            }
+            finally
+            {
+                introView = false;
+            }
+        }
 
         internal void ShowStoryView(Vector3 position, Quaternion rotation)
         {
@@ -131,6 +178,9 @@ namespace StayClose.Game.Player
 
         private void Awake()
         {
+            authoredPosition = transform.position;
+            authoredRotation = transform.rotation;
+            authoredFieldOfView = GetComponent<Camera>().fieldOfView;
             gameInput = FindFirstObjectByType<GameInput>();
             SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel, false);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubCare, false);
@@ -151,6 +201,7 @@ namespace StayClose.Game.Player
         {
             RenderPipelineManager.beginCameraRendering -= BeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= EndCameraRendering;
+            introView = false;
             RestoreBody();
             viewCamera.nearClipPlane = originalNearClip;
             viewCamera.fieldOfView = originalFieldOfView;
@@ -158,7 +209,7 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
-            if (storyView || target == null || Time.deltaTime <= 0f)
+            if (storyView || introView || target == null || Time.deltaTime <= 0f)
                 return;
 
             bool nursing = IsNursing;
@@ -215,7 +266,7 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
-            if (storyView || target == null || Time.deltaTime <= 0f)
+            if (storyView || introView || target == null || Time.deltaTime <= 0f)
                 return;
 
             viewCamera.fieldOfView = firstPerson ? firstPersonFieldOfView : originalFieldOfView;
@@ -416,10 +467,36 @@ namespace StayClose.Game.Player
             ResetFollow();
         }
 
-        public void RefreshAfterRestore()
+        internal SavePreviewData GetSavePreview(bool overview) => new SavePreviewData
         {
+            position = overview ? authoredPosition : transform.position,
+            rotation = overview ? authoredRotation : transform.rotation,
+            fieldOfView = overview ? authoredFieldOfView : viewCamera.fieldOfView
+        };
+
+        private bool capturingPreview;
+        internal void SetPreviewCapture(bool active)
+        {
+            capturingPreview = active;
+            if (active) RestoreBody();
+        }
+
+        internal void CancelIntro() => introView = false;
+
+        public void RefreshAfterRestore(SavePreviewData preview = null)
+        {
+            if (introView) return;
             ResetFollow();
             if (target == null) return;
+            if (preview != null)
+            {
+                firstPerson = false;
+                yaw = preview.rotation.eulerAngles.y;
+                pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, preview.rotation.eulerAngles.x), minPitch, maxPitch);
+                transform.SetPositionAndRotation(preview.position, preview.rotation);
+                viewCamera.fieldOfView = preview.fieldOfView;
+                return;
+            }
             if (firstPerson) FollowFirstPerson();
             else FollowTarget(0f);
         }
@@ -449,7 +526,7 @@ namespace StayClose.Game.Player
 
         private void BeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (camera != viewCamera || storyView || !firstPerson || target == null)
+            if (camera != viewCamera || storyView || introView || capturingPreview || !firstPerson || target == null)
                 return;
 
             if (bodyTarget != target)

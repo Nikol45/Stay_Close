@@ -2,6 +2,7 @@
 
 using System;
 using StayClose.Game.Core;
+using StayClose.Game.Interaction;
 using StayClose.Game.Data;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
@@ -38,8 +39,11 @@ namespace StayClose.Game.Inventory
         public event Action HuntLootCollected;
         public GameConfig Config => gameConfig;
 
+        private PlayerInteraction interaction;
+
         private void Awake()
         {
+            interaction = GetComponent<PlayerInteraction>();
             hunt = GetComponent<PlayerHunt>();
             stats = GetComponent<PlayerStats>();
             movement = GetComponent<PlayerController>();
@@ -81,7 +85,7 @@ namespace StayClose.Game.Inventory
             int direction = steps > 0 ? -1 : 1;
             for (int step = 0; step < Mathf.Min(Mathf.Abs(steps), container.GetCapacity()); step++)
                 SelectNextSlot(direction);
-            if (GameInput.WasEatPressed()) TryEat(selectedSlot);
+            if (GameInput.WasEatPressed() && (interaction == null || !interaction.ReservesEatShortcut())) TryEat(selectedSlot);
         }
 
         private void SelectNextSlot(int direction)

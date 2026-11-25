@@ -83,7 +83,7 @@ namespace StayClose.Game.Cub
         {
             if (!CanInteract(player)) return;
             if (cub.GetStage() == CubStage.Newborn) TryNurse();
-            else if (panel != null) panel.OpenCare(this, den != null && den.CanOpenMenu() ? den : null);
+            else if (panel != null) panel.OpenCare(this);
         }
         private bool Reject(string reason)
         {
@@ -258,6 +258,11 @@ namespace StayClose.Game.Cub
         private void OnDisable() => StopNursing();
         public bool TryFeed(ItemContainer source, int slotIndex)
         {
+            return TryFeedItem(source, source != null ? source.GetOldestFood(slotIndex) : null);
+        }
+
+        public bool TryFeedItem(ItemContainer source, ItemInstance item)
+        {
             if (!CanCare() || IsNursing || inventory == null || !inventory.CanUseItems()) return Reject("Príď bližšie k mláďaťu.");
             if (cub.GetStage() == CubStage.Newborn) return Reject("Novorodenec prijíma iba mlieko.");
             bool mouth = source != null && source == inventory.GetContainer();
@@ -265,7 +270,7 @@ namespace StayClose.Game.Cub
             if (!mouth && !storage) return Reject("Zdroj potravy nie je dostupný.");
             if (decay == null) return Reject("Čerstvosť potravy nie je dostupná.");
             decay.UpdateFreshness();
-            var item = source.GetOldestFood(slotIndex);
+            if (item != null && !source.Contains(item)) return Reject("Potrava už nie je dostupná.");
             if (item == null || item.IsSpoiled()) return Reject("Vyber platný kus potravy.");
             var food = item.GetDefinition();
             if (!((stats.GetFoodSatietyGain(food) > 0f && stats.GetSatiety() < stats.GetMaximumSatiety())

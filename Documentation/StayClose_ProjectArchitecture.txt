@@ -10,6 +10,7 @@ Organizácia a spoločné zásady
 - Assets/_StayClose obsahuje Scenes, Scripts, Prefabs, Data a Art. Herné skripty sú v Scripts/Game, editorové v Scripts/Editor.
 - Scenes obsahuje World, SharedWorld, Menus a osobné scény v Tests. Automatizované Assets/Tests a SourceAssets sú plánované.
 - Spoločné nastavenia patria do prefabov, umiestnenie a odkazy na objekty do scén. SceneReferences vyhľadáva jedinečné objekty podľa tagov.
+- SharedWorld sa člení na Systems, Characters, Environment, Story, Presentation, UI a SpawnPoints; objekty majú anglické názvy v PascalCase.
 - ScriptableObject drží definíciu. Herný stav používa obyčajné dáta a stabilné ID. UI zobrazuje stav a odovzdáva príkazy hernej logike.
 - Presuny, platby a načítanie sa najprv overia, potom vykonajú. Odmietnutie nesmie stratiť ani zdvojiť obsah.
 - Uloženia patria do Application.persistentDataPath. Library a ostatné cache sa necommitujú.
@@ -47,7 +48,7 @@ Svet a príbeh
 Ukladanie a prezentácia
 - SaveManager/SaveData: bezpečný zápis, validácia a obnova priebehu.
 - GameHUD: potreby a ukazovatele. InventoryPanel: napojenie kontajnerov. InventoryWindow, InventorySlot a InventoryDragTarget: zobrazenie a ovládanie obsahu.
-- DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia.
+- DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia. Nová hra otvorí SharedWorld. MenuSavePreview zobrazí uložené snímky checkpointov bez načítania hernej scény; pri brlohu sa snímka zachytí pred zobudením líšok.
 - TutorialController/ControlsPanel: pomoc a skratky. InteractionPromptUI: dostupná interakcia.
 - ActorAnimation: stavy Animatora a tempo klipov podľa vstupu. GroundTilt: plynulý náklon vizuálu matky podľa zeme. AudioController: zvuky a herný hluk. SubtitleController: titulky. SoundIndicator: smer šuchotu koristi.
 - Editorové nástroje upravujú assety a rozhranie, nenahrádzajú hernú logiku.
@@ -94,8 +95,8 @@ Mláďa
 - Deň 1 používa Newborn, od dňa 4 WaterTrips, od dňa 7 Companion. Weaning je podporovaný, aktuálny rozvrh ho nepoužíva.
 - Základný pokles potrieb číta z PlayerStats; násobky sýtosti mladších štádií sú 3/2/1 a hydratácie predvolene 1/1/1.
 - Poškodenie používa rovnaké pravidlo nulových potrieb, základ 15 HP za hernú hodinu. Regenerácia je 2 HP za hernú hodinu pri oboch potrebách nad 90 %.
-- Newborn prijíma iba mlieko, Weaning aj pevnú potravu, od WaterTrips kojenie nie je dostupné.
-- Mláďa sedí na domovskej pozícii a otočení zo štartu scény. Po kojení sa vráti trasou príchodu a sadne si.
+- Prvý deň klik na mláďa spustí iba kojenie. Od druhého dňa panel zobrazuje papuľu matky a slot mláďaťa, ktoré presunuté jedlo hneď zje; kojenie zostáva viditeľné, od WaterTrips je nedostupné.
+- Mláďa sedí na domovskej pozícii a otočení zo štartu scény. Po kojení sa vráti trasou príchodu a sadne si. Po dokončení zobudenia si mláďa opäť sadne.
 - Sediace mláďa nakloní hlavu po 2 s pohľadu stojacej matky do 2 m, pri voľnom výhľade a v 90° zornom poli mláďaťa. Potom sa vráti do sedu. Cooldown je 60 s.
 - Pri kojení si matka ľahne a mláďa si ľahne k jej boku hlavou k bruchu. Matka má samostatné klipy, FoxNursingCub spája ľahnutie a slučku od 3:10 pri 24 fps. Vstávanie je spoločné.
 - Kojenie dopĺňa potreby po ľahnutí oboch podľa herného času. Platí sa iba za doplnené body. E, pohyb, strata dosahu, neplatný stav alebo nedostatok zdrojov kojenie prerušia. Doplnené body zostanú.
@@ -114,7 +115,7 @@ Inventár, sklad a kazenie
 - Okno podporuje presun klikom/E, množstvo kolieskom, ťahanie a položenie jedného kusa pravým klikom. Hromadný presun zostáva atomický.
 
 Brloh a spánok
-- E otvorí brloh pri namierení na stred vchodu a platnom prístupe. DenPanel ponúka spánok a manuálne Save/Load.
+- E otvorí brloh pri namierení na stred vchodu a platnom prístupe. Ak je pri vchode dostupné aj mláďa, namierenie na ktorékoľvek zobrazí spoločnú ponuku E pre brloh a F pre mláďa; F vtedy neje z papule. DenPanel ponúka spánok a manuálne Save/Load. Obe líšky si pri spánku ľahnú na svojom aktuálnom mieste bez presunu a otáčania.
 - Spánok obom postavám odoberie 25 sýtosti a 30 hydratácie, obnoví po 30 HP a matke doplní odpočinok. Účinky prebiehajú postupne a iba raz.
 - Spánok zastaví hodiny a jeho priebeh zastaví pauza. Dokončenie posunie čas do ďalšieho rána, započíta kazenie a vytvorí checkpoint.
 - Za preskočené hodiny sa potreby druhýkrát nesimulujú. Prerušený spánok neposunie deň ani nevytvorí checkpoint, čiastkové účinky zostanú.
@@ -122,7 +123,7 @@ Brloh a spánok
 
 Ukladanie a zlyhanie
 - SaveData v3 uchováva scénu, deň a čas, obe postavy, odpočinok a vyčerpanie matky, sloty a kusy, vybraný slot, loot a vylepšenia skladu.
-- Automatické načítanie pri štarte je predvolene vypnuté. SaveManager uchováva jeden checkpoint, posledné tri platné manuálne uloženia a before-load.json.
+- Automatické načítanie pri štarte je predvolene vypnuté. SaveManager uchováva jeden checkpoint, posledné tri platné manuálne uloženia a before-load.json. Checkpoint má samostatný JPG náhľad a uložený záber kamery; chýbajúci obrázok nebráni načítaniu.
 - Manuálne Save/Load je dostupné pri brlohu/sklade. Vybraný záznam sa potvrdzuje; pred načítaním vznikne overená záloha aktuálneho stavu.
 - Zápis a neplatné dáta nesmú poškodiť platné uloženie. Načítanie najprv overí nový stav, potom obnoví svet bez zdvojenia lootu. Zásoby obnoví pred štatistikami kvôli kapacite staminy.
 - Kojenie sa pred uložením/obnovou ukončí. Neukladajú sa priame Unity odkazy, rozpracované akcie ani čas mimo hry.
@@ -170,3 +171,5 @@ Tvorba prostredia
 Overovanie
 
 Kontroly prispôsobujeme riziku zmeny. Prioritou sú Save/Load, identita a čerstvosť kusov, úplné platby, jednorazové účinky spánku a samostatné scenáre smrti matky, mláďaťa a finále. Automatizované testy sú plánované.
+
+- Pozemné zatáčanie sleduje smer tela a pred ostrým obratom spomalí. Nová hra zachová polohu matky zo scény, bežný checkpoint použije CheckpointWakePose. Obe líšky sa zobudia až po plynulom priblížení kamery z menu; checkpointy rokliny sa obnovia bez spánku.
