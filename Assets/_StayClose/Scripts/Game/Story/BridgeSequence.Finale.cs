@@ -1,4 +1,5 @@
 using StayClose.Game.Player;
+using StayClose.Game.Hunter;
 using StayClose.Game.Save;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ namespace StayClose.Game.Story
         [Header("Záver rokliny")]
         [SerializeField] private EndingSequence ending;
         [SerializeField] private TerrainCollider farBank;
-        [SerializeField] private MeshRenderer hunterVisual;
+        private HunterController sequenceHunter;
         [SerializeField] private AudioClip hunterCall, hunterShot;
         [SerializeField, Range(0.6f, 0.98f)] private float hunterProgress = 0.73f;
 
@@ -54,8 +55,6 @@ namespace StayClose.Game.Story
         private PlayerCamera finaleCamera;
         private GameObject hunterActor;
         private AudioSource hunterAudio;
-        private Transform hunterAimProp;
-        private Quaternion hunterAimRotation;
         private bool takeoffReady, jumpingToBank, jumpRequested, reachedBank;
         private float shotTime = -1f, jumpTime, takeoffTimeScale;
         private Vector3 jumpStart, jumpLanding;
@@ -78,9 +77,6 @@ namespace StayClose.Game.Story
                 shotTime += dt;
                 if (IsHunterView)
                 {
-                    if (hunterAimProp != null)
-                        hunterAimProp.rotation = hunterAimRotation * Quaternion.AngleAxis(
-                            Mathf.Lerp(30f, 0f, Mathf.SmoothStep(0f, 1f, shotTime / 0.75f)), Vector3.right);
                     return true;
                 }
                 if (wasHunterView)
@@ -154,27 +150,18 @@ namespace StayClose.Game.Story
             position += Vector3.up;
             Vector3 target = body.position + Vector3.up * 0.25f;
             Quaternion aim = Quaternion.LookRotation(target - position);
-            hunterActor = new GameObject("Ravine Hunter");
-            hunterActor.transform.SetPositionAndRotation(position, Quaternion.LookRotation(
-                Vector3.ProjectOnPlane(target - position, Vector3.up)));
-            hunterActor.transform.SetParent(logCollider.transform.parent, true);
-            if (hunterVisual != null)
-            {
-                MeshFilter mesh = hunterVisual.GetComponent<MeshFilter>();
-                if (mesh != null) hunterActor.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
-                hunterActor.AddComponent<MeshRenderer>().sharedMaterials = hunterVisual.sharedMaterials;
-                GameObject prop = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                prop.GetComponent<Collider>().enabled = false;
-                prop.transform.SetParent(hunterActor.transform);
-                prop.transform.SetPositionAndRotation(position + aim * new Vector3(0.35f, 0.35f, 0.55f), aim);
-                prop.transform.localScale = new Vector3(0.09f, 0.10f, 1.1f);
-                prop.GetComponent<MeshRenderer>().sharedMaterial = pebbleMaterial;
-                hunterAimProp = prop.transform;
-                hunterAimRotation = aim;
-            }
+            PlaceSequenceHunter(position - Vector3.up, target);
             Vector3 cameraPosition = position + aim * new Vector3(1.45f, 0.6f, 2.5f);
             finaleCamera?.ShowStoryView(cameraPosition, Quaternion.LookRotation(position + Vector3.up * 0.25f - cameraPosition));
             PlayHunterCue(hunterCall);
+        }
+
+        private void PlaceSequenceHunter(Vector3 position, Vector3 target)
+        {
+            sequenceHunter = HunterController.Find(this);
+            if (sequenceHunter != null)
+                hunterActor = sequenceHunter.BeginRavineSequence(position,
+                    Quaternion.LookRotation(Vector3.ProjectOnPlane(target - position, Vector3.up)));
         }
 
         private Vector3 FindHunterGround()
@@ -305,13 +292,13 @@ namespace StayClose.Game.Story
             EndShotSlowMotion();
             impactSlipTime = 0f;
             finaleCamera?.ClearStoryView();
-            if (hunterActor != null) Destroy(hunterActor);
+            sequenceHunter?.EndRavineSequence();
+            sequenceHunter = null;
             hunterActor = null;
             if (hunterAudio != null) Destroy(hunterAudio);
             hunterAudio = null;
             hud?.SetBloodVignette(0f);
             bridgeShotsFired = 0;
-            hunterAimProp = null;
             shotTime = -1f;
             takeoffReady = jumpRequested = jumpingToBank = reachedBank = false;
         }

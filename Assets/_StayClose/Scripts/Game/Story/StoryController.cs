@@ -222,7 +222,7 @@ namespace StayClose.Game.Story
 
             ProgressChanged?.Invoke();
 
-            if (eventId == endingEventId)
+            if (eventId == endingEventId && FindFirstObjectByType<BridgeSequence>() == null)
                 PlayEnding();
 
             return true;

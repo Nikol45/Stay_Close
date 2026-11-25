@@ -53,7 +53,7 @@ namespace StayClose.Game.Save
         private bool HasFailed => gameController != null && gameController.HasFailed;
         private bool HasPreySpawner => preySpawner != null && preySpawner.isActiveAndEnabled;
         private bool HasStory => story != null && story.isActiveAndEnabled;
-        private bool HasHunter => hunter != null && hunter.isActiveAndEnabled;
+        private bool HasHunter => hunter != null;
         private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
@@ -203,6 +203,9 @@ namespace StayClose.Game.Save
 
         private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, CheckpointKind(data),
             data.progress.currentDay, data.clock.timeOfDay, data.savedAtUtcTicks);
+
+        public bool TryRestoreLatestCheckpoint() =>
+            isActiveAndEnabled && !HasFailed && latestCheckpoint != null && TryRestoreGame(latestCheckpoint);
 
         public bool TryRestoreAfterMotherDeath()
         {

@@ -257,6 +257,7 @@ namespace StayClose.Game.Hunter
 
         public HunterSaveData CaptureState()
         {
+            if (sequenceState != null) return sequenceState;
             var data = new HunterSaveData
             {
                 state = state.ToString(),
@@ -329,6 +330,35 @@ namespace StayClose.Game.Hunter
                 if (chicken != null)
                     chicken.SetCatchBlocked(closed);
             }
+        }
+
+        private HunterSaveData sequenceState;
+        private bool sequenceAgentEnabled, sequenceActorActive;
+
+        internal GameObject BeginRavineSequence(Vector3 position, Quaternion rotation)
+        {
+            if (sequenceState == null)
+            {
+                sequenceState = CaptureState();
+                sequenceAgentEnabled = actor.enabled;
+                sequenceActorActive = actor.gameObject.activeSelf;
+            }
+            enabled = false;
+            actor.enabled = false;
+            actor.gameObject.SetActive(true);
+            actor.transform.SetPositionAndRotation(position, rotation);
+            return actor.gameObject;
+        }
+
+        internal void EndRavineSequence()
+        {
+            if (sequenceState == null) return;
+            actor.gameObject.SetActive(sequenceActorActive);
+            actor.enabled = sequenceAgentEnabled;
+            enabled = true;
+            HunterSaveData saved = sequenceState;
+            sequenceState = null;
+            RestoreState(saved);
         }
 
         private void Update()

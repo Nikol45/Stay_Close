@@ -361,7 +361,10 @@ namespace StayClose.Game.Story
             mother.Teleport(pose.position, pose.rotation);
             if (!StartCrossing(checkpoint, false)) return;
             if (atTakeoff)
+            {
                 dropStarted = takeoffReady = true;
+                PlaceSequenceHunter(FindHunterGround(), body.position);
+            }
             if (savedEntryPlayerStats != null) entryPlayerStats = savedEntryPlayerStats;
             if (savedEntryCubStats != null) entryCubStats = savedEntryCubStats;
             if (TryGetSupport(PathPoint(progress), out RaycastHit support))

@@ -46,6 +46,7 @@ namespace StayClose.Game.Story
             Rigidbody cubBody = cub != null ? cub.GetComponent<Rigidbody>() : null;
             if (cubMovement != null)
             {
+                cubMovement.StopFollowing();
                 cubMovement.enabled = false;
             }
             if (cubBody != null) cubBody.isKinematic = true;

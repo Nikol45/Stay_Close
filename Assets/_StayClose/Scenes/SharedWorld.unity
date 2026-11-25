@@ -2219,7 +2219,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Story.BridgeSequence
   ending: {fileID: 880100034}
   farBank: {fileID: 1480793342}
-  hunterVisual: {fileID: 7567093068740758803, guid: 781e228ba0750b34bba9d80a3b5a7ed1, type: 3}
   hunterCall: {fileID: 8300000, guid: 2a1069eb7a9e46bda4816b0a25e53a12, type: 3}
   hunterShot: {fileID: 8300000, guid: 769dd215f40c4e3f844fb21229989f0a, type: 3}
   hunterProgress: 0.73
@@ -36905,7 +36904,6 @@ SceneRoots:
   - {fileID: 1435058935}
   - {fileID: 5703831943453482051}
   - {fileID: 9407000000002}
-  - {fileID: 880100001}
   - {fileID: 2691065448719487341}
   - {fileID: 5330020797139923908}
   - {fileID: 1422674239702636566}

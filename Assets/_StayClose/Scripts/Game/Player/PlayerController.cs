@@ -516,6 +516,8 @@ namespace StayClose.Game.Player
 
         public bool BeginGuidedMovement(Collider support)
         {
+            if (isSwimming) StopSwimming();
+            wadingDepth = 0f;
             if (guidedMovement || movementLocked || IsDead() || IsFlying || isPouncing || rb.isKinematic)
                 return false;
             SetMovementLocked(true);
