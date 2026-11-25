@@ -84,6 +84,23 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 12f;
         [SerializeField, Min(0f)] private float jumpStaminaCost = 7.5f;
 
+        [Header("Swimming")]
+        [SerializeField, Min(0.1f)] private float swimSpeed = 0.8f;
+        [Tooltip("Water depth over the paws when the fox stops wading and starts to swim.")]
+        [SerializeField, Min(0.05f)] private float swimStartDepth = 0.32f;
+        [Tooltip("How deep the fox floats below the surface, measured to its paws.")]
+        [SerializeField, Min(0f)] private float swimFloatDepth = 0.3f;
+        [SerializeField, Range(0.1f, 1f)] private float wadeSpeedMultiplier = 0.6f;
+        [SerializeField, Min(0.1f)] private float swimBuoyancy = 4f;
+        private const float SwimExitMargin = 0.08f;
+        private const float MaximumSwimVerticalSpeed = 1.5f;
+        private const float CrouchBlockingDepth = 0.1f;
+        private SwimmingWater water;
+        private float waterSurface;
+        private float wadingDepth;
+        private bool isSwimming;
+        private bool gravityBeforeSwim;
+
         [Header("Fall Damage")]
         [SerializeField] private float safeFallDistance = 4f;
         [SerializeField] private float fallDamageMultiplier = 15f;
@@ -136,7 +153,9 @@ namespace StayClose.Game.Player
         public bool IsMovementLocked => movementLocked;
         public bool IsCreativeMode => creativeMode;
         public bool IsFlying => isFlying;
+        public bool IsSwimming => isSwimming;
         public float NoiseMultiplier => noiseMultiplier;
+        private bool IsInWater => isSwimming || wadingDepth > CrouchBlockingDepth;
         internal uint TeleportVersion { get; private set; }
         internal bool IsJumping { get; private set; }
 
@@ -162,6 +181,10 @@ namespace StayClose.Game.Player
                 rb = GetComponent<Rigidbody>();
             if (bodyCollider == null)
                 bodyCollider = GetComponent<BoxCollider>();
+        }
+
+        private void Start() {
+            water = new SwimmingWater(GetComponentsInChildren<Collider>());
         }
 
         void Update() {
@@ -197,6 +220,12 @@ namespace StayClose.Game.Player
         }
 
         private void UpdateFallDamage() {
+            if (isSwimming) {
+                fallStartY = transform.position.y;
+                wasGrounded = false;
+                return;
+            }
+
             if (ignoreFlightLandingDamage) {
                 fallStartY = transform.position.y;
                 wasGrounded = isGrounded;
@@ -238,6 +267,7 @@ namespace StayClose.Game.Player
             }
 
             UpdateGroundContact();
+            UpdateSwimming();
             UpdateFallDamage();
             if (movementLocked || IsDead()) {
                 jumpRequestedAt = float.NegativeInfinity;
@@ -267,6 +297,8 @@ namespace StayClose.Game.Player
 
             if (isPouncing)
                 FinishPounce();
+            if (isSwimming)
+                StopSwimming();
             if (flying) {
                 gravityBeforeFlight = rb.useGravity;
                 rb.useGravity = false;
@@ -290,6 +322,43 @@ namespace StayClose.Game.Player
             rb.linearVelocity = Vector3.ClampMagnitude(direction, 1f) * speed;
             if (currentInput.sqrMagnitude > 0.001f)
                 rb.MoveRotation(GetViewRotation());
+        }
+
+        private void UpdateSwimming()
+        {
+            bool inWater = water != null && !isPouncing && water.TryGetSurface(rb.position, out waterSurface);
+            float depth = inWater ? waterSurface - rb.position.y : 0f;
+            wadingDepth = inWater && !isSwimming ? Mathf.Max(0f, depth) : 0f;
+
+            if (!isSwimming && inWater && depth >= swimStartDepth)
+                StartSwimming();
+            else if (isSwimming && (!inWater || (isGrounded && depth < swimStartDepth - SwimExitMargin)))
+                StopSwimming();
+
+            if (!isSwimming)
+                return;
+
+            float rise = (waterSurface - swimFloatDepth - rb.position.y) * swimBuoyancy;
+            Vector3 velocity = rb.linearVelocity;
+            rb.linearVelocity = new Vector3(velocity.x,
+                Mathf.Clamp(rise, -MaximumSwimVerticalSpeed, MaximumSwimVerticalSpeed), velocity.z);
+        }
+
+        private void StartSwimming()
+        {
+            isSwimming = true;
+            wadingDepth = 0f;
+            gravityBeforeSwim = rb.useGravity;
+            rb.useGravity = false;
+            IsJumping = false;
+            jumpRequestedAt = float.NegativeInfinity;
+        }
+
+        private void StopSwimming()
+        {
+            isSwimming = false;
+            rb.useGravity = gravityBeforeSwim;
+            fallStartY = transform.position.y;
         }
 
         private void UpdateGroundContact()
@@ -531,7 +600,7 @@ namespace StayClose.Game.Player
         }
 
         private void StopHorizontalMovement() {
-            if (isGrounded && !isPouncing && !isFlying) {
+            if (isGrounded && !isPouncing && !isFlying && !isSwimming) {
                 rb.linearVelocity = groundVelocity - Vector3.up * groundSeatSpeed;
                 rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
                 return;
@@ -559,19 +628,20 @@ namespace StayClose.Game.Player
                 alignment = Mathf.Clamp01((Vector3.Dot(rotation * Vector3.forward, facing.normalized) + 0.2f) / 1.2f);
             }
 
+            bool onGround = isGrounded && !isSwimming;
             float speed = movementLocked ? 0f : GetMovementSpeed(sprinting);
-            if (!isGrounded)
+            if (!isGrounded && !isSwimming)
                 speed = Mathf.Max(speed, takeoffSpeed);
             Vector3 desired = direction * speed * alignment;
-            if (isGrounded && desired.sqrMagnitude > 0.0001f)
+            if (onGround && desired.sqrMagnitude > 0.0001f)
                 desired = Vector3.ProjectOnPlane(desired, groundNormal).normalized * desired.magnitude;
 
-            Vector3 relativeVelocity = rb.linearVelocity - (isGrounded ? previousGroundVelocity : Vector3.zero);
+            Vector3 relativeVelocity = rb.linearVelocity - (onGround ? previousGroundVelocity : Vector3.zero);
             Vector3 current = new Vector3(relativeVelocity.x, 0f, relativeVelocity.z);
             Vector3 targetVelocity = new Vector3(desired.x, 0f, desired.z);
             bool slowing = targetVelocity.sqrMagnitude < current.sqrMagnitude || Vector3.Dot(current, targetVelocity) < 0f;
             float groundResponse = slowing ? braking : acceleration;
-            float response = isGrounded ? groundResponse : airAcceleration;
+            float response = onGround || isSwimming ? groundResponse : airAcceleration;
             Vector3 horizontal = Vector3.MoveTowards(current, targetVelocity, response * Time.fixedDeltaTime);
             if (uphillBlocked)
             {
@@ -579,7 +649,7 @@ namespace StayClose.Game.Player
                 horizontal -= uphill * Mathf.Max(0f, Vector3.Dot(horizontal, uphill));
             }
             float vertical = rb.linearVelocity.y;
-            if (isGrounded)
+            if (onGround)
             {
                 vertical = -(groundNormal.x * horizontal.x + groundNormal.z * horizontal.z) / groundNormal.y;
                 // close probe gaps vertically so mismatched contacts cannot push the fox uphill
@@ -591,7 +661,7 @@ namespace StayClose.Game.Player
             if (sprinting && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
             rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z)
-                + (isGrounded ? groundVelocity : Vector3.zero);
+                + (onGround ? groundVelocity : Vector3.zero);
         }
 
         private void FindMovementReference() {
@@ -637,16 +707,21 @@ namespace StayClose.Game.Player
         private float GetMovementSpeed(bool sprinting)
         {
             float speed = IsCrouching() ? stealthSpeed : walkSpeed;
-            if (playerHunt != null && playerHunt.IsAiming())
+            if (isSwimming)
+                speed = sprinting ? sprintSpeed : swimSpeed;
+            else if (playerHunt != null && playerHunt.IsAiming())
                 speed = walkSpeed * pounceMoveMultiplier;
             else if (sprinting)
                 speed = sprintSpeed;
+
+            if (wadingDepth > 0f)
+                speed *= Mathf.Lerp(1f, wadeSpeedMultiplier, wadingDepth / swimStartDepth);
 
             return playerStats != null ? speed * playerStats.GetMovementMultiplier() : speed;
         }
 
         public bool IsSprinting() {
-            return isGrounded && WantsSprint();
+            return (isGrounded || isSwimming) && WantsSprint();
         }
 
         private bool HasLocomotionInput => !movementLocked && !isPouncing && !isFlying && !IsDead()
@@ -681,11 +756,11 @@ namespace StayClose.Game.Player
         }
 
         public bool IsCrouching() {
-            return !movementLocked && GameInput.IsCrouchHeld();
+            return !movementLocked && !IsInWater && GameInput.IsCrouchHeld();
         }
 
         public bool TryJump() {
-            if (!movementLocked && !isFlying && !isPouncing && (isGrounded || Time.time - lastGroundedTime <= coyoteTime)
+            if (!movementLocked && !isFlying && !isPouncing && !isSwimming && (isGrounded || Time.time - lastGroundedTime <= coyoteTime)
                 && (gameInput == null || gameInput.GameplayEnabled) && (playerHunt == null || !playerHunt.IsAiming())
                 && (playerStats == null || playerStats.TrySpendStamina(jumpStaminaCost))) {
                 Vector3 velocity = rb.linearVelocity;
@@ -791,7 +866,7 @@ namespace StayClose.Game.Player
         }
 
         public bool TryPounce(PouncePlan plan) {
-            if (!isActiveAndEnabled || movementLocked || isFlying || isPouncing || !plan.IsValid
+            if (!isActiveAndEnabled || movementLocked || isFlying || isPouncing || isSwimming || !plan.IsValid
                 || (rb.position - plan.Start).sqrMagnitude > 0.0001f)
                 return false;
 
@@ -935,6 +1010,9 @@ namespace StayClose.Game.Player
                 SetFlying(false);
             if (isPouncing)
                 FinishPounce();
+            if (isSwimming)
+                StopSwimming();
+            wadingDepth = 0f;
 
             rb.position = position;
             rb.rotation = rotation;
@@ -962,6 +1040,8 @@ namespace StayClose.Game.Player
                 SetFlying(false);
             if (isPouncing)
                 FinishPounce();
+            if (isSwimming)
+                StopSwimming();
         }
     }
 }

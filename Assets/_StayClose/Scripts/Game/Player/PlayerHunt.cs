@@ -177,7 +177,7 @@ namespace StayClose.Game.Player
         {
             if (aiming && (!isActiveAndEnabled || playerController == null ||
                 !playerController.isActiveAndEnabled || playerController.IsMovementLocked ||
-                playerController.IsPouncing() || !HasPounceStamina()))
+                playerController.IsPouncing() || playerController.IsSwimming || !HasPounceStamina()))
                 return;
             
             if (isAiming == aiming)

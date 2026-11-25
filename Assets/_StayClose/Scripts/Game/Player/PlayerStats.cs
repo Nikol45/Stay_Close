@@ -1,5 +1,6 @@
 // spravuje zdravie a potreby hráča
 
+using System;
 using UnityEngine;
 using System.Collections;
 using StayClose.Game.Core;
@@ -100,6 +101,8 @@ namespace StayClose.Game.Player
         private bool cursorVisibleBeforeDeath;
         private bool ravineDeath, respawning;
         private float timeScaleBeforeRavineDeath;
+
+        public event Action Drank;
 
         private void Awake()
         {
@@ -279,7 +282,7 @@ namespace StayClose.Game.Player
         private IEnumerator RespawnSequence()
         {
             GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
-            bool restored = saveManager != null && saveManager.TryRestoreLatestCheckpoint();
+            bool restored = saveManager != null && (ravineDeath ? saveManager.TryRestoreLatestCheckpoint() : saveManager.TryRestoreAfterMotherDeath());
             if (ravineDeath && !restored)
             {
                 if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, true,
@@ -316,6 +319,7 @@ namespace StayClose.Game.Player
         {
             if (NeedsFrozen) return;
             hydration = Mathf.Min(maxHydration, hydration + amount);
+            Drank?.Invoke();
         }
 
         public bool CanSpendStamina(float amount) => CanUseStamina() && (IsCreativeMode || HasStamina(GetStaminaCost(amount)));

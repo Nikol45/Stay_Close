@@ -10,6 +10,7 @@ using System.Collections;
 using System.Collections.Generic;
 using StayClose.Game.Interaction;
 using StayClose.Game.Cub;
+using StayClose.Game.Story;
 using UnityEngine.EventSystems;
 
 namespace StayClose.Game.UI
@@ -72,6 +73,11 @@ namespace StayClose.Game.UI
         private int upgradeIconVersion = -1;
         private RectTransform upgradeTooltip;
         private Text upgradeTooltipText;
+        private const float SubtitleDuration = 5f;
+        private StoryController story;
+        private Text objectiveText;
+        private Text subtitleText;
+        private Coroutine subtitleRoutine;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
         private Image healthFill, staminaFill;
@@ -102,6 +108,7 @@ namespace StayClose.Game.UI
             {
                 CreateDeathScreen(font, screen);
                 CreateUpgradeIcons(font, screen);
+                CreateStoryTexts(font);
                 if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
             }
             if (bloodVignette != null) UIFactory.Stretch(bloodVignette.rectTransform, GetComponentInParent<Canvas>().transform);
@@ -212,6 +219,11 @@ namespace StayClose.Game.UI
 
         private void OnDestroy()
         {
+            if (story != null)
+            {
+                story.ProgressChanged -= RefreshObjective;
+                story.SubtitleRequested -= ShowSubtitle;
+            }
             if (messageLayer != null) Destroy(messageLayer.gameObject);
             if (aimSprite != null)
                 Destroy(aimSprite);
@@ -485,6 +497,54 @@ namespace StayClose.Game.UI
             FailureMenuReady = true;
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject((checkpoint != null ? restartButton : menuButton).gameObject);
+        }
+
+        private void CreateStoryTexts(Font font)
+        {
+            if (!SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false)) return;
+
+            objectiveText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(-28, -28), new Vector2(380, 180), 17, TextAnchor.UpperRight);
+            objectiveText.rectTransform.anchorMin = objectiveText.rectTransform.anchorMax = new Vector2(1, 1);
+            objectiveText.rectTransform.pivot = new Vector2(1, 1);
+
+            subtitleText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(0, 150), new Vector2(900, 60), 20);
+            subtitleText.rectTransform.anchorMin = subtitleText.rectTransform.anchorMax = new Vector2(0.5f, 0);
+            subtitleText.rectTransform.pivot = new Vector2(0.5f, 0);
+            subtitleText.gameObject.SetActive(false);
+
+            story.ProgressChanged += RefreshObjective;
+            story.SubtitleRequested += ShowSubtitle;
+            RefreshObjective();
+        }
+
+        private void RefreshObjective()
+        {
+            if (objectiveText == null) return;
+
+            string text = "Deň " + story.CurrentDay;
+            DayTask task = story.CurrentObjective;
+            if (task != null)
+                text += "\n<b>" + task.Title + "</b>\n" + task.Description;
+            else if (story.CanSleep)
+                text += "\n<b>" + story.SleepMessage + "</b>";
+
+            objectiveText.text = text;
+        }
+
+        private void ShowSubtitle(string text)
+        {
+            if (subtitleText == null) return;
+            if (subtitleRoutine != null) StopCoroutine(subtitleRoutine);
+            subtitleText.text = text;
+            subtitleText.gameObject.SetActive(true);
+            subtitleRoutine = StartCoroutine(HideSubtitle());
+        }
+
+        private IEnumerator HideSubtitle()
+        {
+            yield return new WaitForSeconds(SubtitleDuration);
+            subtitleText.gameObject.SetActive(false);
+            subtitleRoutine = null;
         }
 
         private void CreateUpgradeIcons(Font font, Canvas canvas)

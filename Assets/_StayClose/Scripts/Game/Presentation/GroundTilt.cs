@@ -29,6 +29,10 @@ namespace StayClose.Game.Presentation
         private bool applied;
         private uint teleportVersion;
 
+        internal Transform[] Paws => paws;
+
+        internal static Vector3 GetPawPad(Transform paw) => paw.position + paw.forward * 0.017f;
+
         internal Quaternion WorldTilt
         {
             get
@@ -124,7 +128,7 @@ namespace StayClose.Game.Presentation
                 if (!paw) continue;
 
                 // the foot bone's forward axis points through the pad and up points toward the toes
-                Vector3 pad = paw.position + paw.forward * 0.017f;
+                Vector3 pad = GetPawPad(paw);
                 float pawClearance = Mathf.Min(GetClearance(terrain, pad), GetClearance(terrain, pad + paw.up * 0.018f));
                 if (float.IsPositiveInfinity(pawClearance)) continue;
 

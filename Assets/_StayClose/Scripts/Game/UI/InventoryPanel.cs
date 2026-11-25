@@ -227,6 +227,13 @@ namespace StayClose.Game.UI
             ShowMessage(success ? string.Empty : "Predmety sa do tohto slotu nezmestia.");
             return success;
         }
+        public bool DropToGround(int index, int quantity)
+        {
+            if (!CanInteract) return false;
+            bool success = inventory.TryDrop(index, quantity);
+            ShowMessage(success ? string.Empty : "Predmet sa tu nedá položiť na zem.");
+            return success;
+        }
         public void Refresh()
         {
             refreshNeeded = false;

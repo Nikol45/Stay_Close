@@ -14,6 +14,14 @@ namespace StayClose.Game.Core
         public const string HuntChargeBarTag = "HuntChargeBar";
         public const string GameControllerTag = "GameController";
         public const string InventoryPanelTag = "InventoryPanel";
+        public const string SpawnPointTag = "SpawnPoint";
+        public const string PreySpawnPointTag = "PreySpawnPoint";
+        public const string PreySpawnerTag = "PreySpawner";
+        public const string FrogWaterTag = "FrogWater";
+        public const string HunterTag = "Hunter";
+        public const string StoryControllerTag = "StoryController";
+        public const string HunterRouteTag = "HunterRoute";
+        public const string CoopTag = "Coop";
 
         private static readonly Dictionary<string, GameObject[]> frameLookups = new();
         private static int lookupFrame = -1;
@@ -28,6 +36,19 @@ namespace StayClose.Game.Core
             if (!frameLookups.TryGetValue(tag, out GameObject[] matches))
                 frameLookups[tag] = matches = GameObject.FindGameObjectsWithTag(tag);
             return matches;
+        }
+
+        public static GameObject[] FindAllTagged(string tag)
+        {
+            try
+            {
+                return GameObject.FindGameObjectsWithTag(tag);
+            }
+            catch (UnityException)
+            {
+                Debug.LogError("SceneReferences: Tag '" + tag + "' is not defined. Create it in Tags and Layers.");
+                return new GameObject[0];
+            }
         }
 
         public static bool TryFindUnique<T>(string tag, Object context, out T component, bool required = true) where T : Component

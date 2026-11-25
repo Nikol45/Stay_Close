@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
@@ -41,6 +42,8 @@ namespace StayClose.Game.Cub
         private float messageUntil;
         private string message;
         public bool IsNursing { get; private set; }
+        public event Action Fed;
+        public event Action NursedToFull;
         public string Message => Time.unscaledTime < messageUntil ? message : string.Empty;
         public bool NursingAvailable => cub != null && cub.CanNurse;
         public float NursingProgress => Mathf.Min(stats.GetSatiety() / stats.GetMaximumSatiety(),
@@ -220,7 +223,11 @@ namespace StayClose.Game.Cub
             { Reject("Matka nemá dosť sýtosti alebo odpočinku."); EndNursing(true); return; }
             stats.ApplyNursing(food, water);
             // nursing ends when both needs are full
-            if (stats.IsFull) EndNursing(true);
+            if (stats.IsFull)
+            {
+                EndNursing(true);
+                NursedToFull?.Invoke();
+            }
         }
         public void StopNursing()
         {
@@ -266,6 +273,7 @@ namespace StayClose.Game.Cub
                 return Reject("Táto potrava teraz nič nedoplní.");
             if (!source.TryRemove(item)) return Reject("Potrava už nie je dostupná.");
             stats.ApplyFood(food);
+            Fed?.Invoke();
             return true;
         }
     }

@@ -51,6 +51,7 @@ namespace StayClose.Game.UI
         private Func<string> tooltipText;
         private readonly Color frameColor = new Color(0.16f, 0.23f, 0.18f, 1f);
         private bool StorageOpen => panel.CurrentDen != null;
+        private bool CanDropToGround => dragSource != null && !dragSource.InStorage && !StorageOpen && panel.Care == null;
         public RectTransform DenArea => denArea;
         public RectTransform DenFooter => denFooter;
 
@@ -268,8 +269,9 @@ namespace StayClose.Game.UI
                 }
                 slot.name.gameObject.SetActive(true);
                 slot.eat.gameObject.SetActive(occupied && item.IsFood() && dragSource == null);
-                slot.background.color = panel.Care != null && panel.IsSelected(slot.input.Index, slot.input.InStorage)
-                    ? panel.HoverFrameColor : frameColor;
+                bool selected = panel.Care != null && panel.IsSelected(slot.input.Index, slot.input.InStorage);
+                slot.background.color = selected ? panel.HoverFrameColor : frameColor;
+                SetContentColors(slot, selected);
             }
             if (hovered != null)
             {
@@ -288,7 +290,8 @@ namespace StayClose.Game.UI
         private string GetTransferHint()
         {
             bool showHints = GameSettings.ShowControlHints;
-            if (dragSource != null) return showHints ? "Pustiť MB1: vložiť   ·   MB2: rozdeliť stoh" : string.Empty;
+            if (dragSource != null) return showHints ? "Pustiť MB1: vložiť   ·   MB2: rozdeliť stoh"
+                + (CanDropToGround ? "   ·   Mimo okna: položiť na zem" : string.Empty) : string.Empty;
             if (panel.Care != null) return "Vyber slot a stlač Nakŕmiť vybraným.";
             if (StorageOpen && hovered != null)
             {
@@ -409,7 +412,9 @@ namespace StayClose.Game.UI
         public void DropDrag(Vector2 position)
         {
             RemoveInvalidHeldPieces();
-            if (dragSource != null)
+            if (CanDropToGround && !RectTransformUtility.RectangleContainsScreenPoint(window, position, CanvasCamera))
+                Feedback(panel.DropToGround(dragSource.Index, heldPieces.Count));
+            else if (dragSource != null)
                 foreach (var slot in slots)
                     if (slot.root.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(slot.root, position, CanvasCamera))
                     {
@@ -426,6 +431,14 @@ namespace StayClose.Game.UI
         }
         private static RectTransform Box(string name, Transform parent, Vector2 position, Vector2 size, Color color) =>
             UIFactory.Box(name, parent, position, size, color);
+
+        private void SetContentColors(SlotView slot, bool selected)
+        {
+            slot.icon.color = selected ? frameColor : Color.white;
+            Color text = selected ? frameColor : UIFactory.TextColor;
+            slot.count.color = text;
+            slot.weight.color = text;
+        }
 
         private Text Label(string name, Transform parent, Vector2 position, Vector2 size, string text, int fontSize)
         {

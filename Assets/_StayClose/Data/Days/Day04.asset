@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b90a20bc64636054685001c1064d80d6, type: 3}
+  m_Name: Day04
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.DayData
+  day: 4
+  tasks:
+  - id: Day4_FeedCub
+    title: "Nak\u0155m ml\u00e1\u010fa"
+    description: "Ml\u00e1\u010fa u\u017e je pevn\u00fa potravu. Dones mu koris\u0165 a pri \u0148om stla\u010d E."
+    goal: 3
+  - id: Day4_CubFollow
+    title: "Zavolaj ml\u00e1\u010fa"
+    description: "Stla\u010d R pri ml\u00e1\u010fati a bude \u0165a nasledova\u0165. \u010eal\u0161\u00edm R po\u010dk\u00e1 na mieste."
+    goal: 4
+  - id: Day4_CubToPond
+    title: "Prive\u010f ml\u00e1\u010fa k jazierku"
+    description: "Napi sa z jazierka, ke\u010f je ml\u00e1\u010fa pri tebe (do 2 m)."
+    goal: 0
+  - id: Day4_CollectMaterials
+    title: "Pozbieraj materi\u00e1l"
+    description: "Na v\u00e4\u010d\u0161\u00ed sklad potrebuje\u0161 4 vetvi\u010dky a 5 trsov suchej tr\u00e1vy. Pozbieraj ich (E) a dones do brloha."
+    goal: 7
+    denUpgrade: 2
+  - id: Day4_UpgradeDen
+    title: "Vylep\u0161i brloh"
+    description: "V brlohu stla\u010d E, otvor vylep\u0161enia a postav V\u00e4\u010d\u0161\u00ed sklad."
+    goal: 8
+    denUpgrade: 2

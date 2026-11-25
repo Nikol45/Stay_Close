@@ -37,6 +37,9 @@ namespace StayClose.Game.Save
         public PlayerUpgradesSaveData playerUpgrades;
         public bool hasWorldItems;
         public WorldSaveData world;
+        public PreySaveData prey;
+        public StorySaveData story;
+        public HunterSaveData hunter;
     }
 
     public enum RavineCheckpoint { None, Entrance, Midpoint, Takeoff }
@@ -164,6 +167,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class PreySaveData
     {
+        public List<string> capturedSpawnIds = new List<string>();
     }
 
     [Serializable]
@@ -184,6 +188,15 @@ namespace StayClose.Game.Save
     [Serializable]
     public class HunterSaveData
     {
+        public string state;
+        public Vector3 position;
+        public Quaternion rotation;
+        public Vector3 lastKnownPosition;
+        public int patrolIndex;
+        public float restTime;
+        public int pendingThefts;
+        public bool lootStolen;
+        public List<int> missingChickens = new List<int>();
     }
 
     [Serializable]
@@ -215,6 +228,8 @@ namespace StayClose.Game.Save
     [Serializable]
     public class StorySaveData
     {
+        public List<string> completedEvents = new List<string>();
+        public List<string> completedObjectives = new List<string>();
     }
 
     [Serializable]

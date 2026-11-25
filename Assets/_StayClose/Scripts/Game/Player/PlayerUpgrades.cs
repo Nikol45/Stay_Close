@@ -96,6 +96,10 @@ namespace StayClose.Game.Player
 
         public int GetAvailablePoints() => availablePoints;
 
+        public int TotalUpgradeCount => pointDays.Length;
+
+        public int RemainingUpgradeCount => Mathf.Max(0, pointDays.Length - unlocked.Count);
+
         public PlayerUpgradesSaveData CaptureState() => new PlayerUpgradesSaveData
         {
             availablePoints = availablePoints,

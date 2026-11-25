@@ -19,6 +19,17 @@ namespace StayClose.Game.Cub
         [Tooltip("Od tohto dna mlada chodi s matkou aj na vypravy.")]
         [SerializeField, Min(1)] private int companionFromDay = 7;
 
+        [Header("Following")]
+        [SerializeField, Min(0f)] private float followCallRange = 8f;
+        [SerializeField, Min(0.5f)] private float followStartDistance = 1.8f;
+        [SerializeField, Min(0.5f)] private float followStopDistance = 1.2f;
+        [SerializeField, Min(0f)] private float followRunDistance = 5f;
+        [SerializeField, Min(0.1f)] private float followRunSpeed = 3.2f;
+
+        [Header("Swimming")]
+        [Tooltip("How deep the cub's paws sink below the water surface while swimming.")]
+        [SerializeField, Min(0f)] private float swimDepth = 0.2f;
+
         [Header("Head Tilt")]
         [SerializeField] private Transform gazeHead;
         [SerializeField, Min(0f)] private float headTiltRange = 2f;
@@ -52,8 +63,21 @@ namespace StayClose.Game.Cub
         private const string SitState = "FoxCubSit";
         private const string HeadTiltState = "FoxCubSitHeadTilt";
         private const string WalkState = "FoxWalk_40";
+        private const string RunState = "FoxRun_17";
+        private const string LayDownState = "FoxLayDown_108";
+        private const string SleepState = "FoxSleep_80";
+        private const string GetUpState = "FoxGetUp_80";
+        private const float RunReferenceSpeed = 1.82f;
         private const float WalkSpeed = 0.95f;
         public bool IsReturningHome { get; private set; }
+        public bool IsFollowing { get; private set; }
+        public bool IsSleeping { get; private set; }
+        public bool IsSwimming { get; private set; }
+        public bool CanFollow => GetStage() != CubStage.Newborn && stats.IsAlive();
+        private bool IsMoving => animator && animator.isActiveAndEnabled && (animator.GetBool("Walk") || animator.GetBool("Run"));
+        private bool IsRunning => animator && animator.isActiveAndEnabled && animator.GetBool("Run");
+        private bool running;
+        private SwimmingWater water;
 
         [System.Serializable]
         public class CareSettings
@@ -97,7 +121,132 @@ namespace StayClose.Game.Cub
                 motherMovement = mother.GetComponent<PlayerController>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             hasHeadTilt = animator && ActorAnimation.HasActionState(animator, HeadTiltState);
+            water = new SwimmingWater(GetComponentsInChildren<Collider>());
             PlayWaitingPose();
+
+            if (dayProgression != null)
+                dayProgression.DayStarted += StartNewDay;
+        }
+
+        private void OnDestroy()
+        {
+            if (dayProgression != null)
+                dayProgression.DayStarted -= StartNewDay;
+        }
+
+        private void StartNewDay(int day)
+        {
+            SpawnPoint start = SpawnPoint.Find(SpawnPointType.CubStart);
+            if (start != null)
+                PlaceAt(start.transform.position, start.transform.rotation);
+            else
+                PlaceAt(homePosition, homeRotation);
+        }
+
+        private void Update()
+        {
+            if (input == null || !input.GameplayEnabled || !GameInput.WasFollowPressed())
+                return;
+
+            if (!IsFollowing)
+                StartFollowing();
+            else if (!IsSwimming)
+                StopFollowing();
+        }
+
+        public void StartFollowing()
+        {
+            if (IsFollowing || IsSleeping || IsReturningHome || guidedMovement || !CanFollow || mother == null || !body || !bodyCollider
+                || (mother.transform.position - transform.position).sqrMagnitude > followCallRange * followCallRange)
+                return;
+
+            IsFollowing = true;
+            BeginGuidedMovement();
+        }
+
+        public void StopFollowing()
+        {
+            if (!IsFollowing)
+                return;
+
+            IsFollowing = false;
+            IsSwimming = false;
+            running = false;
+            EndGuidedMovement();
+            PlayWaitingPose(true);
+        }
+
+        public void Sleep()
+        {
+            if (IsSleeping || !stats.IsAlive())
+                return;
+
+            StopFollowing();
+            StopReturnHome();
+            IsSleeping = true;
+            PlayAction(LayDownState);
+        }
+
+        public void WakeUp()
+        {
+            if (!IsSleeping)
+                return;
+
+            IsSleeping = false;
+            PlayAction(GetUpState);
+        }
+
+        private void PlayAction(string state)
+        {
+            if (!animator || !animator.isActiveAndEnabled || !ActorAnimation.HasActionState(animator, state))
+                return;
+
+            SetWalking(false);
+            ActorAnimation.BlendToAction(animator, state, 0.25f);
+        }
+
+        private void FollowMother()
+        {
+            if (!stats.IsAlive() || mother == null || !mother.IsAlive())
+            {
+                StopFollowing();
+                return;
+            }
+
+            Vector3 offset = Vector3.ProjectOnPlane(mother.transform.position - body.position, Vector3.up);
+            float distance = offset.magnitude;
+            if (distance > followRunDistance)
+                running = true;
+
+            bool moving = distance > (IsMoving ? followStopDistance : followStartDistance);
+            if (moving)
+                moving = TryStepOnGround(mother.transform.position, Quaternion.LookRotation(offset), mother.transform,
+                    running ? followRunSpeed : WalkSpeed);
+
+            if (!moving)
+                running = false;
+
+            if (moving && running)
+            {
+                if (!IsRunning)
+                    SetRunning();
+            }
+            else if (moving != IsMoving || IsRunning)
+            {
+                SetWalking(moving);
+            }
+        }
+
+        private void SetRunning()
+        {
+            if (!animator || !animator.isActiveAndEnabled)
+                return;
+
+            animator.SetBool("Idle", false);
+            animator.SetBool("Walk", false);
+            animator.SetBool("Run", true);
+            animator.SetFloat("RunPlaybackSpeed", followRunSpeed / RunReferenceSpeed);
+            ActorAnimation.BlendToAction(animator, RunState, 0.2f);
         }
 
         private void LateUpdate()
@@ -185,6 +334,12 @@ namespace StayClose.Game.Cub
                 return;
 
             SetWalking(false);
+            if (IsSleeping && ActorAnimation.HasActionState(animator, SleepState))
+            {
+                animator.Play("Base Layer." + SleepState, 0, 0f);
+                return;
+            }
+
             Vector3 offset = transform.position - homePosition;
             bool atHome = Mathf.Abs(offset.y) < 0.25f && new Vector2(offset.x, offset.z).sqrMagnitude < 0.01f;
             string state = atHome && ActorAnimation.HasActionState(animator, SitState) ? SitState : ActorAnimation.IdleState;
@@ -198,6 +353,7 @@ namespace StayClose.Game.Cub
 
         internal void ReturnHome(IReadOnlyList<Vector3> approachPath, Transform ignoredActor, bool waitForGetUp)
         {
+            StopFollowing();
             if (!isActiveAndEnabled || !stats.IsAlive() || !body || !bodyCollider || guidedMovement)
                 return;
 
@@ -214,6 +370,9 @@ namespace StayClose.Game.Cub
 
         private void FixedUpdate()
         {
+            if (IsFollowing)
+                FollowMother();
+
             if (!IsReturningHome)
                 return;
             if (!stats.IsAlive())
@@ -285,6 +444,7 @@ namespace StayClose.Game.Cub
                 return;
             animator.SetBool("Idle", !walking);
             animator.SetBool("Walk", walking);
+            animator.SetBool("Run", false);
             if (walking)
             {
                 animator.SetFloat("WalkDirection", 2.5f);
@@ -319,13 +479,13 @@ namespace StayClose.Game.Cub
 
         internal bool HasGround(Transform ignoredActor) => body && bodyCollider && TryGetGroundHeight(body.position, ignoredActor, out _);
 
-        internal bool TryStepOnGround(Vector3 goal, Quaternion facing, Transform ignoredActor)
+        internal bool TryStepOnGround(Vector3 goal, Quaternion facing, Transform ignoredActor, float speed = WalkSpeed)
         {
             Vector3 current = body.position;
             goal.y = current.y;
-            Vector3 next = Vector3.MoveTowards(current, goal, WalkSpeed * Time.fixedDeltaTime);
+            Vector3 next = Vector3.MoveTowards(current, goal, speed * Time.fixedDeltaTime);
             Vector3 step = next - current;
-            if (!TryGetGroundHeight(next, ignoredActor, out next.y))
+            if (!TryGetStepHeight(next, ignoredActor, out next.y, out bool swimming))
                 return false;
             if (step.sqrMagnitude > 0f)
             {
@@ -339,8 +499,28 @@ namespace StayClose.Game.Cub
 
             body.MovePosition(next);
             body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, 420f * Time.fixedDeltaTime));
+            IsSwimming = swimming;
             return true;
         }
+
+        private bool TryGetStepHeight(Vector3 point, Transform ignoredActor, out float height, out bool swimming)
+        {
+            bool grounded = TryGetGroundHeight(point, ignoredActor, out height);
+            swimming = false;
+            if (water == null || !water.TryGetSurface(point, out float surface))
+                return grounded;
+
+            float swimHeight = surface - swimDepth + FeetOffset;
+            if (!grounded || height < swimHeight)
+            {
+                height = swimHeight;
+                swimming = true;
+            }
+
+            return true;
+        }
+
+        private float FeetOffset => (bodyCollider.radius - bodyCollider.center.y) * transform.lossyScale.y + 0.005f;
 
         private bool TryGetGroundHeight(Vector3 point, Transform ignoredActor, out float height)
         {
@@ -355,15 +535,20 @@ namespace StayClose.Game.Cub
                 if (hit.distance >= closest || hit.normal.y < 0.6f || !CanBlockStep(hit.collider, ignoredActor))
                     continue;
                 closest = hit.distance;
-                height = hit.point.y + (bodyCollider.radius - bodyCollider.center.y) * transform.lossyScale.y + 0.005f;
+                height = hit.point.y + FeetOffset;
             }
             return closest < float.PositiveInfinity;
         }
 
         private bool CanBlockStep(Collider other, Transform ignoredActor) => !other.transform.IsChildOf(transform)
-            && (ignoredActor == null || !other.transform.IsChildOf(ignoredActor)) && other.GetComponentInParent<WorldItem>() == null;
+            && (ignoredActor == null || !other.transform.IsChildOf(ignoredActor)) && other.GetComponentInParent<WorldItem>() == null
+            && (water == null || !water.IsSurface(other));
 
-        private void OnDisable() => StopReturnHome();
+        private void OnDisable()
+        {
+            StopFollowing();
+            StopReturnHome();
+        }
 
         // stadium mladata vyplyva z hratelneho dna
         public CubStage GetStage()
@@ -382,14 +567,17 @@ namespace StayClose.Game.Cub
             rotation = IsReturningHome ? homeRotation : transform.rotation
         };
 
-        public void RestoreState(CubMovementSaveData data)
+        public void RestoreState(CubMovementSaveData data) => PlaceAt(data.position, data.rotation);
+
+        public void PlaceAt(Vector3 position, Quaternion rotation)
         {
+            StopFollowing();
             StopReturnHome();
-            transform.SetPositionAndRotation(data.position, data.rotation);
+            transform.SetPositionAndRotation(position, rotation);
             if (body != null)
             {
-                body.position = data.position;
-                body.rotation = data.rotation;
+                body.position = position;
+                body.rotation = rotation;
                 if (!body.isKinematic)
                 {
                     body.linearVelocity = Vector3.zero;
