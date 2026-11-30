@@ -20,6 +20,7 @@ namespace StayClose.Game.Story
     public class StoryController : MonoBehaviour
     {
         private const string OpeningEventId = "DenOpening";
+        private const string FirstHuntEventId = "FirstSuccessfulHunt";
 
         [SerializeField] private DayData[] days = new DayData[0];
         [SerializeField, Min(0f)] private float sneakCoopRange = 2f;
@@ -137,7 +138,7 @@ namespace StayClose.Game.Story
             }
 
             if (playerInventory != null)
-                playerInventory.HuntLootCollected += HandleHuntLootCollected;
+                playerInventory.HuntSucceeded += HandleSuccessfulHunt;
             if (cubCare != null)
             {
                 cubCare.Fed += HandleCubFed;
@@ -160,7 +161,7 @@ namespace StayClose.Game.Story
         private void OnDestroy()
         {
             if (playerInventory != null)
-                playerInventory.HuntLootCollected -= HandleHuntLootCollected;
+                playerInventory.HuntSucceeded -= HandleSuccessfulHunt;
             if (cubCare != null)
             {
                 cubCare.Fed -= HandleCubFed;
@@ -177,8 +178,12 @@ namespace StayClose.Game.Story
 
         private bool IsGoalActive(DayTask task)
         {
+            if (task.Id == "Day1_FirstTripToPond")
+                return IsEventCompleted("FirstPondVisit");
+
             return task.Goal switch
             {
+                TaskGoal.CatchPrey => IsEventCompleted(FirstHuntEventId),
                 TaskGoal.CubFollow => cub != null && cub.IsFollowing,
                 TaskGoal.Sneak => playerMovement != null && playerMovement.IsCrouching() && IsNearCoop(),
                 TaskGoal.Scent => playerScent != null && playerScent.IsScentActive,
@@ -199,7 +204,14 @@ namespace StayClose.Game.Story
             return coopArea.SqrDistance(position) <= sneakCoopRange * sneakCoopRange;
         }
 
-        private void HandleHuntLootCollected() => CompleteGoal(TaskGoal.CatchPrey);
+        private void HandleSuccessfulHunt()
+        {
+            if (CurrentDay != 1)
+                return;
+
+            TryCompleteEvent(FirstHuntEventId);
+            CompleteGoal(TaskGoal.CatchPrey);
+        }
 
         private void HandleCubFed() => CompleteGoal(TaskGoal.FeedCub);
 

@@ -1292,7 +1292,7 @@ namespace StayClose.Game.Animals
             var item = new ItemInstance(data.LootItem);
             SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false);
             caught = true;
-            if (inventory == null || !inventory.TryPickupHuntLoot(item))
+            if (inventory == null || !inventory.TryReceiveLoot(item))
             {
                 if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world)
                     || !world.TrySpawnLoot(item, transform, out _, fallbackGround, fallbackNormal))
@@ -1303,6 +1303,7 @@ namespace StayClose.Game.Animals
             }
 
             gameObject.SetActive(false);
+            if (inventory != null) inventory.ReportSuccessfulHunt();
             Destroy(gameObject);
             return true;
         }

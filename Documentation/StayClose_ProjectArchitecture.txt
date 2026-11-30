@@ -72,7 +72,7 @@ Aktuálne pravidlá
 - Indikátor a pohyb používajú rovnaký plán skoku. Výška závisí od nabitia; vyšší cieľ nesmie prekročiť povolený vrchol. Líška sa pri skrčení a dosadnutí neposúva.
 - Nabitie obmedzuje dostupná stamina voči základu 100. Prijatý skok stojí nabitie krát 100 bez ďalšieho násobku hmotnosti; zrušený alebo odmietnutý nič nestojí.
 - Zelený cieľ potvrdený pri spustení skoku pokračuje v úniku a pri dopade sa započíta ako úlovok, aj keď sa medzitým schová.
-- Úlovok ide priamo do papule, ak má voľné miesto, inak padne na zem.
+- Úlovok ide priamo do papule, ak má voľné miesto, inak padne na zem; úspešný lov sa započíta v oboch prípadoch.
 - Čuch na 5 s zvýrazní ciele a stopy do 12 m; prach navedie k jednej viditeľnej stope.
 - V tretej osobe sa kamera voľne otáča a záber mení polohou. Pri pohľade dopredu je vyššie a ďalej. Pri pohľade nadol a chôdzi dopredu sa priblíži. Pri pohybe do strany či dozadu je nižšie, ďalej a viac centrovaná na matku. Pri státí rozhoduje natočenie matky voči kamere. Pri zameraní lootu či otvorení inventára sa záber podrží.
 - Svah mení iba zvislý uhol v smere pohľadu. Korekcia je nulová do 15 % sklonu a pri 35 % dosiahne polovicu náklonu matky. Pri prechode po kmeni sa kamera drží v existujúcom pohľade dopredu bez voľného otáčania a korekcie podľa sklonu.

@@ -36,7 +36,7 @@ namespace StayClose.Game.Inventory
         private FoodDecay decay;
         public int SelectedSlot => selectedSlot;
         public event Action SelectionChanged;
-        public event Action HuntLootCollected;
+        public event Action HuntSucceeded;
         public GameConfig Config => gameConfig;
 
         private PlayerInteraction interaction;
@@ -128,14 +128,14 @@ namespace StayClose.Game.Inventory
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
             1f + Mathf.Max(0f, GetCarriedWeight() - CarryingCapacityKg) * Mathf.Max(0f, staminaCostPerKg));
 
-        internal bool TryPickupHuntLoot(ItemInstance item)
+        internal bool TryReceiveLoot(ItemInstance item)
         {
             if (!CanReceiveItems()) return false;
             if (decay != null) decay.UpdateFreshness();
-            if (GetContainer()?.TryAdd(item) != true) return false;
-            HuntLootCollected?.Invoke();
-            return true;
+            return GetContainer()?.TryAdd(item) == true;
         }
+
+        internal void ReportSuccessfulHunt() => HuntSucceeded?.Invoke();
 
         public bool TryPickup(WorldItem worldItem)
         {
