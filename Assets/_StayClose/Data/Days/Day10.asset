@@ -16,9 +16,21 @@ MonoBehaviour:
   tasks:
   - id: Day10_StealLoot
     title: "Ukradni po\u013eovn\u00edkov \u00falovok"
-    description: "Pri chatke vis\u00ed ve\u013ek\u00fd \u00falovok. Ke\u010f po\u013eovn\u00edk sp\u00ed a chr\u00e1pe, dr\u017e E a \u0165ahaj ho. Ke\u010f prestane chr\u00e1pa\u0165, pus\u0165."
+    description: "Pri chatke vis\u00ed ve\u013ek\u00fd \u00falovok. Po\u010dkaj, k\u00fdm bude po\u013eovn\u00edk chr\u00e1pa\u0165, a podr\u017e E, k\u00fdm neodtrhne\u0161 prv\u00fa porciu."
+    goal: 0
+  - id: Day10_ReturnToDen
+    title: "Vr\u00e1\u0165 sa do brloha"
+    description: "V lese u\u017e niet koristi. Vr\u00e1\u0165 sa k ml\u00e1\u010fa\u0165u, k\u00fdm sa b\u00farka nezhor\u0161\u00ed."
+    goal: 0
+  - id: Day10_Shelter
+    title: "Ukry sa pred b\u00farkou"
+    description: "V brlohu otvor menu (E) a vyber Sp\u00e1nok."
     goal: 0
   - id: Day10_ReachGorge
-    title: "Ute\u010dte k rokline"
-    description: "Vezmi \u00falovok a s ml\u00e1\u010fa\u0165om (R) cho\u010f po ceste k rokline."
+    title: "N\u00e1jdi spadnut\u00fd strom"
+    description: "D\u00f4jdi s ml\u00e1\u010fa\u0165om ku kme\u0148u."
+    goal: 0
+  - id: Day10_CrossLog
+    title: "Preve\u010f ml\u00e1\u010fa cez roklinu"
+    description: "Opatrne vst\u00fap na mokr\u00fd kme\u0148."
     goal: 0

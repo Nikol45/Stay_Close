@@ -8,6 +8,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Cub;
 using StayClose.Game.Data;
 using StayClose.Game.Den;
+using StayClose.Game.Hunter;
 using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.Save;
@@ -45,6 +46,7 @@ namespace StayClose.Game.Story
         private PlayerController playerMovement;
         private PlayerScent playerScent;
         private PlayerInventory playerInventory;
+        private HunterLoot hunterLoot;
         private CubController cub;
         private CubCare cubCare;
         private DenUpgrades denUpgrades;
@@ -96,6 +98,7 @@ namespace StayClose.Game.Story
         private void Awake()
         {
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression);
+            hunterLoot = FindFirstObjectByType<HunterLoot>();
         }
 
         private IEnumerator Start()
@@ -180,6 +183,8 @@ namespace StayClose.Game.Story
         {
             if (task.Id == "Day1_FirstTripToPond")
                 return IsEventCompleted("FirstPondVisit");
+            if (task.Id == HunterLoot.StealObjectiveId)
+                return HunterLoot.HasStolenPortion(this);
 
             return task.Goal switch
             {
@@ -262,11 +267,12 @@ namespace StayClose.Game.Story
             return new StorySaveData
             {
                 completedEvents = new List<string>(completedEvents),
-                completedObjectives = new List<string>(completedObjectives)
+                completedObjectives = new List<string>(completedObjectives),
+                hunterLootPullProgress = hunterLoot != null ? hunterLoot.PullProgress : 0f
             };
         }
 
-        public void RestoreState(StorySaveData data)
+        public void RestoreState(StorySaveData data, bool onRavine = false)
         {
             completedEvents.Clear();
             completedObjectives.Clear();
@@ -279,6 +285,11 @@ namespace StayClose.Game.Story
                     completedObjectives.UnionWith(data.completedObjectives);
             }
 
+            if (onRavine)
+                StormJourney.RestoreRavineProgress(completedEvents, completedObjectives);
+
+            if (hunterLoot != null)
+                hunterLoot.RestorePullProgress(data?.hunterLootPullProgress ?? 0f);
             ProgressChanged?.Invoke();
         }
 

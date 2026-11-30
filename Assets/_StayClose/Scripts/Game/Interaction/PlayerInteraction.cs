@@ -3,6 +3,7 @@ using StayClose.Game.Player;
 using StayClose.Game.Core;
 using StayClose.Game.Den;
 using StayClose.Game.Cub;
+using StayClose.Game.Hunter;
 using StayClose.Game.Inventory;
 
 namespace StayClose.Game.Interaction
@@ -70,7 +71,8 @@ namespace StayClose.Game.Interaction
             }
 
             UpdateTarget();
-            if (GameInput.WasInteractPressed()) InteractWithTarget();
+            if (GameInput.WasInteractPressed() || (currentTarget is HunterLoot && GameInput.IsInteractHeld()))
+                InteractWithTarget();
             else if (GameInput.WasEatPressed() && HasSharedDenPrompt()) nearbyCub.Interact(this);
         }
 
@@ -130,8 +132,15 @@ namespace StayClose.Game.Interaction
                 return;
             }
 
-            Vector3 pointer = camera.ViewportToScreenPoint(new Vector3(0.5f, 0.5f, 0f));
             Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            HunterLoot hangingLoot = FindHangingLoot(camera, ray.direction);
+            if (hangingLoot != null)
+            {
+                SetTarget(hangingLoot);
+                return;
+            }
+
+            Vector3 pointer = camera.ViewportToScreenPoint(new Vector3(0.5f, 0.5f, 0f));
             float rayLength = Vector3.Distance(camera.transform.position, transform.position) + interactionDistance;
             RaycastHit[] hits = PhysicsQueries.Raycast(ray, rayLength, aimHits, out int count, interactionLayers, QueryTriggerInteraction.Collide);
             System.Array.Sort(hits, 0, count, RayDistanceComparer.Instance);
@@ -144,6 +153,8 @@ namespace StayClose.Game.Interaction
                     continue;
 
                 Interactable candidate = hit.collider.GetComponentInParent<Interactable>();
+                if (candidate is HunterLoot)
+                    candidate = null;
                 if (candidate is DenController den && !den.IsEntranceTarget(hit.collider))
                     candidate = null;
                 if (candidate != null && candidate.isActiveAndEnabled && candidate.CanInteract(this))
@@ -163,6 +174,38 @@ namespace StayClose.Game.Interaction
                 nextTarget = FindNearbyLoot(camera, ray, pointer);
 
             SetTarget(nextTarget);
+        }
+
+        private HunterLoot FindHangingLoot(Camera camera, Vector3 aimDirection)
+        {
+            Vector3 horizontalAim = Vector3.ProjectOnPlane(aimDirection, Vector3.up);
+            float closestDistanceSquared = HunterLoot.StealReach * HunterLoot.StealReach;
+            HunterLoot target = null;
+            foreach (HunterLoot loot in HunterLoot.ActiveLoot)
+            {
+                CapsuleCollider collider = loot.CarcassCollider;
+                if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy
+                    || !loot.CanInteract(this) || (interactionLayers.value & (1 << collider.gameObject.layer)) == 0)
+                    continue;
+
+                Vector3 center = collider.bounds.center;
+                Vector3 offset = Vector3.ProjectOnPlane(center - transform.position, Vector3.up);
+                float distanceSquared = offset.sqrMagnitude;
+                if (distanceSquared > closestDistanceSquared)
+                    continue;
+
+                // Vodorovný lúč na výške úlovku zachová stred zameriavača do strán.
+                Vector3 origin = camera.transform.position;
+                origin.y = center.y;
+                if (!collider.Raycast(new Ray(origin, horizontalAim), out _, Mathf.Infinity)
+                    || !HasClearView(camera, collider, loot))
+                    continue;
+
+                closestDistanceSquared = distanceSquared;
+                target = loot;
+            }
+
+            return target;
         }
 
         private Interactable FindNearbyLoot(Camera camera, Ray ray, Vector2 pointer)
@@ -206,7 +249,7 @@ namespace StayClose.Game.Interaction
             return target;
         }
 
-        private bool HasClearView(Camera camera, Collider collider, WorldItem item)
+        private bool HasClearView<T>(Camera camera, Collider collider, T target) where T : Interactable
         {
             Vector3 origin = camera.transform.position;
             Vector3 direction = collider.bounds.center - origin;
@@ -219,7 +262,7 @@ namespace StayClose.Game.Interaction
                 RaycastHit hit = hits[i];
                 if (hit.collider.transform.IsChildOf(transform))
                     continue;
-                if (hit.collider.GetComponentInParent<WorldItem>() == item)
+                if (hit.collider.GetComponentInParent<T>() == target)
                     itemDistance = Mathf.Min(itemDistance, hit.distance);
                 else if (!hit.collider.isTrigger)
                     blockerDistance = Mathf.Min(blockerDistance, hit.distance);

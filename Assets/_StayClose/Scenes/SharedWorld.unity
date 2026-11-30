@@ -2230,6 +2230,8 @@ MonoBehaviour:
   logSurface: {fileID: 880100005}
   entry: {fileID: 880100011}
   exit: {fileID: 880100021}
+  stormApproachGround: {fileID: 1480793342}
+  stormArrivalPoint: {x: 114, y: 39, z: 249}
   mother: {fileID: 0}
   cubStats: {fileID: 0}
   gameController: {fileID: 0}
@@ -2336,6 +2338,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: eb4db0a2c212659428d67154b9c525fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Story.EndingSequence
+--- !u!114 &880100035 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3599391196282739098, guid: 7eeadf48f51483641a6e74505c314b5f, type: 3}
+  m_PrefabInstance: {fileID: 5703831943453482051}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c558765d4dbad44b8c59860ed0e2e2b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterController
 --- !u!1 &880100040
 GameObject:
   m_ObjectHideFlags: 0
@@ -25143,17 +25156,6 @@ PrefabInstance:
       addedObject: {fileID: 1575587354349314127}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 7eeadf48f51483641a6e74505c314b5f, type: 3}
---- !u!114 &880100035 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 3599391196282739098, guid: 7eeadf48f51483641a6e74505c314b5f, type: 3}
-  m_PrefabInstance: {fileID: 5703831943453482051}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c558765d4dbad44b8c59860ed0e2e2b, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterController
 --- !u!1001 &5710896278197781068
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -28506,6 +28508,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 6854955803299487965}
     m_Modifications:
+    - target: {fileID: 138041016798119509, guid: d6db9fbb6dd54ab7b58071e24d81fe4c, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.94
+      objectReference: {fileID: 0}
+    - target: {fileID: 1021572822421634659, guid: d6db9fbb6dd54ab7b58071e24d81fe4c, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.65
+      objectReference: {fileID: 0}
+    - target: {fileID: 1960565064182613394, guid: d6db9fbb6dd54ab7b58071e24d81fe4c, type: 3}
+      propertyPath: hangingFromDay
+      value: 10
+      objectReference: {fileID: 0}
     - target: {fileID: 5119099466738050213, guid: d6db9fbb6dd54ab7b58071e24d81fe4c, type: 3}
       propertyPath: m_LocalPosition.x
       value: -3.8
@@ -33008,7 +33022,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3614734997336686276, guid: 4f4a8d3a657d4958851e6afc9dea95e2, type: 3}
       propertyPath: requiredEventId
-      value: HunterLootStolen
+      value: StormNight
       objectReference: {fileID: 0}
     - target: {fileID: 5206441661729785064, guid: 4f4a8d3a657d4958851e6afc9dea95e2, type: 3}
       propertyPath: m_Size.x
@@ -33020,7 +33034,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5206441661729785064, guid: 4f4a8d3a657d4958851e6afc9dea95e2, type: 3}
       propertyPath: m_Size.z
-      value: 14
+      value: 22
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

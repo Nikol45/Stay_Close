@@ -23,6 +23,12 @@ namespace StayClose.Game.Story
         [SerializeField] private BridgeLogSurface logSurface;
         [SerializeField] private Transform entry;
         [SerializeField] private Transform exit;
+
+        [Header("Príchod ku kmeňu počas búrky")]
+        [SerializeField] private TerrainCollider stormApproachGround;
+        [Tooltip("Svetový bod po stmavnutí. Výšku určí terén.")]
+        [SerializeField] private Vector3 stormArrivalPoint;
+
         [Header("Spolocne systemy, prazdne referencie sa vyhladaju pri starte")]
         [SerializeField] private PlayerController mother;
         [SerializeField] private CubStats cubStats;
@@ -144,6 +150,39 @@ namespace StayClose.Game.Story
         public float Balance { get; private set; }
         internal Transform TrailEntry => entry;
 
+        internal Vector3 StormArrivalPoint => stormArrivalPoint;
+
+        internal bool TryGetStormGround(Vector3 point, out RaycastHit ground)
+        {
+            ground = default;
+            return stormApproachGround != null && stormApproachGround.Raycast(
+                new Ray(point + Vector3.up * 12f, Vector3.down), out ground, 24f);
+        }
+        private bool storyAllowsBoarding = true;
+        private Renderer[] logRenderers;
+        private Collider[] logColliders;
+        private bool? storyLogVisible;
+
+        internal void SetStoryAccess(bool logVisible, bool canBoard)
+        {
+            Initialize();
+            if (!initialized) return;
+
+            storyAllowsBoarding = canBoard;
+            if (storyLogVisible == logVisible) return;
+
+            if (logRenderers == null)
+            {
+                logRenderers = System.Array.FindAll(logCollider.GetComponentsInChildren<Renderer>(), renderer => renderer.enabled);
+                logColliders = System.Array.FindAll(logCollider.GetComponentsInChildren<Collider>(), collider => collider.enabled);
+            }
+
+            foreach (Renderer renderer in logRenderers) renderer.enabled = logVisible;
+            foreach (Collider collider in logColliders) collider.enabled = logVisible;
+            Physics.SyncTransforms();
+            storyLogVisible = logVisible;
+        }
+
         private void Start() => Initialize();
 
         private void Initialize()
@@ -201,7 +240,7 @@ namespace StayClose.Game.Story
 
         private void OnTriggerStay(Collider other)
         {
-            if (!enabled || IsActive || !IsMotherBody(other)) return;
+            if (!enabled || !storyAllowsBoarding || IsActive || !IsMotherBody(other)) return;
             bool valid = gameInput.GameplayEnabled && !gameController.IsPaused && !gameController.IsDayTransitionOpen
                 && !gameController.IsDenMenuOpen && !gameController.IsInventoryOpen && !gameController.IsTraversalActive
                 && mother.IsGrounded && !mother.IsMovementLocked && !mother.IsFlying && !mother.IsPouncing()

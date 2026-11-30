@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
 using StayClose.Game.Cub;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Den
 {
@@ -23,11 +24,14 @@ namespace StayClose.Game.Den
         [SerializeField] private Transform checkpointWakePose;
         [SerializeField, Min(0.1f)] private float wakeCameraDuration = 1.6f;
         internal Transform CheckpointWakePose => checkpointWakePose;
+        internal Vector3 EntrancePosition => entranceTarget != null ? entranceTarget.bounds.center : transform.position;
         private ItemContainer storage;
         private FoodDecay decay;
         private PlayerInventory inventory;
         private DenPanel denPanel;
         private DayTransitionScreen dayTransition;
+        private StormJourney stormJourney;
+        private GameHUD stormFadeHud;
         private DenUpgrades upgrades;
         private float appliedDecayRate = -1f;
         public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
@@ -160,6 +164,7 @@ namespace StayClose.Game.Den
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
             dayTransition = GetComponent<DayTransitionScreen>();
+            stormJourney = FindFirstObjectByType<StormJourney>();
             SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
 
             if (playerBody == null || playerBody.isTrigger)
@@ -244,7 +249,7 @@ namespace StayClose.Game.Den
                 dayProgression != null && dayProgression.isActiveAndEnabled &&
                 sleepZone != null && sleepZone.isTrigger &&
                 lastSleepFrame != Time.frameCount &&
-                IsPlayerInside() && dayProgression.CanEndDay();
+                IsPlayerInside() && (dayProgression.CanEndDay() || (stormJourney != null && stormJourney.CanShelter));
         }
 
         public bool TrySleep()
@@ -261,14 +266,46 @@ namespace StayClose.Game.Den
             }
 
             isSleeping = true;
+            bool sheltering = stormJourney != null && stormJourney.CanShelter;
+            if (sheltering) stormJourney.BeginShelterStorm();
             StartNight();
             clockWasRunning = clock.IsRunning();
             clock.SetRunning(false);
             if (playerController != null) playerController.SetMovementLocked(true);
             gameController?.RefreshInputState();
-            StartCoroutine(SleepRoutine());
+            StartCoroutine(sheltering ? ShelterFromStorm() : SleepRoutine());
 
             return true;
+        }
+
+        private IEnumerator ShelterFromStorm()
+        {
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            stormFadeHud = FindFirstObjectByType<GameHUD>();
+            if (stormFadeHud != null) yield return stormFadeHud.FadeOut(0.85f);
+            yield return new WaitForSeconds(0.75f);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            clock.SetTimeOfDay(22f);
+            stormJourney.WakeDuringStorm();
+            yield return new WaitForSeconds(1.1f);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            saveManager.TryCreateCheckpoint();
+            yield return new WaitWhile(() => saveManager.IsCapturingPreview);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            EndNight();
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                playerAnimation.WakeUp();
+            if (stormFadeHud != null) yield return stormFadeHud.FadeIn(1f);
+            stormFadeHud = null;
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.IsBusy);
+            FinishSleep();
         }
 
         private IEnumerator SleepRoutine()
@@ -402,6 +439,8 @@ namespace StayClose.Game.Den
         {
             if (!isSleeping) return;
             StopAllCoroutines();
+            if (stormFadeHud != null) stormFadeHud.ClearFade();
+            stormFadeHud = null;
             if (Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera)) camera.CancelIntro();
             if (cub != null) cub.WakeUp();
             if (playerAnimation != null) playerAnimation.CancelAction();

@@ -94,6 +94,7 @@ MonoBehaviour:
   wanderingSpeed: 1
   walkSpeed: 1.4
   chaseSpeed: 3
+  territoryRadius: 35
   sightRange: 14
   closeSightRange: 3.5
   sightConfirmationTime: 1.5

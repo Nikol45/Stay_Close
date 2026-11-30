@@ -45,6 +45,7 @@ namespace StayClose.Game.World
         }
 
         public void UpdateFreshness() { if (decay != null) decay.UpdateFreshness(); }
+
         public void RegisterItem(WorldItem item)
         {
             if (item == null || !item.gameObject.activeInHierarchy || !items.Add(item)) return;

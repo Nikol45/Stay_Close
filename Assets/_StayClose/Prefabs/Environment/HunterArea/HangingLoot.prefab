@@ -50,8 +50,9 @@ MonoBehaviour:
   lootItem: {fileID: 11400000, guid: eecaaa8a6a74542ebec74bd0f1a5ae8c, type: 2}
   portions: 2
   objectiveId: Day10_StealLoot
-  stolenSubtitle: "\u00dalovok spadol na zem. Vezmi ho a s ml\u00e1\u010fa\u0165om sa vydaj k rokline."
+  stolenSubtitle: "Les je u\u017e pr\u00e1zdny. Je \u010das vr\u00e1ti\u0165 sa do brloha."
   hangingModel: {fileID: 4509143526149632905}
+  carcassCollider: {fileID: 4198651771304295733}
   pullDuration: 5
   quietPullTolerance: 0.4
 --- !u!1 &4509143526149632905

@@ -412,6 +412,12 @@ namespace StayClose.Game.UI
                 fadeScreen.color = new Color(0, 0, 0, 1f - (elapsed / duration));
                 yield return null;
             }
+            ClearFade();
+        }
+
+        internal void ClearFade()
+        {
+            if (fadeScreen == null) return;
             fadeScreen.color = new Color(0, 0, 0, 0);
             fadeScreen.gameObject.SetActive(false);
         }

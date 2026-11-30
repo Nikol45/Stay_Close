@@ -30,7 +30,8 @@ namespace StayClose.Game.Hunter
             InvestigateTrap,
             CheckingLoot,
             GorgeSearch,
-            ReturningFromGorge
+            ReturningFromGorge,
+            SearchTerritoryEdge
         }
 
         [Header("Objects Inside This Prefab")]
@@ -45,6 +46,7 @@ namespace StayClose.Game.Hunter
         [SerializeField, Min(0.1f)] private float wanderingSpeed = 1f;
         [SerializeField, Min(0.1f)] private float walkSpeed = 1.4f;
         [SerializeField, Min(0.1f)] private float chaseSpeed = 3f;
+        [SerializeField, InspectorName("Territory Radius (m)"), Min(5f)] private float territoryRadius = 35f;
         [Header("Sight")]
         [SerializeField, InspectorName("Outer Range (m)"), Min(0.1f)] private float sightRange = 14f;
         [Tooltip("Walking is heard in this range. Running here is detected immediately and is audible halfway to the outer range.")]
@@ -83,6 +85,7 @@ namespace StayClose.Game.Hunter
         private const float LookAroundSpeed = 90f;
         private const float TravelStep = 20f;
         private const float RoutePointRadius = 2f;
+        private const float TerritoryReacquireMargin = 5f;
         private State state;
         private float suspicion;
         private bool searchingForPlayer;
@@ -397,8 +400,21 @@ namespace StayClose.Game.Hunter
 
             CheckChickens(delta);
 
-            bool visible = CanSeePlayer(out bool close);
-            FootstepDetection footsteps = playerMovement != null
+            bool pursuing = state is State.ChaseShoot or State.InvestigateFootsteps;
+            bool hunterInTerritory = IsInTerritory(actor.transform.position, territoryRadius);
+            if (pursuing && (!hunterInTerritory || !IsInTerritory(player.transform.position, territoryRadius)))
+            {
+                lastKnownPosition = ClampToTerritory(lastKnownPosition);
+                suspicion = 0f;
+                ChangeState(State.SearchTerritoryEdge);
+                pursuing = false;
+            }
+
+            float detectionRadius = pursuing ? territoryRadius : territoryRadius - TerritoryReacquireMargin;
+            bool canDetect = hunterInTerritory && IsInTerritory(player.transform.position, detectionRadius);
+            bool close = false;
+            bool visible = canDetect && CanSeePlayer(out close);
+            FootstepDetection footsteps = canDetect && playerMovement != null
                 ? playerMovement.GetFootstepDetection(actor.transform.position, sightRange, closeSightRange)
                 : FootstepDetection.None;
             bool heard = footsteps != FootstepDetection.None;
@@ -553,6 +569,26 @@ namespace StayClose.Game.Hunter
                         MoveToChase(lastKnownPosition);
                     break;
 
+                case State.SearchTerritoryEdge:
+                    if (age >= 8f || inspectionTime >= 3f)
+                    {
+                        if (lootCheckPending)
+                            StartLootCheck();
+                        else
+                            ChangeState(State.Patrol);
+                    }
+                    else if (Near(lastKnownPosition, 1.5f))
+                    {
+                        Stop();
+                        inspectionTime += delta;
+                        actor.transform.Rotate(0f, LookAroundSpeed * delta, 0f);
+                    }
+                    else
+                    {
+                        Move(lastKnownPosition, walkSpeed);
+                    }
+                    break;
+
                 case State.Search:
                 case State.PostTheftSearch:
                     bool expanded = state == State.PostTheftSearch;
@@ -670,9 +706,11 @@ namespace StayClose.Game.Hunter
             UpdateDetectionIndicator();
         }
 
+        internal bool ShowsDetection => AgentReady && (searchingForPlayer || suspicion > 0f);
+
         private void UpdateDetectionIndicator()
         {
-            if (!searchingForPlayer && suspicion <= 0f)
+            if (!ShowsDetection)
             {
                 if (detectionIndicator != null)
                     detectionIndicator.Hide();
@@ -742,7 +780,8 @@ namespace StayClose.Game.Hunter
 
         public void HearTrap(Vector3 trapPosition)
         {
-            if (!AgentReady || state == State.ChaseShoot ||
+            if (!AgentReady || state is State.ChaseShoot or State.SearchTerritoryEdge ||
+                !IsInTerritory(trapPosition, territoryRadius) ||
                 Vector3.Distance(actor.transform.position, trapPosition) > trapHearingRange)
                 return;
 
@@ -761,6 +800,7 @@ namespace StayClose.Game.Hunter
                 state == State.ChaseShoot ||
                 state == State.StrongAlarm ||
                 state == State.Search ||
+                state == State.SearchTerritoryEdge ||
                 state == State.PostTheftSearch ||
                 state == State.CheckingLoot ||
                 state == State.GorgeSearch ||
@@ -879,10 +919,27 @@ namespace StayClose.Game.Hunter
                 Move(hit.position, speed);
         }
 
+        private bool IsInTerritory(Vector3 point, float radius)
+        {
+            Vector3 offset = Vector3.ProjectOnPlane(point - home, Vector3.up);
+            return offset.sqrMagnitude <= radius * radius;
+        }
+
+        private Vector3 ClampToTerritory(Vector3 point)
+        {
+            Vector3 offset = Vector3.ProjectOnPlane(point - home, Vector3.up);
+            return point + (Vector3.ClampMagnitude(offset, territoryRadius) - offset);
+        }
+
         private void Move(Vector3 destination, float speed)
         {
             if (!AgentReady)
                 return;
+
+            bool limitToTerritory = state is State.ChaseShoot or State.InvestigateFootsteps or State.InvestigateTrap
+                or State.Search or State.PostTheftSearch or State.SearchTerritoryEdge;
+            if (limitToTerritory)
+                destination = ClampToTerritory(destination);
 
             actor.speed = speed;
             if (moveTimer > 0f)
@@ -904,11 +961,22 @@ namespace StayClose.Game.Hunter
             if (!NavMesh.SamplePosition(
                     destination, out NavMeshHit hit, 1.5f, filter) ||
                 !actor.CalculatePath(hit.position, path) ||
-                path.status != NavMeshPathStatus.PathComplete)
+                path.status != NavMeshPathStatus.PathComplete ||
+                (limitToTerritory && !IsInTerritory(hit.position, territoryRadius)))
             {
                 StopMovement();
                 
                 return;
+            }
+
+            if (limitToTerritory && IsInTerritory(actor.transform.position, territoryRadius))
+            {
+                foreach (Vector3 corner in path.corners)
+                {
+                    if (IsInTerritory(corner, territoryRadius)) continue;
+                    StopMovement();
+                    return;
+                }
             }
 
             actor.isStopped = false;
@@ -941,6 +1009,10 @@ namespace StayClose.Game.Hunter
                 shotTimer = 1.5f;
                 
                 lostTime = 0f;
+            }
+            else if (next == State.SearchTerritoryEdge)
+            {
+                searchingForPlayer = true;
             }
             else if (next != State.Search)
             {

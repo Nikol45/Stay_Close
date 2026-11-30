@@ -239,6 +239,7 @@ namespace StayClose.Game.Save
     {
         public List<string> completedEvents = new List<string>();
         public List<string> completedObjectives = new List<string>();
+        public float hunterLootPullProgress;
     }
 
     [Serializable]

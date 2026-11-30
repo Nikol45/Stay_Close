@@ -395,7 +395,7 @@ namespace StayClose.Game.Save
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
                 if (HasPreySpawner) preySpawner.RestoreState(data.prey);
-                if (HasStory) story.RestoreState(data.story);
+                if (HasStory) story.RestoreState(data.story, data.ravineCheckpoint != RavineCheckpoint.None);
                 if (HasHunter) hunter.RestoreState(data.hunter);
                 // restore supplies before stats because carried weight affects stamina capacity
                 playerStats.RestoreState(data.playerStats);

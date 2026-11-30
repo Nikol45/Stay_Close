@@ -534,7 +534,7 @@ namespace StayClose.Game.Cub
             return true;
         }
 
-        private float FeetOffset => (bodyCollider.radius - bodyCollider.center.y) * transform.lossyScale.y + 0.005f;
+        internal float FeetOffset => (bodyCollider.radius - bodyCollider.center.y) * transform.lossyScale.y + 0.005f;
 
         private bool TryGetGroundHeight(Vector3 point, Transform ignoredActor, out float height)
         {

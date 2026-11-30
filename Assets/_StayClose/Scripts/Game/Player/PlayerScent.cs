@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Presentation;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Player
 {
@@ -40,6 +41,7 @@ namespace StayClose.Game.Player
         private bool hasStarted;
         private bool isShuttingDown;
         private bool scentVisible;
+        internal StormJourney Storm { get; set; }
 
         public bool IsScentActive => CanUseScent() && Time.time < revealUntil;
         public float CooldownRemaining => Mathf.Max(0f, nextScentTime - Time.time);
@@ -78,7 +80,8 @@ namespace StayClose.Game.Player
         {
             return !isShuttingDown && isActiveAndEnabled && Time.timeScale > 0f &&
                 playerController != null && playerController.isActiveAndEnabled &&
-                !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled;
+                !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled &&
+                (Storm == null || !Storm.BlocksScent);
         }
 
         private void Update()
@@ -99,7 +102,10 @@ namespace StayClose.Game.Player
             if (gameInput == null && !FindInput())
                 return false;
             
-            if (!CanUseScent() || outlineMaterial == null || trackMaterial == null)
+            if (!CanUseScent())
+                return false;
+
+            if (outlineMaterial == null || trackMaterial == null)
                 return false;
 
             float now = Time.time;
