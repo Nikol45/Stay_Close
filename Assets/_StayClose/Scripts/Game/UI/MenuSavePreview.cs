@@ -40,6 +40,20 @@ namespace StayClose.Game.UI
         internal void ShowCheckpoint() => Show(SavePreview.ImagePath("checkpoint.json"));
         internal void ShowDen() => Show(SavePreview.DenImagePath);
 
+        internal void RevealScene(string sceneName)
+        {
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+            if (canvas.TryGetComponent<GraphicRaycaster>(out var raycaster))
+                raycaster.enabled = false;
+
+            var backdrop = canvas.GetComponentInChildren<MenuBackdrop>();
+            if (backdrop != null)
+                backdrop.RevealScene(sceneName, canvas, image);
+            else
+                UnityEngine.SceneManagement.SceneManager.LoadSceneAsync(sceneName);
+        }
+
         private void Show(string path)
         {
             if (image == null || (shownPath == path && texture != null)) return;
@@ -66,8 +80,8 @@ namespace StayClose.Game.UI
             }
             image.texture = texture != null ? texture : defaultPreview;
             image.enabled = image.texture != null;
-            if (texture != null)
-                image.GetComponent<AspectRatioFitter>().aspectRatio = (float)texture.width / texture.height;
+            if (image.texture != null)
+                image.GetComponent<AspectRatioFitter>().aspectRatio = (float)image.texture.width / image.texture.height;
             foreach (GameObject backdrop in fallbackBackdrop)
                 if (backdrop != null) backdrop.SetActive(false);
         }

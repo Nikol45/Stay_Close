@@ -335,7 +335,7 @@ namespace StayClose.Game.Hunter
         private HunterSaveData sequenceState;
         private bool sequenceAgentEnabled, sequenceActorActive;
 
-        internal GameObject BeginRavineSequence(Vector3 position, Quaternion rotation)
+        internal GameObject BeginRavineSequence(Vector3 groundPosition, Quaternion rotation)
         {
             if (sequenceState == null)
             {
@@ -346,13 +346,14 @@ namespace StayClose.Game.Hunter
             enabled = false;
             actor.enabled = false;
             actor.gameObject.SetActive(true);
-            actor.transform.SetPositionAndRotation(position, rotation);
+            actor.transform.SetPositionAndRotation(groundPosition + Vector3.up * actor.baseOffset, rotation);
             return actor.gameObject;
         }
 
         internal void EndRavineSequence()
         {
             if (sequenceState == null) return;
+            actor.transform.SetPositionAndRotation(sequenceState.position, sequenceState.rotation);
             actor.gameObject.SetActive(sequenceActorActive);
             actor.enabled = sequenceAgentEnabled;
             enabled = true;

@@ -121,8 +121,6 @@ namespace StayClose.Game.Animals
         }
 
         private bool isPounceLocked;
-        private bool agentWasStopped;
-        private bool agentUpdatedPosition;
         private PlayerController pounceHunter;
 
         public bool IsPounceLocked
@@ -168,7 +166,7 @@ namespace StayClose.Game.Animals
         {
             UpdateDetectionIndicator();
 
-            if (!initialized || !IsAgentReady() || isPounceLocked || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
+            if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
 
             FaceDirection(agent.velocity);
@@ -212,48 +210,19 @@ namespace StayClose.Game.Animals
 
             isPounceLocked = true;
             pounceHunter = hunter;
-            agentWasStopped = agent.isStopped;
-            agentUpdatedPosition = agent.updatePosition;
-
-            agent.isStopped = true;
-            agent.velocity = Vector3.zero;
-            agent.updatePosition = false;
             return true;
         }
 
         public void ReleasePounceLock()
         {
-            if (!isPounceLocked)
-                return;
-
             isPounceLocked = false;
             pounceHunter = null;
-            fleeRepathTimer = 0f;
-
-            if (IsAgentReady())
-            {
-                agent.nextPosition = transform.position;
-                agent.isStopped = agentWasStopped;
-            }
-
-            if (agent != null)
-                agent.updatePosition = agentUpdatedPosition;
-        }
-
-        public void Catch()
-        {
-            TryCatch();
         }
 
         private void Update()
         {
-            if (isPounceLocked)
-            {
-                if (pounceHunter != null && pounceHunter.isActiveAndEnabled)
-                    return;
-
+            if (isPounceLocked && (pounceHunter == null || !pounceHunter.isActiveAndEnabled))
                 ReleasePounceLock();
-            }
             if (data == null)
             {
                 Debug.LogError(name + ": Assign a Prey Data asset to this prefab.", this);
@@ -491,7 +460,7 @@ namespace StayClose.Game.Animals
 
         public void Flee()
         {
-            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || isFleeing || data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isFleeing || data == null || !IsAgentReady())
             {
                 return;
             }
@@ -1293,7 +1262,7 @@ namespace StayClose.Game.Animals
         public bool CanBeCaught()
         {
             return initialized &&
-                !IsWaterEscaping &&
+                (frogController == null || frogController.CanBeCaughtOnShore) &&
                 !isHiding &&
                 !caught &&
                 !catchBlocked &&
@@ -1302,13 +1271,14 @@ namespace StayClose.Game.Animals
 
         public void SetCatchBlocked(bool blocked) => catchBlocked = blocked;
 
-        public bool TryCatch() => TryCatch(null, Vector3.up);
+        public bool TryCatch() => CanBeCaught() && CollectCatch(null, Vector3.up);
 
-        internal bool TryCatch(Vector3? fallbackGround, Vector3 fallbackNormal)
+        internal bool TryCatchConfirmed(PlayerController hunter, Vector3? fallbackGround, Vector3 fallbackNormal) =>
+            isPounceLocked && pounceHunter == hunter && initialized && !caught && isActiveAndEnabled
+            && CollectCatch(fallbackGround, fallbackNormal);
+
+        private bool CollectCatch(Vector3? fallbackGround, Vector3 fallbackNormal)
         {
-            if (!CanBeCaught())
-                return false;
-
             if (data == null || data.LootItem == null)
             {
                 Debug.LogWarning(name + ": PreyData nema priradeny lootItem.", this);
@@ -1327,8 +1297,6 @@ namespace StayClose.Game.Animals
                 }
             }
 
-            ReleasePounceLock();
-            StopAgent();
             gameObject.SetActive(false);
             Destroy(gameObject);
             return true;

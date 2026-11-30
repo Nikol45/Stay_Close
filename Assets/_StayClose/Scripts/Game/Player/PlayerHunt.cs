@@ -355,7 +355,7 @@ namespace StayClose.Game.Player
             // ask the movement controller exactly once, then resolve only an accepted jump
             bool result = playerController.TryPounce(lockedLanding);
             
-            // lock the selected prey during the short flight
+            // reserve the confirmed catch while the prey keeps moving
             if (result && target != null && target.TryLockForPounce(playerController))
                 pounceTarget = target;
             SetAiming(false);
@@ -404,7 +404,8 @@ namespace StayClose.Game.Player
 
         private IEnumerator ResolvePounce(float radius, PlayerController.PouncePlan lootGround, uint teleportVersion)
         {
-            yield return new WaitUntil(() => playerController == null || !playerController.IsPouncing());
+            yield return new WaitUntil(() => playerController == null || !playerController.IsPouncing()
+                || playerController.IsPounceRecovering);
 
             if (playerController == null || !playerController.isActiveAndEnabled || playerController.IsMovementLocked
                 || playerController.IsFlying || playerController.TeleportVersion != teleportVersion)
@@ -415,14 +416,13 @@ namespace StayClose.Game.Player
 
             if (pounceTarget != null)
             {
-                // a confirmed target is resolved without a second terrain or contact check
-                pounceTarget.TryCatch(lootGround.GroundPoint, lootGround.GroundNormal);
+                // a confirmed target can finish its escape before the fox lands
+                pounceTarget.TryCatchConfirmed(playerController, lootGround.GroundPoint, lootGround.GroundNormal);
                 ReleasePounceTarget();
             }
             else
             {
-                PreyController target = FindContactPrey(radius);
-                if (target != null) target.Catch();
+                FindContactPrey(radius)?.TryCatch();
             }
         }
 

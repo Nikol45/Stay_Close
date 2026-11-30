@@ -70,7 +70,7 @@ namespace StayClose.Game.Player
         private float takeoffSpeed;
 
         [Header("Pounce")]
-        [SerializeField, Min(0.01f)] private float pounceDuration = 0.5f;
+        [SerializeField, Min(0.01f)] private float pounceDuration = 0.8f;
         [SerializeField, Min(0f)] private float pounceHeight = 1.27421f;
         [SerializeField, Min(0.1f)] private float pounceGroundSearch = 3f;
         [SerializeField, Min(0.001f)] private float pounceSkin = 0.02f;
@@ -131,6 +131,14 @@ namespace StayClose.Game.Player
         private PouncePlan activePounce;
         private float pounceElapsed;
         private bool pounceEnding;
+        private bool pounceReachedLanding;
+        private enum PouncePhase { Windup, Flight, Recovery }
+        private PouncePhase pouncePhase;
+        // In the imported in-place clip all paws are planted through frame 16.
+        private const float PounceClipFrameRate = 24f;
+        private const float PounceTakeoffFrame = 16f;
+        private const float PounceContactFrame = 28f;
+        private const float PounceLastFrame = 38f;
         private bool gravityBeforePounce;
         private CollisionDetectionMode collisionModeBeforePounce;
         private Vector2 currentInput;
@@ -147,6 +155,21 @@ namespace StayClose.Game.Player
         internal Vector3 GuidedNormal => groundNormal;
         internal float GuidedLeanAngle { get; set; }
         public bool IsGuidedMovement => guidedMovement;
+        internal float PounceAnimationProgress
+        {
+            get
+            {
+                float frame = pouncePhase switch
+                {
+                    PouncePhase.Windup => Mathf.Min(PounceTakeoffFrame, pounceElapsed * PounceClipFrameRate),
+                    PouncePhase.Flight => Mathf.Lerp(PounceTakeoffFrame, PounceContactFrame,
+                        pounceElapsed / activePounce.Duration),
+                    _ => Mathf.Min(PounceLastFrame, PounceContactFrame + pounceElapsed * PounceClipFrameRate)
+                };
+                return frame / PounceLastFrame;
+            }
+        }
+        internal bool IsPounceRecovering => isPouncing && pouncePhase == PouncePhase.Recovery;
         private Collider ravineFallSupport;
         internal bool IsRavineFalling => ravineFallSupport != null;
         private float noiseMultiplier = 1f;
@@ -382,7 +405,8 @@ namespace StayClose.Game.Player
             groundTerrain = null;
             groundVelocity = Vector3.zero;
             groundSupport = null;
-            if (isPouncing || Time.time < ignoreGroundUntil || (!previouslyGrounded && rb.linearVelocity.y > 1f))
+            if ((isPouncing && pouncePhase == PouncePhase.Flight)
+                || Time.time < ignoreGroundUntil || (!previouslyGrounded && rb.linearVelocity.y > 1f))
                 return;
 
             Quaternion rotation = rb.rotation;
@@ -899,6 +923,8 @@ namespace StayClose.Game.Player
             activePounce = plan;
             pounceElapsed = 0f;
             pounceEnding = false;
+            pounceReachedLanding = false;
+            pouncePhase = PouncePhase.Windup;
             gravityBeforePounce = rb.useGravity;
             collisionModeBeforePounce = rb.collisionDetectionMode;
             rb.useGravity = false;
@@ -951,8 +977,34 @@ namespace StayClose.Game.Player
         }
 
         private void UpdatePounce(float deltaTime) {
+            if (pouncePhase == PouncePhase.Windup) {
+                rb.linearVelocity = Vector3.zero;
+                rb.MoveRotation(activePounce.Rotation);
+                pounceElapsed += deltaTime;
+                if (pounceElapsed >= PounceTakeoffFrame / PounceClipFrameRate) {
+                    pounceElapsed = 0f;
+                    pouncePhase = PouncePhase.Flight;
+                }
+                return;
+            }
+
+            if (pouncePhase == PouncePhase.Recovery) {
+                rb.linearVelocity = Vector3.zero;
+                pounceElapsed += deltaTime;
+                if (pounceElapsed >= (PounceLastFrame - PounceContactFrame) / PounceClipFrameRate)
+                    FinishPounce();
+                return;
+            }
+
             if (pounceEnding) {
-                FinishPounce();
+                rb.linearVelocity = Vector3.zero;
+                if (pounceReachedLanding && activePounce.HasGround) {
+                    pounceElapsed = 0f;
+                    pouncePhase = PouncePhase.Recovery;
+                }
+                else {
+                    FinishPounce();
+                }
                 return;
             }
 
@@ -967,7 +1019,8 @@ namespace StayClose.Game.Player
             rb.linearVelocity = distance > 0.0001f
                 ? step / distance * clearDistance / deltaTime : Vector3.zero;
             rb.MoveRotation(activePounce.Rotation);
-            pounceEnding = t >= 1f || clearDistance < distance;
+            pounceReachedLanding = t >= 1f && clearDistance >= distance;
+            pounceEnding = pounceReachedLanding || clearDistance < distance;
         }
 
         private float FindPounceClearDistance(Vector3 position, Quaternion rotation, Vector3 step,

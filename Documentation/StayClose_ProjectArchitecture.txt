@@ -48,7 +48,7 @@ Svet a príbeh
 Ukladanie a prezentácia
 - SaveManager/SaveData: bezpečný zápis, validácia a obnova priebehu.
 - GameHUD: potreby a ukazovatele. InventoryPanel: napojenie kontajnerov. InventoryWindow, InventorySlot a InventoryDragTarget: zobrazenie a ovládanie obsahu.
-- DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia. Nová hra otvorí SharedWorld. MenuSavePreview zobrazí uložené snímky checkpointov bez načítania hernej scény; pri brlohu sa snímka zachytí pred zobudením líšok.
+- DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia. Nová hra otvorí SharedWorld. MenuSavePreview zobrazí uložené snímky checkpointov bez načítania hernej scény; pri brlohu sa snímka zachytí pred zobudením líšok. Po načítaní hry hlavné menu ukáže cez svoj otvor živú scénu a otvor sa zväčšuje spolu s pohybom kamery.
 - TutorialController/ControlsPanel: pomoc a skratky. InteractionPromptUI: dostupná interakcia.
 - ActorAnimation: stavy Animatora a tempo klipov podľa vstupu. GroundTilt: plynulý náklon vizuálu matky podľa zeme. AudioController: zvuky a herný hluk. SubtitleController: titulky. SoundIndicator: smer šuchotu koristi.
 - Editorové nástroje upravujú assety a rozhranie, nenahrádzajú hernú logiku.
@@ -69,9 +69,9 @@ Aktuálne pravidlá
 - Kúsok za stredom sa kmeň raz za pokus prepadne okolo vstupnej opory a preruší ovládanie do dosadnutia. Načítanie checkpointu vráti vyššiu polohu.
 - Chôdza 1 m/s, šprint 2,7 m/s, zakrádanie 0,4 m/s.
 - Pravé tlačidlo myši nabíja pounce, pustenie ho vykoná, ľavé prípravu zruší. Koliesko počas mierenia mení vzdialenosť dopadu.
-- Indikátor a pohyb používajú rovnaký plán skoku. Výška závisí od nabitia; vyšší cieľ nesmie prekročiť povolený vrchol.
+- Indikátor a pohyb používajú rovnaký plán skoku. Výška závisí od nabitia; vyšší cieľ nesmie prekročiť povolený vrchol. Líška sa pri skrčení a dosadnutí neposúva.
 - Nabitie obmedzuje dostupná stamina voči základu 100. Prijatý skok stojí nabitie krát 100 bez ďalšieho násobku hmotnosti; zrušený alebo odmietnutý nič nestojí.
-- Zelený cieľ potvrdený pri odraze zaručí úlovok aj pri nerovnom dopade.
+- Zelený cieľ potvrdený pri spustení skoku pokračuje v úniku a pri dopade sa započíta ako úlovok, aj keď sa medzitým schová.
 - Úlovok ide priamo do papule, ak má voľné miesto, inak padne na zem.
 - Čuch na 5 s zvýrazní ciele a stopy do 12 m; prach navedie k jednej viditeľnej stope.
 - V tretej osobe sa kamera voľne otáča a záber mení polohou. Pri pohľade dopredu je vyššie a ďalej. Pri pohľade nadol a chôdzi dopredu sa priblíži. Pri pohybe do strany či dozadu je nižšie, ďalej a viac centrovaná na matku. Pri státí rozhoduje natočenie matky voči kamere. Pri zameraní lootu či otvorení inventára sa záber podrží.
@@ -151,7 +151,7 @@ Plánované alebo čiastočne zapojené mechaniky.
 - Vylepšenia matky: Tichý krok, Dlhší skok a Vytrvalosť. Body podľa dní sa prideľujú iba raz, načítanie nesmie násobiť účinky.
 - Stavba brloha overí cenu naraz v papuli aj sklade. Načítanie obnoví postavené objekty bez novej platby.
 - Korisť ubúda podľa dní, v závere sa voľná nevytvára. Ulovené jedince ani odobraté mäso sa neobnovia smrťou či načítaním.
-- Myš uniká do diery a pri výbere trasy uprednostňuje odstup 2 m od matky a mláďaťa. Bez bezpečnej cesty k nore skúsi uniknúť po otvorenom teréne a až potom pripustí prebeh cez ich dosah. Žaba uniká do vody, zajac mimo dosahu. Pri otvorenom úniku korisť v bezpečí po dobehu prejde do chôdze a potom späť k potulovaniu, pri ďalšom vyplašení hneď beží. Sliepky pri pozorovaní kotkodákajú; útok vyvolá silný poplach aj pri neúspechu. Po zabezpečení chlieva neposkytujú potravu.
+- Myš uniká do diery a pri výbere trasy uprednostňuje odstup 2 m od matky a mláďaťa. Bez bezpečnej cesty k nore skúsi uniknúť po otvorenom teréne a až potom pripustí prebeh cez ich dosah. Žaba uniká do vody a dá sa chytiť až do odrazu do vody. Zajac uniká mimo dosahu. Pri otvorenom úniku korisť v bezpečí po dobehu prejde do chôdze a potom späť k potulovaniu, pri ďalšom vyplašení hneď beží. Sliepky pri pozorovaní kotkodákajú; útok vyvolá silný poplach aj pri neúspechu. Po zabezpečení chlieva neposkytujú potravu.
 - Korisť aj poľovník zbierajú podozrenie pri priamom výhľade a zblízka odhalia matku rýchlejšie. Kroky plnia rovnaké podozrenie ako výhľad. Chôdzu počuť v blízkom dosahu, beh do polovice medzi oboma dosahmi a zblízka ho AI odhalí hneď. Zakrádanie je tiché a poľovník strieľa po potvrdení výhľadu. Poľovník reaguje aj na poplach a Odlákanie. Pamätá poslednú stopu a iba skrýšu, do ktorej vstup videl. Poplach a Odlákanie sa nespracujú druhýkrát ako bežný hluk.
 - Kruh nad hlavou AI ukazuje podozrenie červeným oblúkom na žltom podklade. Korisť má pri úniku plný červený kruh, ktorý ubúda po návrate k potulovaniu a pri ukrytí zmizne. Nepotvrdené podozrenie bez podnetu postupne klesá.
 - Pri spustení behu korisť aj poľovník počas prvej sekundy logaritmicky zrýchľujú z aktuálnej rýchlosti na cieľovú.

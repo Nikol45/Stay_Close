@@ -36,6 +36,7 @@ namespace StayClose.Game.Core
         private SaveManager saveManager;
         private GameHUD hud;
         private bool failureTransition;
+        private bool loadingFromMenu;
         private bool clockBeforeFailure;
         private float timeScaleBeforeFailure;
 
@@ -114,7 +115,7 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
-            if (HasFailed || demoEnding) return;
+            if (HasFailed || demoEnding || loadingFromMenu) return;
             if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
                 return;
@@ -144,6 +145,9 @@ namespace StayClose.Game.Core
 
         public void StartNewGame()
         {
+            if (loadingFromMenu || !Application.CanStreamedLevelBeLoaded(worldScene))
+                return;
+
             // start a new game without the previous checkpoint
             GetComponent<MenuSavePreview>()?.ShowDen();
             SaveManager.DeleteSavedCheckpoint();
@@ -152,7 +156,8 @@ namespace StayClose.Game.Core
 
         public void ContinueGame()
         {
-            if (!SaveManager.TryReadCheckpoint(out SaveData data) || !Application.CanStreamedLevelBeLoaded(data.scenePath))
+            if (loadingFromMenu || !SaveManager.TryReadCheckpoint(out SaveData data)
+                || !Application.CanStreamedLevelBeLoaded(data.scenePath))
                 return;
             GetComponent<MenuSavePreview>()?.ShowCheckpoint();
             SaveManager.RequestCheckpointLoad();
@@ -335,7 +340,15 @@ namespace StayClose.Game.Core
                 inventoryPanel.Close();
 
             if (!mainMenu && menuController.Mode == MenuController.MenuMode.MainMenu)
-                menuController.HideMenu();
+            {
+                loadingFromMenu = true;
+                Time.timeScale = 1f;
+                if (TryGetComponent(out MenuSavePreview preview))
+                    preview.RevealScene(sceneName);
+                else
+                    SceneManager.LoadSceneAsync(sceneName);
+                return;
+            }
             paused = false;
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;

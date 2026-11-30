@@ -10,6 +10,7 @@ namespace StayClose.Game.Story
         [Header("Záver rokliny")]
         [SerializeField] private EndingSequence ending;
         [SerializeField] private TerrainCollider farBank;
+        [SerializeField] private HunterController hunter;
         private HunterController sequenceHunter;
         [SerializeField] private AudioClip hunterCall, hunterShot;
         [SerializeField, Range(0.6f, 0.98f)] private float hunterProgress = 0.73f;
@@ -158,7 +159,7 @@ namespace StayClose.Game.Story
 
         private void PlaceSequenceHunter(Vector3 position, Vector3 target)
         {
-            sequenceHunter = HunterController.Find(this);
+            sequenceHunter = hunter != null ? hunter : HunterController.Find(this);
             if (sequenceHunter != null)
                 hunterActor = sequenceHunter.BeginRavineSequence(position,
                     Quaternion.LookRotation(Vector3.ProjectOnPlane(target - position, Vector3.up)));

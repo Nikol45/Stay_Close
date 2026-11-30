@@ -79,6 +79,8 @@ namespace StayClose.Game.Animals
             get { return state != EscapeState.Shore; }
         }
 
+        internal bool CanBeCaughtOnShore => state == EscapeState.Shore || state == EscapeState.ApproachingWater;
+
         public bool IsSubmerged
         {
             get { return state == EscapeState.Submerged; }
@@ -156,7 +158,7 @@ namespace StayClose.Game.Animals
             
             FindComponents();
             
-            if (prey == null || !prey.CanBeCaught() || prey.IsPounceLocked || !IsAgentReady())
+            if (prey == null || !prey.CanBeCaught() || !IsAgentReady())
                 return false;
 
             UpdateRayHeight();

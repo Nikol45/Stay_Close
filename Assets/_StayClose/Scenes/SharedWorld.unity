@@ -2219,6 +2219,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Story.BridgeSequence
   ending: {fileID: 880100034}
   farBank: {fileID: 1480793342}
+  hunter: {fileID: 880100035}
   hunterCall: {fileID: 8300000, guid: 2a1069eb7a9e46bda4816b0a25e53a12, type: 3}
   hunterShot: {fileID: 8300000, guid: 769dd215f40c4e3f844fb21229989f0a, type: 3}
   hunterProgress: 0.73
@@ -4720,63 +4721,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 18.000008, y: 0.106, z: 1}
   m_Center: {x: 0, y: -0.447, z: 0}
---- !u!1001 &2079275612
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 119.955925
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 30.607538
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 77.532555
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 919132149155446097, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
-      propertyPath: m_Name
-      value: foxNew 1
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
 --- !u!1001 &2129503407
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -25199,6 +25143,17 @@ PrefabInstance:
       addedObject: {fileID: 1575587354349314127}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 7eeadf48f51483641a6e74505c314b5f, type: 3}
+--- !u!114 &880100035 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3599391196282739098, guid: 7eeadf48f51483641a6e74505c314b5f, type: 3}
+  m_PrefabInstance: {fileID: 5703831943453482051}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c558765d4dbad44b8c59860ed0e2e2b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterController
 --- !u!1001 &5710896278197781068
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -37269,4 +37224,3 @@ SceneRoots:
   - {fileID: 9508000000015}
   - {fileID: 9508000000017}
   - {fileID: 2691065448719487341}
-  - {fileID: 2079275612}

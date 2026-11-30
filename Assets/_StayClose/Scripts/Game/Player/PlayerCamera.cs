@@ -128,8 +128,12 @@ namespace StayClose.Game.Player
         internal IEnumerator ApproachSleepingPlayer(float duration)
         {
             if (!introView) BeginIntro();
+            MenuBackdrop reveal = MenuBackdrop.ClaimForCamera();
             try
             {
+                while (reveal != null && !reveal.IsReady)
+                    yield return null;
+
                 float elapsed = 0f;
                 while (elapsed < duration)
                 {
@@ -140,13 +144,18 @@ namespace StayClose.Game.Player
                     transform.SetPositionAndRotation(Vector3.Lerp(introPosition, transform.position, blend),
                         Quaternion.Slerp(introRotation, transform.rotation, blend));
                     viewCamera.fieldOfView = Mathf.Lerp(introFieldOfView, originalFieldOfView, blend);
-                    yield return null;
+                    if (elapsed < duration)
+                    {
+                        if (reveal != null) reveal.SetProgress(blend);
+                        yield return null;
+                    }
                 }
                 viewCamera.fieldOfView = originalFieldOfView;
             }
             finally
             {
                 introView = false;
+                if (reveal != null) reveal.SetProgress(1f);
             }
         }
 

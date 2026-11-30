@@ -17,7 +17,8 @@ namespace StayClose.Game.Presentation
 
         [Header("Locomotion")]
         [Tooltip("Requested speed in m/s at which the walk clip plays at its authored rate.")]
-        [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 0.32f;
+        [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 0.51f;
+        [SerializeField, Min(0.1f)] private float stealthReferenceSpeed = 0.48f;
         [Tooltip("Requested speed in m/s at which the run clip plays at its authored rate.")]
         [SerializeField, Min(0.1f)] private float runReferenceSpeed = 1.82f;
         [SerializeField] private Vector2 playbackLimits = new Vector2(0.05f, 7f);
@@ -31,6 +32,8 @@ namespace StayClose.Game.Presentation
         private PlayerHunt playerHunt;
         private bool wakingUp;
         private bool nursing;
+        private bool playingPounce;
+        private const string PounceState = "FoxPounce";
 
         internal const string NursingLayDownState = "FoxNursingLayDown";
         internal const string NursingMotherState = "FoxNursingMother";
@@ -71,7 +74,10 @@ namespace StayClose.Game.Presentation
                 ? playerController.GetLocomotionInput(out sprinting) : 0f;
             float speed = Mathf.Abs(requested);
             moving = speed > 0f;
-            float walkPlayback = Mathf.Clamp(speed / walkReferenceSpeed, playbackLimits.x, playbackLimits.y);
+            bool stealth = !IsBusy && (playerController.IsGuidedMovement
+                || playerController.IsCrouching() || (playerHunt != null && playerHunt.IsAiming()));
+            float referenceSpeed = stealth ? stealthReferenceSpeed : walkReferenceSpeed;
+            float walkPlayback = Mathf.Clamp(speed / referenceSpeed, playbackLimits.x, playbackLimits.y);
             float runPlayback = Mathf.Clamp(speed / runReferenceSpeed, playbackLimits.x, playbackLimits.y);
             if (moving)
                 walkDirection = Mathf.Sign(requested);
@@ -80,6 +86,24 @@ namespace StayClose.Game.Presentation
             animator.SetBool("Idle", !moving);
             animator.SetBool("Walk", moving && !sprinting);
             animator.SetBool("Run", moving && sprinting);
+            animator.SetFloat("Stealth", stealth ? 1f : 0f, 0.08f, Time.deltaTime);
+            UpdatePounceAnimation(!IsBusy && playerController.IsPouncing());
+        }
+
+        private void UpdatePounceAnimation(bool pouncing)
+        {
+            if (pouncing)
+            {
+                animator.SetFloat("PounceProgress", playerController.PounceAnimationProgress);
+                if (!playingPounce)
+                    BlendToAction(animator, PounceState, 0.06f);
+            }
+            else if (playingPounce && !IsBusy)
+            {
+                BlendToAction(animator, IdleState, 0.18f);
+            }
+
+            playingPounce = pouncing;
         }
 
         private void LateUpdate()
@@ -203,6 +227,12 @@ namespace StayClose.Game.Presentation
             if (!isActiveAndEnabled || IsBusy || playerController.IsMovementLocked || playerController.IsPouncing())
                 return false;
 
+            if (playingPounce)
+            {
+                animator.Play("Base Layer." + IdleState, 0, 0f);
+                playingPounce = false;
+            }
+
             IsBusy = true;
             if (playerHunt != null)
                 playerHunt.SetAiming(false);
@@ -249,6 +279,12 @@ namespace StayClose.Game.Presentation
             EndAction();
         }
 
-        private void OnDisable() => CancelAction();
+        private void OnDisable()
+        {
+            if (playingPounce && animator != null && animator.isActiveAndEnabled)
+                animator.Play("Base Layer." + IdleState, 0, 0f);
+            playingPounce = false;
+            CancelAction();
+        }
     }
 }

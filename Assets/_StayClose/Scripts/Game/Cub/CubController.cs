@@ -461,7 +461,7 @@ namespace StayClose.Game.Cub
             if (walking)
             {
                 sitAfterWake = false;
-                animator.SetFloat("WalkDirection", 2.5f);
+                animator.SetFloat("WalkDirection", 1.56f);
                 ActorAnimation.BlendToAction(animator, WalkState, 0.2f);
             }
         }

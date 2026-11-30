@@ -116,7 +116,9 @@ namespace StayClose.Game.Inventory
             SelectionChanged?.Invoke();
         }
 
-        public bool CanUseItems() => isActiveAndEnabled && Time.timeScale > 0f && stats != null && stats.IsAlive()
+        private bool CanReceiveItems() => isActiveAndEnabled && Time.timeScale > 0f && stats != null && stats.IsAlive();
+
+        public bool CanUseItems() => CanReceiveItems()
             && (movement == null || (!movement.IsMovementLocked && !movement.IsPouncing()))
             && (animationState == null || !animationState.IsBusy);
 
@@ -128,7 +130,7 @@ namespace StayClose.Game.Inventory
 
         internal bool TryPickupHuntLoot(ItemInstance item)
         {
-            if (!CanUseItems()) return false;
+            if (!CanReceiveItems()) return false;
             if (decay != null) decay.UpdateFreshness();
             if (GetContainer()?.TryAdd(item) != true) return false;
             HuntLootCollected?.Invoke();

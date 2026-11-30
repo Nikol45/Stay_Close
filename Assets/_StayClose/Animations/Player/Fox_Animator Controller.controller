@@ -46,7 +46,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 399832160557360525, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: 399832160557360525, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -192,7 +192,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -8386969388518881853, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: 1713582953173066492, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -307,6 +307,18 @@ AnimatorController:
     m_DefaultInt: 0
     m_DefaultBool: 0
     m_Controller: {fileID: 9100000}
+  - m_Name: Stealth
+    m_Type: 1
+    m_DefaultFloat: 0
+    m_DefaultInt: 0
+    m_DefaultBool: 0
+    m_Controller: {fileID: 9100000}
+  - m_Name: PounceProgress
+    m_Type: 1
+    m_DefaultFloat: 0
+    m_DefaultInt: 0
+    m_DefaultBool: 0
+    m_Controller: {fileID: 9100000}
   m_AnimatorLayers:
   - serializedVersion: 5
     m_Name: Base Layer
@@ -341,7 +353,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -687030794583060691, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: -687030794583060691, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -394,7 +406,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -355518450923154318, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: -355518450923154318, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
   m_Tag: 
   m_SpeedParameter: RunPlaybackSpeed
   m_MirrorParameter: 
@@ -422,7 +434,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7942162641499120932, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: 790520000000000008}
   m_Tag: 
   m_SpeedParameter: WalkDirection
   m_MirrorParameter: 
@@ -570,6 +582,9 @@ AnimatorStateMachine:
   - serializedVersion: 1
     m_State: {fileID: 790520000000000005}
     m_Position: {x: 560, y: 500, z: 0}
+  - serializedVersion: 1
+    m_State: {fileID: 790520000000000009}
+    m_Position: {x: 560, y: 0, z: 0}
   m_ChildStateMachines: []
   m_AnyStateTransitions: []
   m_EntryTransitions: []
@@ -604,7 +619,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 9091306219716157678, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: 790520000000000007}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -630,7 +645,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -8386969388518881853, guid: 5f2cb1331eaf9184e858283acb95a797, type: 3}
+  m_Motion: {fileID: 1713582953173066492, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
   m_Tag:
   m_SpeedParameter:
   m_MirrorParameter:
@@ -763,3 +778,91 @@ AnimatorStateTransition:
   m_InterruptionSource: 0
   m_OrderedInterruption: 1
   m_CanTransitionToSelf: 0
+--- !u!206 &790520000000000008
+BlendTree:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Walk and Stealth Walk
+  m_Childs:
+  - serializedVersion: 2
+    m_Motion: {fileID: 3455507642166939911, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
+    m_Threshold: 0
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Stealth
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: -6545709346749326971, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
+    m_Threshold: 1
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Stealth
+    m_Mirror: 0
+  m_BlendParameter: Stealth
+  m_BlendParameterY: Stealth
+  m_MinThreshold: 0
+  m_MaxThreshold: 1
+  m_UseAutomaticThresholds: 0
+  m_NormalizedBlendValues: 0
+  m_BlendType: 0
+--- !u!206 &790520000000000007
+BlendTree:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Idle and Stealth Idle
+  m_Childs:
+  - serializedVersion: 2
+    m_Motion: {fileID: 9091306219716157678, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
+    m_Threshold: 0
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Stealth
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: 6136963649841789844, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
+    m_Threshold: 1
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Stealth
+    m_Mirror: 0
+  m_BlendParameter: Stealth
+  m_BlendParameterY: Stealth
+  m_MinThreshold: 0
+  m_MaxThreshold: 1
+  m_UseAutomaticThresholds: 0
+  m_NormalizedBlendValues: 0
+  m_BlendType: 0
+--- !u!1102 &790520000000000009
+AnimatorState:
+  serializedVersion: 6
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: FoxPounce
+  m_Speed: 1
+  m_CycleOffset: 0
+  m_Transitions: []
+  m_StateMachineBehaviours: []
+  m_Position: {x: 50, y: 50, z: 0}
+  m_IKOnFeet: 0
+  m_WriteDefaultValues: 1
+  m_Mirror: 0
+  m_SpeedParameterActive: 0
+  m_MirrorParameterActive: 0
+  m_CycleOffsetParameterActive: 0
+  m_TimeParameterActive: 1
+  m_Motion: {fileID: 6182494860931380643, guid: ff19cb95eca96a94187210c43eaff64e, type: 3}
+  m_Tag:
+  m_SpeedParameter:
+  m_MirrorParameter:
+  m_CycleOffsetParameter:
+  m_TimeParameter: PounceProgress
