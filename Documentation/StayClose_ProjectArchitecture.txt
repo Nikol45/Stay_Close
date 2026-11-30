@@ -67,7 +67,7 @@ Aktuálne pravidlá
 - Pri krajnom vychýlení matka stratí oporu a spadne. Vstup a stred kmeňa postupne nahradia posledný checkpoint. Načítanie po páde obnoví prechod na osi kmeňa s neutrálnou rovnováhou.
 - Bezpečný dopad na blízky breh pred stredom ukončí prechod a obnoví checkpoint aj potreby oboch postáv spred nástupu.
 - Kúsok za stredom sa kmeň raz za pokus prepadne okolo vstupnej opory a preruší ovládanie do dosadnutia. Načítanie checkpointu vráti vyššiu polohu.
-- Chôdza 1 m/s, šprint 2,7 m/s, zakrádanie 0,4 m/s.
+- Chôdza 1 m/s, šprint 2,7 m/s, zakrádanie 0,4 m/s. Na zemi matka cúva pomalšie, tvárou proti smeru pohybu.
 - Pravé tlačidlo myši nabíja pounce, pustenie ho vykoná, ľavé prípravu zruší. Koliesko počas mierenia mení vzdialenosť dopadu.
 - Indikátor a pohyb používajú rovnaký plán skoku. Výška závisí od nabitia; vyšší cieľ nesmie prekročiť povolený vrchol. Líška sa pri skrčení a dosadnutí neposúva.
 - Nabitie obmedzuje dostupná stamina voči základu 100. Prijatý skok stojí nabitie krát 100 bez ďalšieho násobku hmotnosti; zrušený alebo odmietnutý nič nestojí.

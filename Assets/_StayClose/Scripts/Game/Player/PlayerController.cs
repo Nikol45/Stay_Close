@@ -661,21 +661,23 @@ namespace StayClose.Game.Player
             Quaternion viewRotation = GetViewRotation();
             bool aiming = playerHunt != null && playerHunt.IsAiming();
             bool faceView = aiming || (playerCamera != null && playerCamera.IsFirstPerson);
+            bool backingUp = IsBackingUp(input);
             bool sprinting = IsSprinting();
             Vector2 movement = GetDirectionalInput(input, faceView, sprinting);
             Vector3 direction = viewRotation * new Vector3(movement.x, 0f, movement.y);
-            Vector3 facing = faceView ? viewRotation * Vector3.forward : direction;
+            Vector3 facing = faceView ? viewRotation * Vector3.forward : backingUp ? -direction : direction;
             float alignment = 1f;
             turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             if (!IsJumping && facing.sqrMagnitude > 0.0001f)
             {
-                Quaternion rotation = TurnTowards(facing, aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed);
+                float turnRate = aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed;
+                Quaternion rotation = TurnTowards(facing, backingUp && !faceView ? turnRate * 0.75f : turnRate);
                 alignment = Mathf.Clamp01(Vector3.Dot(rotation * Vector3.forward, facing.normalized));
                 if (!faceView && isGrounded && !isSwimming)
                 {
                     // Travel in the body's direction, braking before a tight turn.
-                    direction = rotation * Vector3.forward * movement.magnitude;
-                    if (Mathf.Abs(TurnAngle) > 45f && new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude < 0.2f)
+                    direction = rotation * (backingUp ? Vector3.back : Vector3.forward) * movement.magnitude;
+                    if (!backingUp && Mathf.Abs(TurnAngle) > 45f && new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude < 0.2f)
                         turnStepSpeed = 0.12f;
                 }
             }
@@ -727,7 +729,10 @@ namespace StayClose.Game.Player
 
         private Vector2 GetDirectionalInput(Vector2 input, bool faceView, bool sprinting)
         {
-            if (faceView && !sprinting)
+            if (!sprinting && IsBackingUp(input))
+                return input * backwardsMultiplier;
+
+            if (!sprinting && faceView)
             {
                 input.x *= sidewaysMultiplier;
                 if (input.y < 0f)
@@ -779,7 +784,9 @@ namespace StayClose.Game.Player
         private bool HasLocomotionInput => !movementLocked && !isPouncing && !isFlying && !IsDead()
             && currentInput.sqrMagnitude > 0.01f && (gameInput == null || gameInput.GameplayEnabled);
 
-        private bool WantsSprint() => HasLocomotionInput && !IsCrouching()
+        private bool IsBackingUp(Vector2 input) => isGrounded && !isSwimming && input.y < -0.01f;
+
+        private bool WantsSprint() => HasLocomotionInput && !IsCrouching() && !IsBackingUp(currentInput)
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
                 && (playerStats == null || playerStats.CanSpendStamina(GetSprintStaminaCost()));
 
@@ -805,7 +812,8 @@ namespace StayClose.Game.Player
                 || (playerCamera != null && playerCamera.IsFirstPerson);
             Vector2 input = GetDirectionalInput(currentInput, faceView, sprinting);
             float pace = GetMovementSpeed(sprinting) * Mathf.Clamp01(input.magnitude);
-            return faceView && input.y < -0.01f && !sprinting ? -pace : pace;
+            bool backingUp = IsBackingUp(currentInput) || (faceView && input.y < -0.01f);
+            return backingUp && !sprinting ? -pace : pace;
         }
 
         private float GetSprintStaminaCost() {
