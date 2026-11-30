@@ -111,7 +111,8 @@ namespace StayClose.Game.UI
         private void LateUpdate()
         {
             // pausing stops time and keeps the open window underneath the pause menu
-            if (open && !gameController.IsPaused && (inventory == null || !inventory.CanUseItems()
+            if (open && !gameController.IsPaused && !gameController.IsDebugConsoleOpen
+                && (inventory == null || !inventory.CanUseItems()
                 || (currentDen != null && !currentDen.CanOpenMenu()) || (Care != null && !Care.IsInReach()))) Close();
             if (layoutNeeded) ApplyLayout();
             if (refreshNeeded) Refresh();

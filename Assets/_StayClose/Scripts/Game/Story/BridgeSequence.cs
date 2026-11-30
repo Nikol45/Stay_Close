@@ -142,6 +142,7 @@ namespace StayClose.Game.Story
         public bool IsActive { get; private set; }
         // Negative leans left, positive leans right, relative to the direction of crossing.
         public float Balance { get; private set; }
+        internal Transform TrailEntry => entry;
 
         private void Start() => Initialize();
 
@@ -344,9 +345,40 @@ namespace StayClose.Game.Story
 
         private void SaveCheckpoint(RavineCheckpoint checkpoint)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (debugCrossing) return;
+#endif
             if (saveManager != null && TryGetCheckpointPose(checkpoint, out PlayerMovementSaveData pose))
                 saveManager.TryCreateRavineCheckpoint(checkpoint, pose, entryPlayerStats, entryCubStats);
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private bool debugCrossing;
+
+        internal bool DebugStartPhase(string phase)
+        {
+            if (phase is not ("start" or "midpoint" or "drop" or "jump" or "ending")) return false;
+            Initialize();
+            if (!initialized) return false;
+            if (phase == "ending" && (ending == null || !TryGetLanding(out jumpLanding))) return false;
+            if (IsActive) ResetCrossing(true);
+            debugCrossing = true;
+            var point = phase == "start" ? RavineCheckpoint.Entrance
+                : phase is "midpoint" or "drop" ? RavineCheckpoint.Midpoint : RavineCheckpoint.Takeoff;
+            ResumeCheckpoint(point, null, null);
+            if (!IsActive) { debugCrossing = false; return false; }
+            if (phase == "drop") BeginLogDrop();
+            if (phase == "ending")
+            {
+                jumpRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(jumpLanding - body.position, Vector3.up));
+                reachedBank = true;
+                takeoffReady = false;
+                var camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
+                ending.Play(gameController, mother, cubStats, camera, farBank, jumpLanding, jumpRotation, hud);
+            }
+            return true;
+        }
+#endif
 
         internal void ResumeCheckpoint(RavineCheckpoint checkpoint, PlayerStatsSaveData savedEntryPlayerStats,
             CubStatsSaveData savedEntryCubStats)
@@ -391,7 +423,12 @@ namespace StayClose.Game.Story
                 if (!gameController || !motherStats || gameController.HasFailed || !motherStats.IsAlive()) return;
                 if (progress < ProgressAt(RavineCheckpoint.Midpoint) && mother.HasLandedOnRavineBank())
                 {
-                    if (saveManager != null) saveManager.CancelRavineEntranceCheckpoint();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    if (!debugCrossing)
+#endif
+                    {
+                        if (saveManager != null) saveManager.CancelRavineEntranceCheckpoint();
+                    }
                     ResetCrossing(true);
                     return;
                 }
@@ -833,6 +870,9 @@ namespace StayClose.Game.Story
 
         internal void ResetCrossing(bool restoreEntryStats = false)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            debugCrossing = false;
+#endif
             if (!IsActive) return;
             ResetFinale();
             IsActive = aligning = falling = onMoss = false;

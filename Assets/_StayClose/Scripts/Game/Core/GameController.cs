@@ -43,6 +43,23 @@ namespace StayClose.Game.Core
         public bool HasFailed { get; private set; }
         public bool IsTraversalActive { get; private set; }
         private bool demoEnding;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private DebugConsole debugConsole;
+#endif
+
+        internal bool IsDebugConsoleOpen
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return debugConsole != null && debugConsole.IsOpen;
+#else
+                return false;
+#endif
+            }
+        }
+
+        internal bool CanUseInventoryShortcuts => IsInventoryOpen && !IsDebugConsoleOpen;
 
         internal void BeginDemoEnding()
         {
@@ -115,6 +132,25 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape))
+                    debugConsole.Close();
+                return;
+            }
+
+            if (!HasFailed && !demoEnding && !loadingFromMenu && !IsDayTransitionOpen
+                && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
+                && (Input.GetKeyDown(KeyCode.KeypadDivide) || Input.inputString.IndexOf('/') >= 0)
+                && UnityEngine.EventSystems.EventSystem.current != null)
+            {
+                if (debugConsole == null) debugConsole = gameObject.AddComponent<DebugConsole>();
+                debugConsole.Open(playerStats != null && playerStats.TryGetComponent(out Inventory.PlayerInventory inventory)
+                    ? inventory.Config : null);
+                return;
+            }
+#endif
             if (HasFailed || demoEnding || loadingFromMenu) return;
             if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
@@ -206,12 +242,13 @@ namespace StayClose.Game.Core
             if (gameInput == null || menuController == null)
                 return;
 
-            bool inventoryOpen = isActiveAndEnabled && !HasFailed && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
+            bool inventoryOpen = isActiveAndEnabled && !HasFailed && !paused && !IsDebugConsoleOpen
+                && inventoryPanel != null && inventoryPanel.IsOpen();
             if (inventoryPanel != null)
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen && !IsDebugConsoleOpen
                 && (den == null || !den.IsSleeping) && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
@@ -232,6 +269,9 @@ namespace StayClose.Game.Core
         private void HandleCubDeath()
         {
             if (HasFailed) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen) debugConsole.Close();
+#endif
             HasFailed = true;
             failureTransition = true;
             timeScaleBeforeFailure = paused ? previousTimeScale : Time.timeScale;
@@ -358,6 +398,9 @@ namespace StayClose.Game.Core
 
         private void OnDisable()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen) debugConsole.Close();
+#endif
             if (cubStats != null) cubStats.Died -= HandleCubDeath;
             StopAllCoroutines();
             // restore time when disabling the controller

@@ -183,7 +183,6 @@ namespace StayClose.Game.Hunter
 
             SetCoopClosed(coopClosed);
             missing = new bool[chickens.Length];
-            path = new NavMeshPath();
 
             MoveToSpawnPoint();
             home = actor.transform.position;
@@ -362,8 +361,19 @@ namespace StayClose.Game.Hunter
             RestoreState(saved);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private bool debugPaused;
+        internal string DebugStatus => debugPaused ? $"{state} (pozastavený)" : state.ToString();
+        internal Transform DebugActor => actor != null ? actor.transform : null;
+        internal (Transform Pose, float Range, float Angle) DebugVision => (DebugActor, sightRange, sightFieldOfView);
+        internal void DebugSetPaused(bool paused) => debugPaused = paused;
+#endif
+
         private void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (debugPaused) { Stop(); return; }
+#endif
             if (!AgentReady || player == null || !player.isActiveAndEnabled || !player.IsAlive() ||
                 player.GetHealth() <= 0f)
             {
@@ -740,6 +750,10 @@ namespace StayClose.Game.Hunter
             ChangeState(State.InvestigateTrap);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugAlarm() => Alarm(true);
+#endif
+
         private void Alarm(bool strong)
         {
             if (!AgentReady ||
@@ -885,6 +899,8 @@ namespace StayClose.Game.Hunter
                 areaMask = actor.areaMask
             };
 
+            // A script reload in Play Mode can clear the cached path without rerunning Start.
+            path ??= new NavMeshPath();
             if (!NavMesh.SamplePosition(
                     destination, out NavMeshHit hit, 1.5f, filter) ||
                 !actor.CalculatePath(hit.position, path) ||

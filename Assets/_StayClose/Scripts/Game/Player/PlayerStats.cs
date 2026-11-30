@@ -79,6 +79,23 @@ namespace StayClose.Game.Player
         private bool isExhausted = false;
         public bool NeedsFrozen { get; private set; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugNeedsFrozen { get; set; }
+
+        internal void DebugSetNeeds(string need, float value)
+        {
+            if (!IsAlive()) return;
+            var state = CaptureState();
+            if (need == null || need == "health") state.health = need == null ? GetMaximumHealth() : value;
+            if (need == null || need == "hunger") state.satiety = need == null ? GetMaximumSatiety() : value;
+            if (need == null || need == "thirst") state.hydration = need == null ? GetMaximumHydration() : value;
+            if (need == null || need == "rest") state.dailyEnergy = need == null ? GetMaximumRest() : value;
+            if (need == null || need == "stamina") state.stamina = need == null ? GetMaximumStamina() : value;
+            RestoreState(state);
+            CheckDeath();
+        }
+#endif
+
         public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
             if (frozen && !NeedsFrozen && refill)
@@ -143,6 +160,9 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugNeedsFrozen) return;
+#endif
             if (NeedsFrozen) return;
             if (!IsAlive() || Time.timeScale <= 0f) return;
             float staminaLimit = GetMaximumStamina();
@@ -157,6 +177,9 @@ namespace StayClose.Game.Player
         // potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania
         public void Tick(float elapsedGameSeconds)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugNeedsFrozen) { CheckDeath(); return; }
+#endif
             if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
             float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;

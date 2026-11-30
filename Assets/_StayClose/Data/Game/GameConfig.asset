@@ -31,3 +31,8 @@ MonoBehaviour:
   - {fileID: 100000, guid: 366bac7965b25aaa93c2da10c1a7f2a1, type: 3}
   - {fileID: 100000, guid: b4503ffd3e6b512f9cd41b69a989f883, type: 3}
   - {fileID: 100000, guid: 0fed8a5b66af55c19fed980136fefa3c, type: 3}
+  debugPreyPrefabs:
+  - {fileID: 7182291926879128339, guid: f68b1c6078892f743bf31fcf209a0632, type: 3}
+  - {fileID: 3178694129933654138, guid: d62218fbda8af5543becf8b9ef784f9a, type: 3}
+  - {fileID: 3178694129933654138, guid: d8ba337fec7ab6d41842b7bb1c71cfa1, type: 3}
+  - {fileID: 3178694129933654138, guid: 5460644521eaef746b782be53ba5d8dd, type: 3}

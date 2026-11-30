@@ -66,6 +66,15 @@ namespace StayClose.Game.UI
             ResetSample();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugSetVisible(bool visible)
+        {
+            if (overlayCanvas == null && visible) CreatePanel();
+            if (overlayCanvas != null) overlayCanvas.enabled = visible;
+            ResetSample();
+        }
+#endif
+
         private void CreatePanel()
         {
             overlayCanvas = gameObject.AddComponent<Canvas>();

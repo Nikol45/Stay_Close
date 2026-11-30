@@ -111,6 +111,15 @@ namespace StayClose.Game.Interaction
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugReset()
+        {
+            if (holdingPlayer) return false;
+            used = false;
+            return true;
+        }
+#endif
+
         private void Spring()
         {
             used = true;

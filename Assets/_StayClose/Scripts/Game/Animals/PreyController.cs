@@ -141,6 +141,11 @@ namespace StayClose.Game.Animals
             frogController = GetComponent<FrogController>();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal Quaternion DebugFacing(Vector3 forward) =>
+            Quaternion.LookRotation(forward) * Quaternion.Euler(0f, modelYawOffset, 0f);
+#endif
+
         private void OnEnable()
         {
             ReleasePounceLock();

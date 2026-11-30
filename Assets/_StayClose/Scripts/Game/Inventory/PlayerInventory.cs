@@ -62,14 +62,14 @@ namespace StayClose.Game.Inventory
 
         private void Update()
         {
-            if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.IsInventoryOpen))) return;
+            if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts))) return;
             for (int i = 0; i < GetContainer().GetCapacity(); i++)
                 if (GameInput.WasSlotPressed(i)) SelectSlot(i);
         }
 
         private void LateUpdate()
         {
-            if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.IsInventoryOpen)))
+            if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts)))
                 TryDrop(selectedSlot, 1);
 
             // give hunting priority even on the frame the button is released

@@ -13,6 +13,9 @@ namespace StayClose.Game.Player
     {
         [Header("Scent Pulse")]
         [SerializeField, Min(0.1f)] private float scentRadius = 15f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal float DebugRadius => scentRadius;
+#endif
         [SerializeField, Min(0.1f)] private float revealDuration = 5f;
         [SerializeField, Min(0f)] private float fadeDuration = 0.4f;
         [SerializeField, Min(0f)] private float scentCooldown = 8f;

@@ -36,6 +36,21 @@ namespace StayClose.Game.Cub
         private bool isDead;
         public bool NeedsFrozen { get; private set; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugNeedsFrozen { get; set; }
+
+        internal void DebugSetNeeds(string need, float value)
+        {
+            if (!IsAlive()) return;
+            if (need == "health" && value <= 0f) { TakeDamage(health); return; }
+            var state = CaptureState();
+            if (need == null || need == "health") state.health = need == null ? GetMaximumHealth() : value;
+            if (need == null || need == "hunger") state.satiety = need == null ? GetMaximumSatiety() : value;
+            if (need == null || need == "thirst") state.hydration = need == null ? GetMaximumHydration() : value;
+            RestoreState(state);
+        }
+#endif
+
         public void SetSequenceNeedsFrozen(bool frozen)
         {
             if (frozen && !NeedsFrozen)
@@ -74,6 +89,9 @@ namespace StayClose.Game.Cub
         // elapsedGameSeconds are game seconds, not seconds spent playing
         public void Tick(float elapsedGameSeconds)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugNeedsFrozen) return;
+#endif
             if (NeedsFrozen || isDead || mother == null || elapsedGameSeconds <= 0f)
                 return;
 

@@ -44,6 +44,16 @@ namespace StayClose.Game.World
             return Array.IndexOf(playableDays, currentDay) < playableDays.Length - 1;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugSetDay(int day)
+        {
+            if (Array.IndexOf(playableDays, day) < 0) return false;
+            currentDay = day;
+            DayStarted?.Invoke(day);
+            return true;
+        }
+#endif
+
         public bool StartNextDay()
         {
             if (!CanEndDay())

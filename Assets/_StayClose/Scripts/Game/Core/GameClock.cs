@@ -61,6 +61,11 @@ namespace StayClose.Game.Core
             return timeOfDay;
         }
 
+        internal void SetTimeOfDay(float hour) => timeOfDay = Mathf.Repeat(hour, 24f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugAdvance(float seconds) => AdvanceTime(seconds);
+#endif
+
         // total elapsed game time since the start of the game, in seconds. Returns the last known elapsed time if the clock is paused
         public float GetElapsedTime()
         {

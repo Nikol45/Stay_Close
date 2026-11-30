@@ -566,8 +566,15 @@ namespace StayClose.Game.Cub
         }
 
         // stadium mladata vyplyva z hratelneho dna
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal CubStage? DebugStage { get; set; }
+#endif
+
         public CubStage GetStage()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugStage.HasValue) return DebugStage.Value;
+#endif
             int day = dayProgression != null ? dayProgression.GetCurrentDay() : 1;
             if (day >= companionFromDay) return CubStage.Companion;
             return day >= olderFromDay ? CubStage.WaterTrips : day >= 2 ? CubStage.Weaning : CubStage.Newborn;

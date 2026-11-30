@@ -17,6 +17,16 @@ namespace StayClose.Game.Animals
         private readonly HashSet<string> capturedSpawnIds = new HashSet<string>();
         private DayProgression dayProgression;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private readonly List<PreyController> debugPrey = new();
+
+        internal void DebugSpawn(PreyController prefab, Vector3 position, Quaternion rotation)
+        {
+            debugPrey.RemoveAll(prey => prey == null);
+            debugPrey.Add(Instantiate(prefab, position, rotation, transform));
+        }
+#endif
+
         private void Awake()
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression))
@@ -100,6 +110,15 @@ namespace StayClose.Game.Animals
 
         private void RemoveSpawnedPrey()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            foreach (PreyController prey in debugPrey)
+            {
+                if (prey == null) continue;
+                prey.gameObject.SetActive(false);
+                Destroy(prey.gameObject);
+            }
+            debugPrey.Clear();
+#endif
             foreach (PreyController prey in spawnedPrey.Values)
             {
                 if (prey == null)

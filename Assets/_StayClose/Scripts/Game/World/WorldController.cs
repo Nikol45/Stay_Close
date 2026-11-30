@@ -123,6 +123,21 @@ namespace StayClose.Game.World
             if (source == null || player == null || config == null) return false;
             List<ItemInstance> selection = source.GetSelection(slot, quantity);
             if (selection == null || selection.Count != quantity || quantity < 1) return false;
+            return TryPlaceDrop(selection, player, source);
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugDrop(ItemData definition, int count, Transform player)
+        {
+            var pieces = new List<ItemInstance>(count);
+            for (int i = 0; i < count; i++) pieces.Add(new ItemInstance(definition));
+            return TryPlaceDrop(pieces, player, null);
+        }
+#endif
+
+        private bool TryPlaceDrop(List<ItemInstance> selection, Transform player, ItemContainer source)
+        {
+            if (config == null) return false;
             WorldItem prefab = config.FindItemPrefab(selection[0].GetDefinition().Id);
             BoxCollider shape = prefab != null ? prefab.Shape : null;
             if (shape == null) return false;
@@ -147,7 +162,7 @@ namespace StayClose.Game.World
                 return false;
             }
             // remove the original items only after their world objects are ready
-            if (!source.TryRemoveRange(selection)) { DiscardPrepared(pending); return false; }
+            if (source != null && !source.TryRemoveRange(selection)) { DiscardPrepared(pending); return false; }
             foreach (WorldItem item in pending)
             {
                 item.gameObject.SetActive(true);

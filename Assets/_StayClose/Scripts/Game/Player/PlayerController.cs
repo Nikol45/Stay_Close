@@ -315,6 +315,13 @@ namespace StayClose.Game.Player
             Move(currentInput);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugSetFlying(bool enabled, bool originalCreativeMode) {
+            creativeMode = enabled || originalCreativeMode;
+            SetFlying(enabled);
+        }
+#endif
+
         private void SetFlying(bool flying) {
             if (isFlying == flying)
                 return;

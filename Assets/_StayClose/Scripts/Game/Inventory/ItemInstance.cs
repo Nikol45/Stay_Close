@@ -45,6 +45,14 @@ namespace StayClose.Game.Inventory
 
         public float GetRemainingFreshness() => remainingFreshness;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugSetFreshness(float fraction)
+        {
+            remainingFreshness = definition.FreshnessDuration * fraction;
+            Changed?.Invoke();
+        }
+#endif
+
         public float GetFreshness01()
         {
             if (!IsFood())
