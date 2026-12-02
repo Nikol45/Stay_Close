@@ -269,7 +269,7 @@ namespace StayClose.Game.Story
             var loot = FindFirstObjectByType<HunterLoot>();
             if (loot == null || !loot.DebugTryGetApproach(out Vector3 position, out Quaternion rotation))
                 return "Pri visiacom mäse chýba bezpečný bod.";
-            if (!day.DebugSetDay(10)) return "V tejto scéne nie je nastavený 10. deň.";
+            if (!day.DebugSetDay(10)) return "V tejto scéne nie je nastavený 4. týždeň.";
 
             var progress = story.CaptureState();
             progress.completedEvents.RemoveAll(id => id is HunterLoot.FirstPortionEventId or HunterLoot.StolenEventId
@@ -286,7 +286,7 @@ namespace StayClose.Game.Story
                 cub.ReturnToHome();
             }
             started = true;
-            return "Deň 10. Ukradni poľovníkov úlovok.";
+            return "4. týždeň. Ukradni poľovníkov úlovok.";
         }
 
         internal string DebugWakeAfterTheft(DayProgression day, GameClock clock, out bool started)
@@ -295,7 +295,7 @@ namespace StayClose.Game.Story
             if (!isActiveAndEnabled || story == null || game == null || den == null || inventory == null)
                 return "Búrka nemá všetky prepojenia scény. Spusti SharedWorld.";
             if (day == null || clock == null)
-                return "V scéne chýba postup dní alebo herné hodiny.";
+                return "V scéne chýba postup týždňov alebo herné hodiny.";
             if (den.CheckpointWakePose == null)
                 return "Pri brlohu chýba bod zobudenia. Spusti SharedWorld.";
             if (game.HasFailed || den.IsSleeping || game.IsTraversalActive)
@@ -303,7 +303,7 @@ namespace StayClose.Game.Story
             if (!inventory.TryGetComponent(out PlayerController mother) || mother.IsMovementLocked)
                 return "Búrka potrebuje matku s voľným pohybom.";
             if (!IsFinalDay && !day.DebugSetDay(10))
-                return "V tejto scéne nie je nastavený 10. deň.";
+                return "V tejto scéne nie je nastavený 4. týždeň.";
 
             var progress = story.CaptureState();
             CancelApproach();
@@ -328,7 +328,7 @@ namespace StayClose.Game.Story
             story.RestoreState(progress);
             WakeDuringStorm();
             started = true;
-            return "Deň 10, 22:00. Nájdi spadnutý strom.";
+            return "4. týždeň, 22:00. Nájdi spadnutý strom.";
         }
 #endif
 

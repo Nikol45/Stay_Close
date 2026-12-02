@@ -1,9 +1,10 @@
-// Obrazovka "O tri dni neskôr" po spanku: zhrnie vynechane dni a necha minut ziskany bod vylepsenia.
+// Obrazovka po spánku ukáže nový týždeň a výber schopnosti matky.
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Data;
 using StayClose.Game.Player;
+using StayClose.Game.World;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -30,7 +31,6 @@ namespace StayClose.Game.UI
         private static readonly Color ScreenColor = new Color(0.13f, 0.14f, 0.13f, 1f);
         private static readonly Color CardColor = new Color(0.2f, 0.22f, 0.2f, 1f);
         private readonly List<UpgradeCard> cards = new List<UpgradeCard>();
-        private const string TransitionTitle = "O tri dni neskôr…";
 
         private RectTransform root, content, choice;
         private Text title;
@@ -59,7 +59,7 @@ namespace StayClose.Game.UI
 
             root = UIFactory.Overlay("DayTransition", canvas.transform, ScreenColor);
             content = UIFactory.Box("Content", root, Vector2.zero, new Vector2(960, 520), Color.clear, false);
-            title = UIFactory.Label(content, font, TransitionTitle, new Vector2(0, 190), new Vector2(900, 60), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
+            title = UIFactory.Label(content, font, string.Empty, new Vector2(0, 190), new Vector2(900, 60), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
             summary = UIFactory.Label(content, font, string.Empty, new Vector2(0, 115), new Vector2(900, 70), 20, TextAnchor.MiddleCenter, FontStyle.Italic);
             summary.color = UIFactory.MutedTextColor;
             choice = UIFactory.Box("UpgradeChoice", content, new Vector2(0, -40), new Vector2(760, 220), Color.clear, false);
@@ -94,7 +94,7 @@ namespace StayClose.Game.UI
         public bool TryShow(int day)
         {
             if (root == null || IsOpen) return false;
-            title.text = TransitionTitle;
+            title.text = DayProgression.WeekLabel(day);
             summary.text = Summaries.TryGetValue(day, out string text) ? text : string.Empty;
             chosen = null;
             storyPages = null;

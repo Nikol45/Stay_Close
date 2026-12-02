@@ -365,7 +365,7 @@ namespace StayClose.Game.UI
             {
                 "fox" when stats != null => $"HP {stats.GetHealth():0.#} | hlad {stats.GetSatiety():0.#} | voda {stats.GetHydration():0.#} | stamina {stats.GetStamina():0.#} | odpočinok {stats.GetRest():0.#}",
                 "cub" when cub != null => $"HP {cub.GetHealth():0.#} | hlad {cub.GetSatiety():0.#} | voda {cub.GetHydration():0.#}",
-                "clock" when clock != null => $"Deň {Find<DayProgression>()?.GetCurrentDay()} | hodina {clock.GetTimeOfDay():0.00}",
+                "clock" when clock != null => $"{DayProgression.WeekLabel(Find<DayProgression>()?.GetCurrentDay() ?? 1)} | hodina {clock.GetTimeOfDay():0.00}",
                 "hunter" when hunter != null => hunter.DebugStatus,
                 "bridge" when Find<BridgeSequence>() is BridgeSequence bridge => $"Aktívny: {bridge.IsActive} | rovnováha {bridge.Balance:0.00}",
                 "inventory" => ContainerStatus(fox?.GetComponent<PlayerInventory>()?.GetContainer()),

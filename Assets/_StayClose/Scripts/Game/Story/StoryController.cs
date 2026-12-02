@@ -25,7 +25,7 @@ namespace StayClose.Game.Story
 
         [SerializeField] private DayData[] days = new DayData[0];
         [SerializeField, Min(0f)] private float sneakCoopRange = 2f;
-        [SerializeField, TextArea] private string sleepMessage = "Všetky úlohy dňa sú splnené. Môžeš sa ísť vyspať.";
+        [SerializeField, TextArea] private string sleepMessage = "Všetky úlohy sú splnené. Môžeš sa ísť vyspať.";
 
         [Header("Opening")]
         [SerializeField] private string openingTitle = "Brloh";
@@ -33,7 +33,7 @@ namespace StayClose.Game.Story
 
         [Header("Ending")]
         [SerializeField] private string endingEventId = "GorgeCrossing";
-        [SerializeField] private string endingTitle = "Desiaty deň";
+        [SerializeField] private string endingTitle = "4. týždeň";
         [SerializeField, TextArea] private string[] endingPages = new string[0];
         [SerializeField] private string creditsTitle = "Bola si dobrou matkou";
         [SerializeField, TextArea] private string[] creditsPages = new string[0];

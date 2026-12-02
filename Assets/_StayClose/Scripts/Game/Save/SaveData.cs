@@ -33,6 +33,7 @@ namespace StayClose.Game.Save
         public int selectedInventorySlot;
         public bool hasDen;
         public ContainerSaveData storage;
+        public bool storageFeedingHintSeen;
         public DenUpgradesSaveData denUpgrades;
         public bool hasPlayerUpgrades;
         public PlayerUpgradesSaveData playerUpgrades;
@@ -126,6 +127,15 @@ namespace StayClose.Game.Save
         public bool softBed;
         public bool expandedStorage;
         public bool cooledStorage;
+        public List<DenContributionSaveData> contributions;
+    }
+
+    [Serializable]
+    public class DenContributionSaveData
+    {
+        public DenUpgradeType upgrade;
+        public string materialId;
+        public int amount;
     }
 
     [Serializable]

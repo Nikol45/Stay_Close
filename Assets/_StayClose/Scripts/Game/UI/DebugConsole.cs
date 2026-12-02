@@ -402,7 +402,7 @@ namespace StayClose.Game.UI
             DisableNavigation(UIFactory.Button(window, font, "×", new Vector2(408f, 324f), new Vector2(44f, 32f), Close, 23));
 
             output = MakeScroll("História", new Vector2(0f, 148f), new Vector2(860f, 300f));
-            AddOutput("/set day 10   Nastav deň     /story steal   Krádež mäsa     /help   Nápoveda", false);
+            AddOutput("/set day 10   Nastav 4. týždeň     /story steal   Krádež mäsa     /help   Nápoveda", false);
             hint = UIFactory.Label(window, font, string.Empty, new Vector2(0f, -23f), new Vector2(860f, 28f),
                 16, TextAnchor.MiddleLeft);
             hint.color = UIFactory.MutedTextColor;

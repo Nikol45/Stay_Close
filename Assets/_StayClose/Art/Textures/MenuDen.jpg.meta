@@ -5,5 +5,6 @@ TextureImporter:
   mipmaps:
     enableMipMap: 0
   textureType: 0
+  nPOTScale: 0
   maxTextureSize: 2048
   sRGBTexture: 1

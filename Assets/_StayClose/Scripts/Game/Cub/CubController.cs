@@ -107,7 +107,7 @@ namespace StayClose.Game.Cub
         private void Awake()
         {
             stats = GetComponent<CubStats>();
-            animator = GetComponent<Animator>();
+            animator = GetComponentInChildren<Animator>();
             body = GetComponent<Rigidbody>();
             bodyCollider = GetComponent<CapsuleCollider>();
             homePosition = transform.position;
@@ -495,11 +495,38 @@ namespace StayClose.Game.Cub
 
         internal bool TryStepOnGround(Vector3 goal, Quaternion facing, Transform ignoredActor, float speed = WalkSpeed)
         {
-            Vector3 current = body.position;
+            if (!TryGetStep(body.position, goal, ignoredActor, speed * Time.fixedDeltaTime,
+                out Vector3 next, out bool swimming))
+                return false;
+
+            body.MovePosition(next);
+            body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, 420f * Time.fixedDeltaTime));
+            IsSwimming = swimming;
+            return true;
+        }
+
+        internal bool CanWalkSegment(ref Vector3 current, Vector3 goal, Transform ignoredActor)
+        {
             goal.y = current.y;
-            Vector3 next = Vector3.MoveTowards(current, goal, speed * Time.fixedDeltaTime);
+            float stepDistance = WalkSpeed * Time.fixedDeltaTime;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(current, goal) / stepDistance) + 1);
+            for (int i = 0; i < steps; i++)
+            {
+                if (!TryGetStep(current, goal, ignoredActor, stepDistance, out current, out _))
+                    return false;
+                if (current.x == goal.x && current.z == goal.z)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool TryGetStep(Vector3 current, Vector3 goal, Transform ignoredActor, float stepDistance,
+            out Vector3 next, out bool swimming)
+        {
+            goal.y = current.y;
+            next = Vector3.MoveTowards(current, goal, stepDistance);
             Vector3 step = next - current;
-            if (!TryGetStepHeight(next, ignoredActor, out next.y, out bool swimming))
+            if (!TryGetStepHeight(next, ignoredActor, out next.y, out swimming))
                 return false;
             if (step.sqrMagnitude > 0f)
             {
@@ -511,9 +538,6 @@ namespace StayClose.Game.Cub
                     if (hits[i].normal.y < 0.6f && CanBlockStep(hits[i].collider, ignoredActor)) return false;
             }
 
-            body.MovePosition(next);
-            body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, 420f * Time.fixedDeltaTime));
-            IsSwimming = swimming;
             return true;
         }
 

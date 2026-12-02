@@ -52,7 +52,8 @@ namespace StayClose.Game.Story
             if (cubBody != null) cubBody.isKinematic = true;
             GroundTilt tilt = mother.GetComponent<GroundTilt>();
             if (tilt != null) tilt.enabled = false;
-            Transform rig = mother.transform.Find("FoxRig");
+            Animator motherAnimator = mother.GetComponentInChildren<Animator>();
+            Transform rig = motherAnimator != null ? motherAnimator.transform.Find("FoxRig") : null;
 
             Vector3 position = landing;
             if (cub != null) cub.transform.SetPositionAndRotation(GroundAt(terrain, position + cubOffset), facing);
@@ -113,7 +114,8 @@ namespace StayClose.Game.Story
                 yield return BringCubCloser(cub.transform, cubMovement, camera, terrain, eye, close);
                 motherEye = eye;
                 gazeWeight = 0f;
-                cubHead = cub.transform.Find("FoxRig/RootBone/Pelvis/Chest/Neck/Head");
+                Animator cubAnimator = cub.GetComponentInChildren<Animator>();
+                cubHead = cubAnimator != null ? cubAnimator.transform.Find("FoxRig/RootBone/Pelvis/Chest/Neck/Head") : null;
             }
             else
             {
@@ -149,7 +151,7 @@ namespace StayClose.Game.Story
             float held = 0f;
             while (held < 0.8f)
             {
-                held = Input.GetKey(KeyCode.Escape) ? held + Time.unscaledDeltaTime : 0f;
+                held = GameInput.IsEscapeHeld() ? held + Time.unscaledDeltaTime : 0f;
                 if (creditList != null)
                     creditList.anchoredPosition = Vector2.MoveTowards(creditList.anchoredPosition,
                         Vector2.up * creditTravel, 30f * Time.unscaledDeltaTime);

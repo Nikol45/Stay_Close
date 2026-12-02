@@ -2,7 +2,6 @@
 
 using System;
 using System.IO;
-using System.Collections;
 using System.Collections.Generic;
 using StayClose.Game.Data;
 using StayClose.Game.Den;
@@ -51,8 +50,6 @@ namespace StayClose.Game.Save
         private HunterController hunter;
         private SaveData latestCheckpoint;
         private bool startingScene;
-        private Coroutine previewCapture;
-        internal bool IsCapturingPreview => previewCapture != null;
         private static bool checkpointRequested;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -169,9 +166,9 @@ namespace StayClose.Game.Save
 
             SaveData data = CreateSaveData();
             data.ravineCheckpoint = checkpoint;
-            Camera camera = Camera.main;
-            if (camera != null && camera.TryGetComponent(out PlayerCamera playerCamera))
-                data.preview = playerCamera.GetSavePreview(checkpoint == RavineCheckpoint.None);
+            if (checkpoint != RavineCheckpoint.None && Camera.main is Camera camera
+                && camera.TryGetComponent(out PlayerCamera playerCamera))
+                data.preview = playerCamera.GetCheckpointView();
             if (checkpoint == RavineCheckpoint.Entrance)
             {
                 data.ravineEntryPlayerStats = entryPlayerStats;
@@ -182,30 +179,12 @@ namespace StayClose.Game.Save
                 && latestCheckpoint.ravineCheckpoint != RavineCheckpoint.Entrance)
             {
                 if (!WriteSave(BeforeRavinePath, latestCheckpoint)) return false;
-                SavePreview.Copy(CheckpointFileName, Path.GetFileName(BeforeRavinePath));
             }
             if (!WriteSave(CheckpointPath, data))
                 return false;
 
             latestCheckpoint = data;
-            if (previewCapture != null) StopCoroutine(previewCapture);
-            previewCapture = null;
-            SavePreview.Delete(CheckpointFileName);
-            if (camera != null && data.preview != null)
-                previewCapture = StartCoroutine(CaptureCheckpointPreview(camera, data));
             return true;
-        }
-
-        private IEnumerator CaptureCheckpointPreview(Camera camera, SaveData data)
-        {
-            yield return new WaitForEndOfFrame();
-            if (latestCheckpoint == data && camera != null)
-            {
-                if (SavePreview.Capture(camera, data.preview, CheckpointFileName)
-                    && data.ravineCheckpoint == RavineCheckpoint.None)
-                    SavePreview.Copy(CheckpointFileName, "menu-den.json");
-            }
-            previewCapture = null;
         }
 
         internal void CancelRavineEntranceCheckpoint()
@@ -217,7 +196,6 @@ namespace StayClose.Game.Save
                 if (WriteSave(CheckpointPath, previous))
                 {
                     latestCheckpoint = previous;
-                    SavePreview.Copy(Path.GetFileName(BeforeRavinePath), CheckpointFileName);
                 }
                 return;
             }
@@ -321,6 +299,7 @@ namespace StayClose.Game.Save
                 selectedInventorySlot = playerInventory != null ? playerInventory.SelectedSlot : 0,
                 hasDen = den != null,
                 storage = den != null ? den.GetStorage().CaptureState() : null,
+                storageFeedingHintSeen = den != null && den.StorageFeedingHintSeen,
                 denUpgrades = den != null && den.Upgrades != null ? den.Upgrades.CaptureState() : new DenUpgradesSaveData(),
                 hasPlayerUpgrades = playerUpgrades != null,
                 playerUpgrades = playerUpgrades != null ? playerUpgrades.CaptureState() : null,
@@ -392,6 +371,7 @@ namespace StayClose.Game.Save
                     den.GetStorage().Clear();
                     if (den.Upgrades != null) den.Upgrades.RestoreState(data.denUpgrades);
                     den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
+                    den.StorageFeedingHintSeen = data.storageFeedingHintSeen;
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
                 if (HasPreySpawner) preySpawner.RestoreState(data.prey);
@@ -422,24 +402,6 @@ namespace StayClose.Game.Save
             return true;
         }
 
-        public bool TrySaveManual()
-        {
-            if (cubCare != null) cubCare.StopNursing();
-            if (!isActiveAndEnabled || !CanSaveProgress || den == null || !den.CanSaveManually()) return false;
-            var previous = GetManualHistory();
-            SaveData data = CreateSaveData();
-            if (previous.Count > 0) data.savedAtUtcTicks = Math.Max(data.savedAtUtcTicks, previous[0].SavedAtUtcTicks + 1);
-            string path = Path.Combine(Application.persistentDataPath, "manual-" + Guid.NewGuid().ToString("N") + ".json");
-            if (!WriteSave(path, data)) return false;
-            // prune history only after the new save is written and verified
-            for (int i = ManualHistoryCount - 1; i < previous.Count; i++)
-            {
-                try { File.Delete(Path.Combine(Application.persistentDataPath, previous[i].Id)); }
-                catch (Exception exception) { Debug.LogWarning("Stare ulozenie sa nepodarilo odstranit: " + exception.Message, this); }
-            }
-            return true;
-        }
-
         public List<SaveEntry> GetLoadEntries()
         {
             var history = GetManualHistory();
@@ -452,7 +414,7 @@ namespace StayClose.Game.Save
         public bool TryRestoreSelected(string id)
         {
             if (cubCare != null) cubCare.StopNursing();
-            if (!isActiveAndEnabled || HasFailed || den == null || !den.CanSaveManually()) return false;
+            if (!isActiveAndEnabled || !CanSaveProgress || (den != null && den.IsSleeping)) return false;
             // accept only an entry from the save list
             SaveEntry selected = GetLoadEntries().Find(entry => entry.Id == id);
             if (selected == null || !TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data))
@@ -557,8 +519,6 @@ namespace StayClose.Game.Save
                 File.Delete(CheckpointPath);
             if (File.Exists(BeforeRavinePath))
                 File.Delete(BeforeRavinePath);
-            SavePreview.Delete(CheckpointFileName);
-            SavePreview.Delete(Path.GetFileName(BeforeRavinePath));
         }
 
         private bool WriteSave(string path, SaveData data)

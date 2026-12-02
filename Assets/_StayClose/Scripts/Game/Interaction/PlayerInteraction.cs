@@ -79,7 +79,7 @@ namespace StayClose.Game.Interaction
         public PlayerStats GetPlayerStats() => playerStats;
         public PlayerInventory GetInventory() => inventory;
         public Interactable GetTarget() => currentTarget;
-        public string GetPrompt() => HasSharedDenPrompt() ? "E - Brloh    F - Mláďa"
+        public string GetPrompt() => HasSharedDenPrompt() ? "E - Brloh    F - Nakojiť"
             : currentTarget != null ? currentTarget.GetPrompt(this) : string.Empty;
 
         public bool TryInteract()

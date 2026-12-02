@@ -476,19 +476,12 @@ namespace StayClose.Game.Player
             ResetFollow();
         }
 
-        internal SavePreviewData GetSavePreview(bool overview) => new SavePreviewData
+        internal SavePreviewData GetCheckpointView() => new SavePreviewData
         {
-            position = overview ? authoredPosition : transform.position,
-            rotation = overview ? authoredRotation : transform.rotation,
-            fieldOfView = overview ? authoredFieldOfView : viewCamera.fieldOfView
+            position = transform.position,
+            rotation = transform.rotation,
+            fieldOfView = viewCamera.fieldOfView
         };
-
-        private bool capturingPreview;
-        internal void SetPreviewCapture(bool active)
-        {
-            capturingPreview = active;
-            if (active) RestoreBody();
-        }
 
         internal void CancelIntro() => introView = false;
 
@@ -535,7 +528,7 @@ namespace StayClose.Game.Player
 
         private void BeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (camera != viewCamera || storyView || introView || capturingPreview || !firstPerson || target == null)
+            if (camera != viewCamera || storyView || introView || !firstPerson || target == null)
                 return;
 
             if (bodyTarget != target)

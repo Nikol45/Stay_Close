@@ -32,9 +32,12 @@ namespace StayClose.Game.Den
         private DayTransitionScreen dayTransition;
         private StormJourney stormJourney;
         private GameHUD stormFadeHud;
+        private GameHUD hud;
         private DenUpgrades upgrades;
         private float appliedDecayRate = -1f;
         public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
+        internal bool StorageFeedingHintSeen { get; set; }
+        internal bool CanShelter => stormJourney != null && stormJourney.CanShelter;
 
         public ItemContainer GetStorage()
         {
@@ -54,50 +57,42 @@ namespace StayClose.Game.Den
             && (playerAnimation == null || !playerAnimation.IsBusy)
             && IsPlayerInside();
 
-        public bool TryTransfer(PlayerInventory caller, bool toStorage, int slot, int quantity)
+        internal bool TryTransferToStorage(PlayerInventory caller, int slot)
         {
             if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
-            ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
-            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
-            return source.TryTransferTo(target, slot, quantity);
-        }
-        public bool TryTransferAll(PlayerInventory caller, bool toStorage)
-        {
-            if (caller != inventory || !CanOpenMenu())
-                return false;
-
-            UpdateFreshness();
-            ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
-            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
-            var selection = new System.Collections.Generic.List<ItemInstance>();
-            for (int slot = 0; slot < source.GetCapacity(); slot++)
-            {
-                foreach (ItemInstance item in source.GetSlot(slot))
-                {
-                    selection.Add(item);
-                }
-            }
-            return source.TryTransferItemsTo(target, selection);
-        }
-
-        public bool TryEatFromStorage(int slot)
-        {
-            if (!CanOpenMenu()) return false;
-            UpdateFreshness();
-            var item = GetStorage().GetOldestFood(slot);
-            if (item == null || !storage.TryRemove(item)) return false;
-            playerStats.ApplyFood(item.GetDefinition());
+            ItemContainer source = inventory.GetContainer();
+            var pieces = source.GetSelection(slot, source.GetSlot(slot).Count);
+            if (pieces == null) return false;
+            ItemContainer target = GetStorage();
+            while (pieces.Count > 0 && !target.CanAdd(pieces))
+                pieces.RemoveAt(pieces.Count - 1);
+            if (pieces.Count == 0 || !source.TryTransferItemsTo(target, pieces)) return false;
+            if (pieces[0].IsFood()) AnnounceStorageFood();
             return true;
         }
-        public bool TryMoveToSlot(PlayerInventory caller, bool fromStorage, bool toStorage,
-            System.Collections.Generic.IReadOnlyList<ItemInstance> pieces, int index)
+
+        internal bool TryMoveSupply(PlayerInventory caller, bool fromStorage, bool toStorage, int targetSlot,
+            IReadOnlyList<ItemInstance> pieces)
         {
             if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
-            return (fromStorage ? GetStorage() : inventory.GetContainer()).TryTransferItemsToSlot(
-                toStorage ? GetStorage() : inventory.GetContainer(), index, pieces);
+            ItemContainer source = fromStorage ? GetStorage() : inventory.GetContainer();
+            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
+            if (!source.TryTransferItemsToSlot(target, targetSlot, pieces)) return false;
+            if (toStorage && !fromStorage && pieces[0].IsFood()) AnnounceStorageFood();
+            return true;
         }
+
+        private void AnnounceStorageFood()
+        {
+            if (StorageFeedingHintSeen || cub == null || !cub.TryGetComponent(out CubCare care) || !care.CanEatSolidFood)
+                return;
+            StorageFeedingHintSeen = true;
+            const string message = "Mláďa sa môže najesť zo zásob.";
+            if (denPanel == null || !denPanel.ShowSuppliesMessage(message)) hud?.ShowSubtitle(message);
+        }
+
         private void OnDestroy() { if (decay != null) decay.UnregisterContainer(storage); }
 
         private PlayerStats playerStats;
@@ -165,6 +160,7 @@ namespace StayClose.Game.Den
             denPanel = GetComponent<DenPanel>();
             dayTransition = GetComponent<DayTransitionScreen>();
             stormJourney = FindFirstObjectByType<StormJourney>();
+            hud = FindFirstObjectByType<GameHUD>();
             SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
 
             if (playerBody == null || playerBody.isTrigger)
@@ -180,9 +176,37 @@ namespace StayClose.Game.Den
         internal bool IsNearEntrance(Vector3 position, float range) => entranceTarget != null
             && (entranceTarget.ClosestPoint(position) - position).sqrMagnitude <= range * range;
 
+        internal bool IsCubInside()
+        {
+            if (cub == null || sleepZone == null || !sleepZone.enabled || !sleepZone.gameObject.activeInHierarchy)
+                return false;
+            Vector3 position = cub.transform.position;
+            return (sleepZone.ClosestPoint(position) - position).sqrMagnitude <= 0.000001f;
+        }
+
+        internal string GetSleepSuppliesSummary()
+        {
+            if (CanShelter) return "Líšky si ľahnú v brlohu, kým ich zobudí búrka.";
+            const string intro = "Na pár týždňov si oddýchneme v brlohu.";
+            var amounts = new Dictionary<string, int>();
+            foreach (ItemInstance item in GetStoredFood())
+            {
+                string name = item.GetDefinition().DisplayName;
+                amounts.TryGetValue(name, out int amount);
+                amounts[name] = amount + 1;
+            }
+            if (amounts.Count == 0) return intro + "\nV zásobách nie je jedlo.";
+
+            var portions = new List<string>();
+            foreach (var portion in amounts)
+                portions.Add($"{portion.Key} ×{portion.Value}");
+            return intro + "\nZo zásob sa spotrebuje:\n" + string.Join(" · ", portions);
+        }
+
         public override bool CanInteract(PlayerInteraction player)
         {
             return isActiveAndEnabled &&
+                denPanel != null && denPanel.IsAvailable &&
                 player != null &&
                 player.isActiveAndEnabled &&
                 player.GetPlayerStats() == playerStats &&
@@ -249,7 +273,7 @@ namespace StayClose.Game.Den
                 dayProgression != null && dayProgression.isActiveAndEnabled &&
                 sleepZone != null && sleepZone.isTrigger &&
                 lastSleepFrame != Time.frameCount &&
-                IsPlayerInside() && (dayProgression.CanEndDay() || (stormJourney != null && stormJourney.CanShelter));
+                IsPlayerInside() && (dayProgression.CanEndDay() || CanShelter);
         }
 
         public bool TrySleep()
@@ -266,7 +290,7 @@ namespace StayClose.Game.Den
             }
 
             isSleeping = true;
-            bool sheltering = stormJourney != null && stormJourney.CanShelter;
+            bool sheltering = CanShelter;
             if (sheltering) stormJourney.BeginShelterStorm();
             StartNight();
             clockWasRunning = clock.IsRunning();
@@ -294,8 +318,7 @@ namespace StayClose.Game.Den
             yield return new WaitForSeconds(1.1f);
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
 
-            saveManager.TryCreateCheckpoint();
-            yield return new WaitWhile(() => saveManager.IsCapturingPreview);
+            bool saved = saveManager.TryCreateCheckpoint();
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
 
             EndNight();
@@ -306,6 +329,7 @@ namespace StayClose.Game.Den
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
                 yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.IsBusy);
             FinishSleep();
+            if (saved && !HasFailed) hud?.ShowSubtitle("Hra uložená");
         }
 
         private IEnumerator SleepRoutine()
@@ -333,8 +357,7 @@ namespace StayClose.Game.Den
             if (dayTransition != null && dayTransition.TryShow(dayProgression.GetCurrentDay()))
                 yield return new WaitWhile(() => dayTransition.IsOpen);
             // create the checkpoint after choosing an upgrade so the earned point is saved
-            saveManager.TryCreateCheckpoint();
-            yield return new WaitWhile(() => saveManager.IsCapturingPreview);
+            bool saved = saveManager.TryCreateCheckpoint();
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
             EndNight();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
@@ -343,6 +366,11 @@ namespace StayClose.Game.Den
                 yield return new WaitUntil(() => !CanContinueSleep() || playerAnimation == null || !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
             }
             FinishSleep();
+            if (!HasFailed)
+            {
+                string week = DayProgression.WeekLabel(dayProgression.GetCurrentDay());
+                hud?.ShowSubtitle(saved ? week + "\nHra uložená" : week);
+            }
         }
 
         internal void WakeAtStart() => BeginWaking(false, true);
@@ -396,10 +424,12 @@ namespace StayClose.Game.Den
                 ConsumeStoredFood();
         }
 
-        // consume stored food during skipped days while keeping materials and upgrades
+        private List<ItemInstance> GetStoredFood() => GetStorage().GetItems().FindAll(item => item.IsFood() && !item.IsSpoiled());
+
+        // consume stored food during skipped weeks while keeping materials and upgrades
         private void ConsumeStoredFood()
         {
-            List<ItemInstance> food = GetStorage().GetItems().FindAll(item => item.IsFood());
+            List<ItemInstance> food = GetStoredFood();
             if (food.Count > 0)
                 GetStorage().TryRemoveRange(food);
         }

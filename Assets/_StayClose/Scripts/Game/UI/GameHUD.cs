@@ -9,6 +9,7 @@ using StayClose.Game.Save;
 using System.Collections;
 using System.Collections.Generic;
 using StayClose.Game.Interaction;
+using StayClose.Game.Inventory;
 using StayClose.Game.Cub;
 using StayClose.Game.Story;
 using UnityEngine.EventSystems;
@@ -69,10 +70,15 @@ namespace StayClose.Game.UI
         private PlayerUpgrades playerUpgrades;
         private readonly List<UpgradeIcon> upgradeIcons = new List<UpgradeIcon>();
         private readonly Vector3[] tooltipCorners = new Vector3[4];
-        private UpgradeIcon tooltipIcon;
+        private readonly List<(RectTransform Rect, string Text)> statusTips = new();
+        private PlayerInventory playerInventory;
+        private RectTransform overloadIcon;
+        private Texture2D overloadTexture;
+        private Sprite overloadSprite;
+        internal static readonly Color OverloadColor = new Color32(255, 158, 53, 255);
         private int upgradeIconVersion = -1;
-        private RectTransform upgradeTooltip;
-        private Text upgradeTooltipText;
+        private RectTransform statusTooltip;
+        private Text statusTooltipText;
         private const float SubtitleDuration = 5f;
         private StoryController story;
         private Text objectiveText;
@@ -100,6 +106,7 @@ namespace StayClose.Game.UI
             if (playerStats != null)
             {
                 interaction = playerStats.GetComponent<PlayerInteraction>();
+                playerInventory = playerStats.GetComponent<PlayerInventory>();
                 playerUpgrades = playerStats.GetComponent<PlayerUpgrades>();
             }
             Font font = UIFactory.FindFont(this);
@@ -107,7 +114,8 @@ namespace StayClose.Game.UI
             if (font != null && screen != null)
             {
                 CreateDeathScreen(font, screen);
-                CreateUpgradeIcons(font, screen);
+                CreateUpgradeIcons();
+                CreateStatusTooltip(font, screen);
                 CreateStoryTexts(font);
                 if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
             }
@@ -185,7 +193,7 @@ namespace StayClose.Game.UI
                 nursingFill.rectTransform.anchorMax = new Vector2(cubCare.NursingProgress, 1f);
                 careText.text = nursing ? "Kojenie   E / pohyb: ukončiť" : cubCare.Message;
             }
-            RefreshUpgradeTooltip();
+            RefreshStatusTooltip();
             if (!showAimCircle)
             {
                 if (aimCircle != null && aimCircle.gameObject.activeSelf)
@@ -229,10 +237,12 @@ namespace StayClose.Game.UI
                 Destroy(aimSprite);
             if (aimTexture != null)
                 Destroy(aimTexture);
+            if (overloadSprite != null) Destroy(overloadSprite);
+            if (overloadTexture != null) Destroy(overloadTexture);
             if (deathScreen != null)
                 Destroy(deathScreen.gameObject);
-            if (upgradeTooltip != null)
-                Destroy(upgradeTooltip.gameObject);
+            if (statusTooltip != null)
+                Destroy(statusTooltip.gameObject);
         }
 
         private bool EnsureMessageLayer()
@@ -276,8 +286,7 @@ namespace StayClose.Game.UI
         private void OnDisable()
         {
             if (messageLayer != null) messageLayer.gameObject.SetActive(false);
-            if (upgradeTooltip != null) upgradeTooltip.gameObject.SetActive(false);
-            tooltipIcon = null;
+            if (statusTooltip != null) statusTooltip.gameObject.SetActive(false);
             // This image is reparented to the canvas, outside the hidden HUD root.
             if (bloodVignette != null)
             {
@@ -335,6 +344,8 @@ namespace StayClose.Game.UI
             if (satietyRing != null) { satietyRing.fillAmount = sPct; UpdateFillColor(satietyRing, origSatiety, sPct); }
             if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; UpdateFillColor(hydrationRing, origHydration, hyPct); }
             if (energyRing != null) { energyRing.fillAmount = ePct; UpdateFillColor(energyRing, origEnergy, ePct); }
+            if (overloadIcon != null)
+                overloadIcon.gameObject.SetActive(playerInventory.GetCarriedWeight() > playerInventory.CarryingCapacityKg);
             RefreshUpgradeIcons();
 
             // handle low health screen fade
@@ -509,9 +520,14 @@ namespace StayClose.Game.UI
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false)) return;
 
-            objectiveText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(-28, -28), new Vector2(380, 180), 17, TextAnchor.UpperRight);
+            objectiveText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(-32, -32), new Vector2(520, 260), 24, TextAnchor.UpperRight);
             objectiveText.rectTransform.anchorMin = objectiveText.rectTransform.anchorMax = new Vector2(1, 1);
             objectiveText.rectTransform.pivot = new Vector2(1, 1);
+            objectiveText.color = Color.white;
+            objectiveText.lineSpacing = 1.15f;
+            var objectiveOutline = objectiveText.gameObject.AddComponent<Outline>();
+            objectiveOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            objectiveOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
             subtitleText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(0, 150), new Vector2(900, 60), 20);
             subtitleText.rectTransform.anchorMin = subtitleText.rectTransform.anchorMax = new Vector2(0.5f, 0);
@@ -527,17 +543,17 @@ namespace StayClose.Game.UI
         {
             if (objectiveText == null) return;
 
-            string text = "Deň " + story.CurrentDay;
+            string text = StayClose.Game.World.DayProgression.WeekLabel(story.CurrentDay);
             DayTask task = story.CurrentObjective;
             if (task != null)
-                text += "\n<b>" + task.Title + "</b>\n" + task.Description;
+                text += "\n<size=28><b>" + task.Title + "</b></size>\n" + task.Description;
             else if (story.CanSleep)
-                text += "\n<b>" + story.SleepMessage + "</b>";
+                text += "\n<size=28><b>" + story.SleepMessage + "</b></size>";
 
             objectiveText.text = text;
         }
 
-        private void ShowSubtitle(string text)
+        internal void ShowSubtitle(string text)
         {
             if (subtitleText == null) return;
             if (subtitleRoutine != null) StopCoroutine(subtitleRoutine);
@@ -553,7 +569,7 @@ namespace StayClose.Game.UI
             subtitleRoutine = null;
         }
 
-        private void CreateUpgradeIcons(Font font, Canvas canvas)
+        private void CreateUpgradeIcons()
         {
             if (playerUpgrades == null || healthSlider == null) return;
             var bar = (RectTransform)healthSlider.transform;
@@ -567,13 +583,32 @@ namespace StayClose.Game.UI
                 RectTransform icon = UIFactory.Box(upgrade.name, row, Vector2.zero, new Vector2(30, 30), Color.white, false);
                 icon.GetComponent<Image>().sprite = upgrade.Icon;
                 upgradeIcons.Add(new UpgradeIcon { Data = upgrade, Rect = icon });
+                statusTips.Add((icon, upgrade.DisplayName + "\n" + upgrade.Description));
             }
 
-            upgradeTooltip = UIFactory.Box("UpgradeTooltip", canvas.transform, Vector2.zero, new Vector2(320, 74), UIFactory.WindowColor, false);
-            upgradeTooltip.pivot = new Vector2(0f, 1f);
-            UIFactory.Border(upgradeTooltip, UIFactory.MutedTextColor, 1f);
-            upgradeTooltipText = UIFactory.Label(upgradeTooltip, font, string.Empty, Vector2.zero, new Vector2(300, 66), 15, TextAnchor.MiddleLeft);
-            upgradeTooltip.gameObject.SetActive(false);
+        }
+
+        private void CreateStatusTooltip(Font font, Canvas canvas)
+        {
+            CreateOverloadIcon();
+            AddStatusTip(healthSlider, "HealthSymbol", "Zdravie matky", "Pri vyčerpaných potrebách zdravie klesá.");
+            AddStatusTip(staminaSlider, "StaminaSymbol", "Stamina", "Spotrebúva sa pri šprinte, skoku a ďalších akciách.");
+            AddStatusTip(satietyRing, "Sýtosť matky", "Dopĺňa sa jedením.");
+            AddStatusTip(hydrationRing, "Hydratácia matky", "Dopĺňa sa pitím a potravou s obsahom vody.");
+            AddStatusTip(energyRing, "Odpočinok", "Ubúda pri námahe a kojení. Obnovuje sa spánkom.");
+            AddStatusTip(cubHealthSlider, "HealthSymbol", "Zdravie mláďaťa", "Pri vyčerpaných potrebách zdravie klesá.");
+            AddStatusTip(cubSatietyRing, "Sýtosť mláďaťa", "Dopĺňa sa mliekom alebo pevnou potravou podľa veku.");
+            AddStatusTip(cubHydrationRing, "Hydratácia mláďaťa", "Ukazuje, koľko vody má mláďa.");
+            if (transform.Find("PlayerPortrait") is RectTransform playerPortrait)
+                statusTips.Add((playerPortrait, "Matka"));
+            if (cubNeeds != null && cubNeeds.transform.Find("CubPortrait") is RectTransform cubPortrait)
+                statusTips.Add((cubPortrait, "Mláďa"));
+
+            statusTooltip = UIFactory.Box("HUDTooltip", canvas.transform, Vector2.zero, new Vector2(320, 74), UIFactory.WindowColor, false);
+            statusTooltip.pivot = new Vector2(0f, 1f);
+            UIFactory.Border(statusTooltip, UIFactory.MutedTextColor, 1f);
+            statusTooltipText = UIFactory.Label(statusTooltip, font, string.Empty, Vector2.zero, new Vector2(300, 66), 15, TextAnchor.MiddleLeft);
+            statusTooltip.gameObject.SetActive(false);
         }
 
         private void RefreshUpgradeIcons()
@@ -591,32 +626,80 @@ namespace StayClose.Game.UI
             }
         }
 
-        private void RefreshUpgradeTooltip()
+        private void AddStatusTip(Graphic icon, string title, string description)
         {
-            if (upgradeTooltip == null) return;
-            UpgradeIcon hovered = null;
-            if (gameController != null && gameController.IsInventoryOpen && !gameController.IsPaused)
+            if (icon != null) statusTips.Add(((RectTransform)icon.transform.parent, title + "\n" + description));
+        }
+
+        private void AddStatusTip(Slider bar, string symbolName, string title, string description)
+        {
+            if (bar == null) return;
+            string text = title + "\n" + description;
+            if (bar.transform.Find(symbolName) is RectTransform symbol)
+                statusTips.Add((symbol, text));
+            statusTips.Add(((RectTransform)bar.transform, text));
+        }
+
+        private void CreateOverloadIcon()
+        {
+            if (staminaSlider == null || playerInventory == null) return;
+
+            var bar = (RectTransform)staminaSlider.transform;
+            overloadIcon = UIFactory.Box("OverloadIcon", bar, Vector2.zero, new Vector2(26f, 26f), Color.white, false);
+            overloadIcon.anchorMin = overloadIcon.anchorMax = new Vector2(1f, 0.5f);
+            overloadIcon.anchoredPosition = new Vector2(16f, 0f);
+
+            const int size = 64;
+            overloadTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            overloadTexture.wrapMode = TextureWrapMode.Clamp;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
             {
-                foreach (UpgradeIcon icon in upgradeIcons)
+                for (int x = 0; x < size; x++)
                 {
-                    if (icon.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(icon.Rect, Input.mousePosition, null))
-                        hovered = icon;
+                    float dx = Mathf.Abs(x - 31.5f);
+                    float radius = Vector2.Distance(new Vector2(x, y), new Vector2(31.5f, 31.5f));
+                    float handleRadius = Vector2.Distance(new Vector2(x, y), new Vector2(31.5f, 40f));
+                    bool body = y >= 16 && y <= 35 && dx <= Mathf.Lerp(15f, 9f, (y - 16f) / 19f);
+                    bool handle = handleRadius >= 4f && handleRadius <= 8f;
+                    Color color = body || handle ? Color.black : OverloadColor;
+                    color.a = Mathf.Clamp01(30.5f - radius);
+                    pixels[y * size + x] = color;
                 }
             }
-            if (tooltipIcon != hovered)
+
+            overloadTexture.SetPixels32(pixels);
+            overloadTexture.Apply(false, true);
+            overloadSprite = Sprite.Create(overloadTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            overloadIcon.GetComponent<Image>().sprite = overloadSprite;
+            overloadIcon.gameObject.SetActive(false);
+            statusTips.Add((overloadIcon, "Preťažená\nNáklad znižuje maximum staminy a zvyšuje jej spotrebu."));
+        }
+
+        private void RefreshStatusTooltip()
+        {
+            if (statusTooltip == null) return;
+
+            if (Cursor.visible && Cursor.lockState != CursorLockMode.Locked
+                && gameController != null && gameController.CanUseInventoryShortcuts && !gameController.IsPaused
+                && GameInput.TryReadPointerPosition(out Vector2 position))
             {
-                tooltipIcon = hovered;
-                upgradeTooltip.gameObject.SetActive(hovered != null);
-                if (hovered != null)
+                foreach (var tip in statusTips)
                 {
-                    upgradeTooltipText.text = hovered.Data.DisplayName + "\n" + hovered.Data.Description;
-                    upgradeTooltip.SetAsLastSibling();
+                    if (!tip.Rect.gameObject.activeInHierarchy
+                        || !RectTransformUtility.RectangleContainsScreenPoint(tip.Rect, position, null))
+                        continue;
+
+                    statusTooltip.gameObject.SetActive(true);
+                    if (statusTooltipText.text != tip.Text) statusTooltipText.text = tip.Text;
+                    statusTooltip.SetAsLastSibling();
+                    tip.Rect.GetWorldCorners(tooltipCorners);
+                    statusTooltip.position = tooltipCorners[0];
+                    statusTooltip.anchoredPosition += new Vector2(0f, -8f);
+                    return;
                 }
             }
-            if (hovered == null) return;
-            hovered.Rect.GetWorldCorners(tooltipCorners);
-            upgradeTooltip.position = tooltipCorners[0];
-            upgradeTooltip.anchoredPosition += new Vector2(0f, -8f);
+            statusTooltip.gameObject.SetActive(false);
         }
     }
 }

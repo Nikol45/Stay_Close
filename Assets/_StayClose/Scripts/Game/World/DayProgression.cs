@@ -29,6 +29,8 @@ namespace StayClose.Game.World
             return currentDay;
         }
 
+        public static string WeekLabel(int day) => (Mathf.Clamp((day - 1) / 3, 0, 3) + 1) + ". týždeň";
+
         public ProgressSaveData CaptureState()
         {
             return new ProgressSaveData { currentDay = currentDay };

@@ -113,7 +113,7 @@ namespace StayClose.Game.UI
 
         private void RefreshSelection()
         {
-            Color color = panel.IsSelected(slotIndex, false) ? panel.HoverFrameColor : panel.FrameColor;
+            Color color = panel.IsSelected(slotIndex) ? panel.HoverFrameColor : panel.FrameColor;
             for (int i = 0; i < borders.Length; i++)
                 borders[i].color = color;
         }

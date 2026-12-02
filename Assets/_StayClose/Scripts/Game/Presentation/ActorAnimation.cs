@@ -185,7 +185,7 @@ namespace StayClose.Game.Presentation
         internal static void BlendToAction(Animator target, string state, float duration) =>
             target.CrossFadeInFixedTime("Base Layer." + state, duration, 0);
 
-        internal bool TryStartNursing()
+        internal bool TryStartNursing(bool mirrored)
         {
             if (!animator || !animator.isActiveAndEnabled
                 || !HasActionState(animator, NursingLayDownState)
@@ -193,8 +193,24 @@ namespace StayClose.Game.Presentation
                 return false;
 
             nursing = true;
+            SetVisualMirror(animator, mirrored);
             BlendToAction(animator, NursingLayDownState, 0.15f);
             return true;
+        }
+
+        internal void SwitchToMirroredNursing()
+        {
+            SetVisualMirror(animator, true);
+            animator.Play("Base Layer." + NursingLayDownState, 0, 0f);
+        }
+
+        // Reflect above the animator so clip curves cannot overwrite the scale.
+        internal static void SetVisualMirror(Animator target, bool mirrored)
+        {
+            Transform visual = target.transform.parent;
+            Vector3 scale = visual.localScale;
+            scale.x = Mathf.Abs(scale.x) * (mirrored ? -1f : 1f);
+            visual.localScale = scale;
         }
 
         internal void EnterNursingPose() => BlendToAction(animator, NursingMotherState, 0.18f);
@@ -259,7 +275,11 @@ namespace StayClose.Game.Presentation
             IsBusy = false;
             IsSleeping = false;
             wakingUp = false;
-            nursing = false;
+            if (nursing)
+            {
+                SetVisualMirror(animator, false);
+                nursing = false;
+            }
             if (playerController != null)
                 playerController.SetMovementLocked(false);
         }

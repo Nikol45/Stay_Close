@@ -1,0 +1,64 @@
+using StayClose.Game.Core;
+using StayClose.Game.Inventory;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace StayClose.Game.UI
+{
+    public sealed class DenSupplySlot : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        [SerializeField] private Image icon;
+        [SerializeField] private Text count;
+        [SerializeField] private Text weight;
+        [SerializeField] private Image freshness;
+
+        private DenMenu menu;
+        internal int Index { get; private set; }
+        internal bool InStorage { get; private set; }
+
+        internal void Initialize(DenMenu owner, int index, bool storage)
+        {
+            menu = owner;
+            Index = index;
+            InStorage = storage;
+        }
+
+        internal void Refresh(ItemContainer container)
+        {
+            gameObject.SetActive(Index < container.GetCapacity());
+            var stack = container.GetSlot(Index);
+            ItemInstance food = container.GetOldestFood(Index);
+            ItemInstance item = food ?? (stack.Count > 0 ? stack[0] : null);
+            icon.sprite = item?.GetDefinition().Icon;
+            icon.enabled = icon.sprite != null;
+            count.text = stack.Count > 0 ? stack.Count.ToString() : string.Empty;
+            weight.text = item != null ? $"{DenMenu.Weight(item.GetDefinition().Weight * stack.Count)} kg" : string.Empty;
+            freshness.transform.parent.gameObject.SetActive(food != null);
+            if (food != null)
+            {
+                float value = food.GetFreshness01();
+                freshness.rectTransform.anchorMax = new Vector2(value, 1f);
+                freshness.color = Color.Lerp(new Color(0.85f, 0.32f, 0.18f), new Color(0.45f, 0.72f, 0.36f), value);
+            }
+        }
+
+        public void OnPointerClick(PointerEventData data)
+        {
+            if (data.button == PointerEventData.InputButton.Right && GameInput.IsSprintHeld()) menu.QuickStore(this);
+        }
+
+        public void OnBeginDrag(PointerEventData data)
+        {
+            if (data.button == PointerEventData.InputButton.Left) menu.BeginDrag(this, data.position);
+        }
+
+        public void OnDrag(PointerEventData data) => menu.MoveDrag(this, data.position);
+
+        public void OnEndDrag(PointerEventData data)
+        {
+            GameObject target = data.pointerCurrentRaycast.gameObject;
+            menu.Drop(this, target != null ? target.GetComponentInParent<DenSupplySlot>() : null);
+        }
+    }
+}

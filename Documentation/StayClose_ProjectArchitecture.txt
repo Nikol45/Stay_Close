@@ -37,7 +37,7 @@ Inventár a interakcie
 - PlayerInventory: papuľa, hmotnosť, zdvihnutie, jedenie a položenie. WorldItem: predmet na zemi.
 - Interactable: základ interakcie. PlayerInteraction: výber cieľa v dosahu a obsluha držanej akcie.
 - WaterSource: pitie. Hideout: skrýša. Trap: pasca.
-- DenController: brloh, spánok a vlastníctvo skladu. DenStorageInteractable: samostatný prístup ku skladu. DenUpgrades: účinky a cieľovo stavba vylepšení.
+- DenController: brloh, spánok a vlastníctvo skladu. DenUpgrades: stavba a účinky vylepšení.
 
 Svet a príbeh
 - WorldController: loot a zmeny sveta. WorldState: trvalé záznamy sveta.
@@ -48,7 +48,7 @@ Svet a príbeh
 Ukladanie a prezentácia
 - SaveManager/SaveData: bezpečný zápis, validácia a obnova priebehu.
 - GameHUD: potreby a ukazovatele. InventoryPanel: napojenie kontajnerov. InventoryWindow, InventorySlot a InventoryDragTarget: zobrazenie a ovládanie obsahu.
-- DenPanel: menu brloha a Save/Load. MenuController: hlavné menu, pauza a nastavenia. Nová hra otvorí SharedWorld. MenuSavePreview zobrazí uložené snímky checkpointov bez načítania hernej scény; pri brlohu sa snímka zachytí pred zobudením líšok. Po načítaní hry hlavné menu ukáže cez svoj otvor živú scénu a otvor sa zväčšuje spolu s pohybom kamery.
+- DenPanel a DenMenu otvárajú menu brloha. MenuController riadi hlavné menu, pauzu a nastavenia, PauseSavePanel uloženie a načítanie v pauze. Nová hra otvorí SharedWorld. MenuSavePreview zobrazí uložené snímky checkpointov bez načítania hernej scény; pri brlohu sa snímka zachytí pred zobudením líšok. Po načítaní hry hlavné menu ukáže cez svoj otvor živú scénu a otvor sa zväčšuje spolu s pohybom kamery.
 - TutorialController/ControlsPanel: pomoc a skratky. InteractionPromptUI: dostupná interakcia.
 - ActorAnimation: stavy Animatora a tempo klipov podľa vstupu. GroundTilt: plynulý náklon vizuálu matky podľa zeme. AudioController: zvuky a herný hluk. SubtitleController: titulky. SoundIndicator: smer šuchotu koristi.
 - Editorové nástroje upravujú assety a rozhranie, nenahrádzajú hernú logiku.
@@ -56,9 +56,9 @@ Ukladanie a prezentácia
 Aktuálne pravidlá
 
 Čas a ovládanie
-- Hrateľné dni sú 1, 4, 7 a 10. Dokončený spánok prebudí matku o 6:00 ďalšieho hrateľného dňa.
+- Interné hrateľné dni 1, 4, 7 a 10 sa hráčke zobrazia ako 1. až 4. týždeň. Bežný dokončený spánok prebudí matku o 6:00 ďalšieho hrateľného dňa.
 - Potreby, kazenie a príslušné časované stavy používajú herné sekundy GameClock. Stamina a bežná regenerácia HP matky používajú sekundy hrania.
-- Pauza zastaví simuláciu. Panely blokujú pohyb a kameru a uvoľnia kurzor. Esc zavrie inventár, brloh, sklad alebo starostlivosť o mláďa. Počas hrania otvorí pauzu.
+- Pauza zastaví simuláciu. Panely blokujú pohyb a kameru a uvoľnia kurzor. Esc v podokne brloha vráti hlavné menu brloha, odtiaľ vráti ovládanie. Počas hrania otvorí pauzu.
 - WASD pohyb, Shift šprint, Ctrl zakrádanie, Space skok, V pohľad, C čuch. Fyzikálny pohyb prebieha vo FixedUpdate.
 - Pri prechode po pevnom kmeni sa matka môže cez W iba zakrádať, A a D prenášajú váhu do strán aj pri státí. Ukazovateľ rovnováhy nahrádza bežný HUD a počas pauzy sa skryje pri zachovaní vychýlenia. Bežné akcie sú zablokované. Štatistiky oboch postáv sa pri vstupe doplnia a počas prechodu zmrazia.
 - Matka sa na mokrom kmeni zosúva na stranu svojho vychýlenia. Po vyrovnaní zabrzdí na dosiahnutom mieste.
@@ -98,9 +98,9 @@ Mláďa
 - Prvý deň klik na mláďa spustí iba kojenie. Od druhého dňa panel zobrazuje papuľu matky a slot mláďaťa, ktoré presunuté jedlo hneď zje; kojenie zostáva viditeľné, od WaterTrips je nedostupné.
 - Mláďa sedí na domovskej pozícii a otočení zo štartu scény. Po kojení sa vráti trasou príchodu a sadne si. Po dokončení zobudenia si mláďa opäť sadne.
 - Sediace mláďa nakloní hlavu po 2 s pohľadu stojacej matky do 2 m, pri voľnom výhľade a v 90° zornom poli mláďaťa. Potom sa vráti do sedu. Cooldown je 60 s.
-- Pri kojení si matka ľahne a mláďa si ľahne k jej boku hlavou k bruchu. Matka má samostatné klipy, FoxNursingCub spája ľahnutie a slučku od 3:10 pri 24 fps. Vstávanie je spoločné.
+- Pri kojení si matka ľahne na pravý bok a mláďa prichádza zľava hlavou k bruchu. Ak je ľavá trasa zablokovaná, použije sa zrkadlový variant sprava, pokiaľ je pravá trasa voľná. Matka má samostatné klipy, FoxNursingCub spája ľahnutie a slučku od 3:10 pri 24 fps. Vstávanie je spoločné.
 - Kojenie dopĺňa potreby po ľahnutí oboch podľa herného času. Platí sa iba za doplnené body. E, pohyb, strata dosahu, neplatný stav alebo nedostatok zdrojov kojenie prerušia. Doplnené body zostanú.
-- Kŕmenie spotrebuje jeden platný kus z papule alebo dostupného skladu, prednostne najskôr sa kaziaci. Štádium mení porciu sýtosti. Hydratácia je bez násobku a porcia sa nedelí.
+- Hladné mláďa, ktoré už prijíma pevnú potravu, sa v brlohu samo nakŕmi jedným platným kusom zo spoločných zásob, prednostne najskôr sa kaziacim. Štádium mení porciu sýtosti a hydratácia je bez násobku.
 - Automatická výmena modelu, nasledovanie, samostatné pitie a príbehové správanie zostávajú ďalšou prácou.
 
 Inventár, sklad a kazenie
@@ -111,20 +111,19 @@ Inventár, sklad a kazenie
 - Pokazený kus sa odstráni, ostatné nezískajú novú čerstvosť. Chladenie pôsobí iba v sklade s predvolenou mierou 0,25. Čas mimo hry sa nezapočítava.
 - Položenie mieri stredom kamery do 1 m vodorovne od matky s rozptylom 20 až 50 cm. Stena skráti dráhu. Predmety sa môžu prekrývať a pri dopade sa prispôsobia povrchu. Bez opory spadnú a odstránia sa.
 - E ihneď zdvihne potravu alebo materiál v strede záberu, ak je miesto. Alt+E zje vybranú potravu. F zje kus zo slotu, G ho položí. Sloty prepína koliesko mimo mierenia alebo 1-4, inventár otvára Tab.
-- Sklad sa otvára vedľa brloha. Herná logika overuje dosah pri každej akcii.
-- Okno podporuje presun klikom/E, množstvo kolieskom, ťahanie a položenie jedného kusa pravým klikom. Hromadný presun zostáva atomický.
+- Spoločné zásoby sa otvárajú z menu brloha. Stohy sa presúvajú ťahaním. Shift a pravý klik presunie stoh z papule do zásob.
 
 Brloh a spánok
-- E otvorí brloh pri namierení na stred vchodu a platnom prístupe. Ak je pri vchode dostupné aj mláďa, namierenie na ktorékoľvek zobrazí spoločnú ponuku E pre brloh a F pre mláďa; F vtedy neje z papule. DenPanel ponúka spánok a manuálne Save/Load. Obe líšky si pri spánku ľahnú na svojom aktuálnom mieste bez presunu a otáčania.
+- E otvorí brloh pri namierení na stred vchodu a platnom prístupe. Menu brloha ponúka Zásoby s vylepšeniami a potvrdenie prespania. Obe líšky si pri spánku ľahnú na svojom aktuálnom mieste.
 - Spánok obom postavám odoberie 25 sýtosti a 30 hydratácie, obnoví po 30 HP a matke doplní odpočinok. Účinky prebiehajú postupne a iba raz.
 - Spánok zastaví hodiny a jeho priebeh zastaví pauza. Dokončenie posunie čas do ďalšieho rána, započíta kazenie a vytvorí checkpoint.
 - Za preskočené hodiny sa potreby druhýkrát nesimulujú. Prerušený spánok neposunie deň ani nevytvorí checkpoint, čiastkové účinky zostanú.
-- Účinky väčšieho/chladeného skladu sú zapojené. Crafting mäkkého lôžka, väčšieho skladu a chladenia zostáva plánovaný.
+- Na mäkké lôžko, väčší sklad a chladenie sa dá prispievať postupne, prednostne zo skladu a potom z papule. Príspevky sa ukladajú a účinok sa zapne po dokončení receptu.
 
 Ukladanie a zlyhanie
 - SaveData v3 uchováva scénu, deň a čas, obe postavy, odpočinok a vyčerpanie matky, sloty a kusy, vybraný slot, loot a vylepšenia skladu.
-- Automatické načítanie pri štarte je predvolene vypnuté. SaveManager uchováva jeden checkpoint, posledné tri platné manuálne uloženia a before-load.json. Checkpoint má samostatný JPG náhľad a uložený záber kamery; chýbajúci obrázok nebráni načítaniu.
-- Manuálne Save/Load je dostupné pri brlohu/sklade. Vybraný záznam sa potvrdzuje; pred načítaním vznikne overená záloha aktuálneho stavu.
+- Automatické načítanie pri štarte je predvolene vypnuté. SaveManager uchováva jeden checkpoint, posledné tri platné manuálne uloženia a before-load.json. Menu používa statický denný záber spiacej líšky, pri výbere checkpointu po spánku v búrke tmavý záber. Checkpointy pri rokline uchovávajú polohu kamery na obnovenie hry.
+- Ručné uloženie z pauzy nie je dostupné, bežný postup sa ukladá spánkom. Načítanie konkrétneho záznamu vyžaduje potvrdenie s týždňom, časom uloženia a upozornením na stratu neuloženého postupu. Pred potvrdeným načítaním vznikne overená záloha aktuálneho stavu.
 - Zápis a neplatné dáta nesmú poškodiť platné uloženie. Načítanie najprv overí nový stav, potom obnoví svet bez zdvojenia lootu. Zásoby obnoví pred štatistikami kvôli kapacite staminy.
 - Kojenie sa pred uložením/obnovou ukončí. Neukladajú sa priame Unity odkazy, rozpracované akcie ani čas mimo hry.
 - Verzia 2 sa prijíma iba v scéne bez mláďaťa, verzia 1 je nepodporovaná. Neplatné uloženia sa nemažú.
@@ -134,7 +133,7 @@ Ukladanie a zlyhanie
 - Rotácia dvoch checkpointov a úplná obnova AI, úloh a príbehového sveta sú plánované.
 
 Rozhranie
-- HUD zobrazuje skutočné potreby a kapacity; staminu voči základu 100. Samostatné textové varovania vyčerpania a preťaženia sa nepoužívajú.
+- HUD zobrazuje skutočné potreby a kapacity, staminu voči základu 100 a pri preťažení oranžovú ikonu závažia. Ikony potrieb, preťaženia a vylepšení majú popisy pri podržaní kurzora.
 - Dostupný predmet v strede záberu má obrys. Výber zohľadňuje dosah a prekážky.
 - Malé sloty sú prehľad, akcie patria do veľkého okna. Pri ťahaní sa zobrazuje počet a ikona. Okná brloha, skladu a inventára sa neprekrývajú.
 - Pomoc rešpektuje nastavenia a kontext mierenia; úplné ovládanie je v pauze. Krátke správy vysvetľujú najmä odmietnuté akcie.
@@ -149,7 +148,6 @@ Plánované alebo čiastočne zapojené mechaniky.
 - Rast sprístupní mláďaťu cestu k vode a spoločnú výpravu. Samostatná cesta potrebuje známu bezpečnú vodu aj trasu, inak mláďa privolá pomoc. Zaseknuté mláďa sa presunie na bezpečný bod iba mimo obrazu.
 - Odlákanie používa hráčom vybraný kryt. Mláďa zavolá a schová sa; overuje sa štádium, potreby, cooldown a či poľovník už nemieri na matku.
 - Vylepšenia matky: Tichý krok, Dlhší skok a Vytrvalosť. Body podľa dní sa prideľujú iba raz, načítanie nesmie násobiť účinky.
-- Stavba brloha overí cenu naraz v papuli aj sklade. Načítanie obnoví postavené objekty bez novej platby.
 - Korisť ubúda podľa dní, v závere sa voľná nevytvára. Ulovené jedince ani odobraté mäso sa neobnovia smrťou či načítaním.
 - Myš uniká do diery a pri výbere trasy uprednostňuje odstup 2 m od matky a mláďaťa. Bez bezpečnej cesty k nore skúsi uniknúť po otvorenom teréne a až potom pripustí prebeh cez ich dosah. Žaba uniká do vody a dá sa chytiť až do odrazu do vody. Zajac uniká mimo dosahu. Pri otvorenom úniku korisť v bezpečí po dobehu prejde do chôdze a potom späť k potulovaniu, pri ďalšom vyplašení hneď beží. Sliepky pri pozorovaní kotkodákajú; útok vyvolá silný poplach aj pri neúspechu. Po zabezpečení chlieva neposkytujú potravu.
 - Korisť aj poľovník zbierajú podozrenie pri priamom výhľade a zblízka odhalia matku rýchlejšie. Kroky plnia rovnaké podozrenie ako výhľad. Chôdzu počuť v blízkom dosahu, beh do polovice medzi oboma dosahmi a zblízka ho AI odhalí hneď. Zakrádanie je tiché a poľovník strieľa po potvrdení výhľadu. Poľovník reaguje aj na poplach a Odlákanie. Pamätá poslednú stopu a iba skrýšu, do ktorej vstup videl. Poplach a Odlákanie sa nespracujú druhýkrát ako bežný hluk.

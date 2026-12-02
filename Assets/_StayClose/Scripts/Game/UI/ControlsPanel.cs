@@ -38,7 +38,7 @@ namespace StayClose.Game.UI
             };
             string[] items = {
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
-                "G   Položiť", "E   Zdvihnúť vybraný predmet", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
+                "G   Položiť", "E pri vchode   Otvoriť brloh",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
                 "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone"
             };

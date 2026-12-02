@@ -18,6 +18,9 @@ namespace StayClose.Game.Core
         [Header("Scény")]
         [SerializeField] private string mainMenuScene = "MainMenu";
         [SerializeField] private string worldScene = "World";
+        [SerializeField] private DenMenu denMenu;
+
+        internal DenMenu DenMenu => denMenu;
 
         private InventoryPanel inventoryPanel;
         private DenPanel denPanel;
@@ -72,6 +75,7 @@ namespace StayClose.Game.Core
         {
             IsTraversalActive = active;
             if (active && inventoryPanel != null) inventoryPanel.Close();
+            if (active && denPanel != null) denPanel.Close();
             RefreshInputState();
         }
 
@@ -135,14 +139,14 @@ namespace StayClose.Game.Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen)
             {
-                if (Input.GetKeyDown(KeyCode.Escape))
+                if (GameInput.WasEscapePressed())
                     debugConsole.Close();
                 return;
             }
 
             if (!HasFailed && !demoEnding && !loadingFromMenu && !IsDayTransitionOpen
                 && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && (Input.GetKeyDown(KeyCode.KeypadDivide) || Input.inputString.IndexOf('/') >= 0)
+                && GameInput.WasDebugConsolePressed()
                 && UnityEngine.EventSystems.EventSystem.current != null)
             {
                 if (debugConsole == null) debugConsole = gameObject.AddComponent<DebugConsole>();
@@ -168,7 +172,9 @@ namespace StayClose.Game.Core
 
             if (gameInput.WasPausePressed())
             {
-                if (!paused && IsInventoryOpen)
+                if (!paused && IsDenMenuOpen)
+                    denPanel.Back();
+                else if (!paused && IsInventoryOpen)
                     inventoryPanel.Close();
                 else if (alive || paused)
                     menuController.Back();
@@ -185,7 +191,6 @@ namespace StayClose.Game.Core
                 return;
 
             // start a new game without the previous checkpoint
-            GetComponent<MenuSavePreview>()?.ShowDen();
             SaveManager.DeleteSavedCheckpoint();
             LoadScene(worldScene, false);
         }
@@ -195,7 +200,6 @@ namespace StayClose.Game.Core
             if (loadingFromMenu || !SaveManager.TryReadCheckpoint(out SaveData data)
                 || !Application.CanStreamedLevelBeLoaded(data.scenePath))
                 return;
-            GetComponent<MenuSavePreview>()?.ShowCheckpoint();
             SaveManager.RequestCheckpointLoad();
             LoadScene(data.scenePath, false);
         }
@@ -248,7 +252,7 @@ namespace StayClose.Game.Core
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDayTransitionOpen && !IsDebugConsoleOpen
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDenMenuOpen && !IsDayTransitionOpen && !IsDebugConsoleOpen
                 && (den == null || !den.IsSleeping) && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {

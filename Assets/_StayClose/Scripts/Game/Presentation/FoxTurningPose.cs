@@ -20,7 +20,8 @@ namespace StayClose.Game.Presentation
         {
             player = GetComponent<PlayerController>();
             animationState = GetComponent<ActorAnimation>();
-            pelvis = transform.Find("FoxRig/RootBone/Pelvis");
+            Animator animator = GetComponentInChildren<Animator>();
+            pelvis = animator != null ? animator.transform.Find("FoxRig/RootBone/Pelvis") : null;
             chest = pelvis != null ? pelvis.Find("Chest") : null;
             head = chest != null ? chest.Find("Neck/Head") : null;
         }
