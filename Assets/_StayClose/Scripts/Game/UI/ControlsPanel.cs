@@ -34,18 +34,18 @@ namespace StayClose.Game.UI
             string[] movement = {
                 "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
                 "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
-                "Alt + E   Zjesť zo zeme", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
+                "Alt + E   Zjesť vybranú potravu", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
             };
             string[] items = {
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
-                "G   Položiť", "Klik / E nad slotom   Presun v sklade", "Koliesko nad slotom   Počet na presun",
+                "G   Položiť", "E pri vchode   Otvoriť brloh",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
-                "Esc   Pauza / späť v menu"
+                "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone"
             };
             for (int i = 0; i < movement.Length; i++)
-                Label(movement[i], new Vector2(-195, 164 - i * 32), new Vector2(360, 32), 16);
+                Label(movement[i], new Vector2(-195, 164 - i * 30), new Vector2(360, 30), 16);
             for (int i = 0; i < items.Length; i++)
-                Label(items[i], new Vector2(195, 164 - i * 32), new Vector2(360, 32), 16);
+                Label(items[i], new Vector2(195, 164 - i * 30), new Vector2(360, 30), 16);
             Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
                 new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
             Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);
@@ -54,20 +54,8 @@ namespace StayClose.Game.UI
             root.gameObject.SetActive(false);
         }
 
-        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Transform parent = null)
-        {
-            var label = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text)).GetComponent<Text>();
-            label.transform.SetParent(parent != null ? parent : window, false);
-            label.font = font;
-            label.fontSize = fontSize;
-            label.color = new Color(0.94f, 0.91f, 0.8f);
-            label.alignment = alignment;
-            label.raycastTarget = false;
-            label.text = text;
-            label.rectTransform.anchoredPosition = position;
-            label.rectTransform.sizeDelta = size;
-            return label;
-        }
+        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Transform parent = null) =>
+            UIFactory.Label(parent != null ? parent : window, font, text, position, size, fontSize, alignment);
 
         private Button Action(string text, Vector2 position, Vector2 size, UnityAction callback)
         {

@@ -38,6 +38,7 @@ namespace StayClose.Game.Player
         private PlayerStats stats;
         private DayProgression dayProgression;
 
+        internal int UnlockVersion { get; private set; }
         public IReadOnlyList<UpgradeData> Upgrades => upgrades;
 
         private void Awake()
@@ -61,7 +62,7 @@ namespace StayClose.Game.Player
                 dayProgression.DayStarted -= GrantPointsForDay;
         }
 
-        // Prideli body za vsetky dni, ktore uz nastali a este neboli odmenene.
+        // prideli body za vsetky dni, ktore uz nastali a este neboli odmenene
         private void GrantPointsForDay(int day)
         {
             foreach (int pointDay in pointDays)
@@ -86,6 +87,7 @@ namespace StayClose.Game.Player
 
             availablePoints -= upgrade.PointCost;
             unlocked.Add(upgrade.PlayerUpgrade);
+            UnlockVersion++;
             ApplyEffects();
             return true;
         }
@@ -93,6 +95,10 @@ namespace StayClose.Game.Player
         public bool IsUnlocked(PlayerUpgradeType upgrade) => unlocked.Contains(upgrade);
 
         public int GetAvailablePoints() => availablePoints;
+
+        public int TotalUpgradeCount => pointDays.Length;
+
+        public int RemainingUpgradeCount => Mathf.Max(0, pointDays.Length - unlocked.Count);
 
         public PlayerUpgradesSaveData CaptureState() => new PlayerUpgradesSaveData
         {
@@ -107,6 +113,7 @@ namespace StayClose.Game.Player
             lastRewardedDay = Mathf.Max(0, data.lastRewardedDay);
             unlocked.Clear();
             unlocked.UnionWith(data.unlocked);
+            UnlockVersion++;
             ApplyEffects();
         }
 

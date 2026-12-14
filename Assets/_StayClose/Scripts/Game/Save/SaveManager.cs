@@ -12,6 +12,9 @@ using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Cub;
+using StayClose.Game.Animals;
+using StayClose.Game.Hunter;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Save
 {
@@ -41,12 +44,31 @@ namespace StayClose.Game.Save
         private CubController cub;
         private CubCare cubCare;
         private GameController gameController;
+        private BridgeSequence bridge;
+        private PreySpawner preySpawner;
+        private StoryController story;
+        private HunterController hunter;
         private SaveData latestCheckpoint;
+        private bool startingScene;
+        private static bool checkpointRequested;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStartRequest() => checkpointRequested = false;
+
+        internal static void RequestCheckpointLoad() => checkpointRequested = true;
+
+        public static bool TryReadCheckpoint(out SaveData data) =>
+            TryReadSave(CheckpointPath, out data) && data.playerStats.health > 0f
+            && !string.IsNullOrEmpty(data.scenePath);
 
         private bool HasFailed => gameController != null && gameController.HasFailed;
+        private bool HasPreySpawner => preySpawner != null && preySpawner.isActiveAndEnabled;
+        private bool HasStory => story != null && story.isActiveAndEnabled;
+        private bool HasHunter => hunter != null;
         private bool CanSaveProgress => !HasFailed && (cub == null || cub.GetStats().IsAlive());
 
         private static string CheckpointPath => Path.Combine(Application.persistentDataPath, CheckpointFileName);
+        private static string BeforeRavinePath => Path.Combine(Application.persistentDataPath, "before-ravine.json");
 
         private void Awake()
         {
@@ -73,28 +95,124 @@ namespace StayClose.Game.Save
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
             if (cub != null) cubCare = cub.GetComponent<CubCare>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
+            bridge = FindFirstObjectByType<BridgeSequence>();
+            SceneReferences.TryFindUnique(SceneReferences.PreySpawnerTag, this, out preySpawner, false);
+            SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
+            hunter = HunterController.Find(this);
             if (gameConfig == null && playerInventory != null) gameConfig = playerInventory.Config;
-            if (loadCheckpointOnStart && TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data))
+            bool requested = checkpointRequested;
+            checkpointRequested = false;
+            startingScene = true;
+            if (loadCheckpointOnStart || requested)
             {
-                latestCheckpoint = data;
+                if (TryLoadCheckpoint(out SaveData data) && TryRestoreGame(data, false, wakeAtDen: true))
+                {
+                    latestCheckpoint = data;
+                    startingScene = false;
+                    return;
+                }
+                if (requested)
+                {
+                    Debug.LogError("Checkpoint could not be restored; returning to the menu without replacing it.", this);
+                    gameController.ReturnToMenu();
+                    return;
+                }
             }
-            else if (!TryCreateCheckpoint())
-            {
+
+            MoveFamilyToStartPoints();
+            if (!TryCreateCheckpoint())
                 latestCheckpoint = CreateSaveData();
-            }
+            den?.WakeAtStart();
+            startingScene = false;
         }
 
-        public bool TryCreateCheckpoint()
+        private void MoveFamilyToStartPoints()
+        {
+            // The authored den pose is the source of truth for a new game.
+            if (den != null) return;
+            SpawnPoint playerSpawn = SpawnPoint.Find(SpawnPointType.PlayerStart);
+            if (playerSpawn != null)
+                TeleportPlayer(playerSpawn.transform.position, playerSpawn.transform.rotation);
+
+            Physics.SyncTransforms();
+            RefreshCamera();
+        }
+
+        private void TeleportPlayer(Vector3 position, Quaternion rotation)
+        {
+            if (playerController != null)
+                playerController.Teleport(position, rotation);
+            else
+                playerStats.transform.SetPositionAndRotation(position, rotation);
+        }
+
+        private static void RefreshCamera(SavePreviewData preview = null)
+        {
+            PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
+            if (camera != null) camera.RefreshAfterRestore(preview);
+        }
+
+        public bool TryCreateCheckpoint() => TryCreateCheckpoint(RavineCheckpoint.None, null);
+
+        internal bool TryCreateRavineCheckpoint(RavineCheckpoint checkpoint, PlayerMovementSaveData pose,
+            PlayerStatsSaveData entryPlayerStats, CubStatsSaveData entryCubStats) =>
+            TryCreateCheckpoint(checkpoint, pose, entryPlayerStats, entryCubStats);
+
+        private bool TryCreateCheckpoint(RavineCheckpoint checkpoint, PlayerMovementSaveData pose,
+            PlayerStatsSaveData entryPlayerStats = null, CubStatsSaveData entryCubStats = null)
         {
             if (!isActiveAndEnabled || !CanSaveProgress)
                 return false;
 
             SaveData data = CreateSaveData();
+            data.ravineCheckpoint = checkpoint;
+            if (checkpoint != RavineCheckpoint.None && Camera.main is Camera camera
+                && camera.TryGetComponent(out PlayerCamera playerCamera))
+                data.preview = playerCamera.GetCheckpointView();
+            if (checkpoint == RavineCheckpoint.Entrance)
+            {
+                data.ravineEntryPlayerStats = entryPlayerStats;
+                data.ravineEntryCubStats = entryCubStats;
+            }
+            if (pose != null) data.playerMovement = pose;
+            if (checkpoint == RavineCheckpoint.Entrance && latestCheckpoint != null
+                && latestCheckpoint.ravineCheckpoint != RavineCheckpoint.Entrance)
+            {
+                if (!WriteSave(BeforeRavinePath, latestCheckpoint)) return false;
+            }
             if (!WriteSave(CheckpointPath, data))
                 return false;
 
             latestCheckpoint = data;
             return true;
+        }
+
+        internal void CancelRavineEntranceCheckpoint()
+        {
+            if (latestCheckpoint == null || latestCheckpoint.ravineCheckpoint != RavineCheckpoint.Entrance) return;
+            if (TryReadSave(BeforeRavinePath, out SaveData previous) && ValidateState(previous)
+                && previous.ravineCheckpoint != RavineCheckpoint.Entrance)
+            {
+                if (WriteSave(CheckpointPath, previous))
+                {
+                    latestCheckpoint = previous;
+                }
+                return;
+            }
+
+            try
+            {
+                DeleteSavedCheckpoint();
+                latestCheckpoint = null;
+            }
+            catch (IOException exception)
+            {
+                Debug.LogWarning("Vstupný checkpoint sa nepodarilo odstrániť: " + exception.Message, this);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogWarning("Vstupný checkpoint sa nepodarilo odstrániť: " + exception.Message, this);
+            }
         }
 
         public bool TryLoadCheckpoint(out SaveData data)
@@ -106,15 +224,54 @@ namespace StayClose.Game.Save
 
         public SaveEntry GetFailureCheckpointEntry() => TryGetFailureCheckpoint(out SaveData data) ? DescribeCheckpoint(data) : null;
 
-        private static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, SaveKind.Morning,
+        private static SaveKind CheckpointKind(SaveData data) => data.ravineCheckpoint switch
+        {
+            RavineCheckpoint.Entrance => SaveKind.RavineEntrance,
+            RavineCheckpoint.Midpoint => SaveKind.RavineMidpoint,
+            RavineCheckpoint.Takeoff => SaveKind.RavineTakeoff,
+            _ => SaveKind.Morning
+        };
+
+        internal static SaveEntry DescribeCheckpoint(SaveData data) => data == null ? null : new SaveEntry(CheckpointFileName, CheckpointKind(data),
             data.progress.currentDay, data.clock.timeOfDay, data.savedAtUtcTicks);
 
-        public bool TryRestoreLatestCheckpoint()
+        public bool TryRestoreLatestCheckpoint() =>
+            isActiveAndEnabled && !HasFailed && latestCheckpoint != null && TryRestoreGame(latestCheckpoint, false, wakeAtDen: true);
+
+        public bool TryRestoreAfterMotherDeath()
         {
             if (!isActiveAndEnabled || HasFailed || latestCheckpoint == null)
                 return false;
 
-            return TryRestoreGame(latestCheckpoint);
+            SaveData data = CreateSaveData();
+            data.progress = latestCheckpoint.progress;
+            data.clock = latestCheckpoint.clock;
+            data.playerStats = latestCheckpoint.playerStats;
+            data.playerMovement = latestCheckpoint.playerMovement;
+            data.cubStats = latestCheckpoint.cubStats;
+            data.cubMovement = latestCheckpoint.cubMovement;
+            if (data.hasInventory)
+                LoseHalfOfItems(data.inventory);
+
+            return TryRestoreGame(data, false, wakeAtDen: true);
+        }
+
+        private static void LoseHalfOfItems(ContainerSaveData inventory)
+        {
+            var carried = new List<(SlotSaveData slot, ItemSaveData item)>();
+            foreach (SlotSaveData slot in inventory.slots)
+            {
+                foreach (ItemSaveData item in slot.items)
+                    carried.Add((slot, item));
+            }
+
+            int lostCount = carried.Count / 2;
+            for (int i = 0; i < lostCount; i++)
+            {
+                int index = UnityEngine.Random.Range(0, carried.Count);
+                carried[index].slot.items.Remove(carried[index].item);
+                carried.RemoveAt(index);
+            }
         }
 
         public bool TryGetFailureCheckpoint(out SaveData data)
@@ -124,7 +281,7 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreFailureCheckpoint()
         {
-            // Iba zlyhanie pouziva tuto cestu bez pritomnosti pri brlohu a bez zalohy mrtveho priebehu.
+            // the failure path bypasses den access and skips backing up the failed run
             if (!isActiveAndEnabled || !HasFailed || !TryGetFailureCheckpoint(out SaveData data)
                 || !TryRestoreGame(data, false, true)) return false;
             latestCheckpoint = data;
@@ -142,11 +299,15 @@ namespace StayClose.Game.Save
                 selectedInventorySlot = playerInventory != null ? playerInventory.SelectedSlot : 0,
                 hasDen = den != null,
                 storage = den != null ? den.GetStorage().CaptureState() : null,
+                storageFeedingHintSeen = den != null && den.StorageFeedingHintSeen,
                 denUpgrades = den != null && den.Upgrades != null ? den.Upgrades.CaptureState() : new DenUpgradesSaveData(),
                 hasPlayerUpgrades = playerUpgrades != null,
                 playerUpgrades = playerUpgrades != null ? playerUpgrades.CaptureState() : null,
                 hasWorldItems = world != null,
                 world = world != null ? world.CaptureState() : null,
+                prey = HasPreySpawner ? preySpawner.CaptureState() : null,
+                story = HasStory ? story.CaptureState() : null,
+                hunter = HasHunter ? hunter.CaptureState() : null,
                 progress = dayProgression.CaptureState(),
                 clock = clock.CaptureState(),
                 hasCub = cub != null,
@@ -174,32 +335,32 @@ namespace StayClose.Game.Save
 
         public bool TryRestoreGame(SaveData data) => TryRestoreGame(data, false);
 
-        private bool TryRestoreGame(SaveData data, bool backupBeforeRestore, bool fromFailure = false)
+        private bool TryRestoreGame(SaveData data, bool backupBeforeRestore, bool fromFailure = false, bool wakeAtDen = false)
         {
             if (cubCare != null) cubCare.StopNursing();
             if ((HasFailed && !fromFailure) || !ValidateState(data)) return false;
             List<WorldItem> prepared = null;
             if (data.hasWorldItems && !world.TryPrepareRestore(data.world, out prepared)) return false;
-            // Ciel je uz overeny a pripraveny. Bez uspesnej zalohy nic nenacitame.
+            // replace the live world with the prepared state only after the backup succeeds
             if (backupBeforeRestore && !WriteSave(RecoveryPath, CreateSaveData()))
             {
                 if (prepared != null) WorldController.DiscardPrepared(prepared);
                 return false;
             }
-            // Vsetky data aj prefaby su overene pred zmenou ziveho stavu.
+            // validate all data and prefabs before changing the live state
             if (panel != null) panel.Close();
             if (decay != null) decay.BeginRestore();
             bool wasRunning = clock.IsRunning();
             clock.SetRunning(false);
             try
             {
+                if (den != null) den.CancelSleep(false);
+                if (bridge != null) bridge.ResetCrossing();
                 dayProgression.RestoreState(data.progress);
                 clock.RestoreState(data.clock);
-                // Vytrvalost meni kapacitu staminy, preto sa vylepsenia obnovia pred statistikami.
+                // restore upgrades before stats because Endurance changes stamina capacity
                 if (data.hasPlayerUpgrades) playerUpgrades.RestoreState(data.playerUpgrades);
-                if (playerController != null)
-                    playerController.Teleport(data.playerMovement.position, data.playerMovement.rotation);
-                else playerStats.transform.SetPositionAndRotation(data.playerMovement.position, data.playerMovement.rotation);
+                TeleportPlayer(data.playerMovement.position, data.playerMovement.rotation);
                 if (data.hasInventory)
                 {
                     playerInventory.TryRestoreState(data.inventory);
@@ -210,9 +371,13 @@ namespace StayClose.Game.Save
                     den.GetStorage().Clear();
                     if (den.Upgrades != null) den.Upgrades.RestoreState(data.denUpgrades);
                     den.GetStorage().TryRestoreState(data.storage, gameConfig.FindItem);
+                    den.StorageFeedingHintSeen = data.storageFeedingHintSeen;
                 }
                 if (data.hasWorldItems) world.CommitRestore(prepared);
-                // Najprv zasoby: postih kapacity staminy sa odvodi od obnovenej zataze.
+                if (HasPreySpawner) preySpawner.RestoreState(data.prey);
+                if (HasStory) story.RestoreState(data.story, data.ravineCheckpoint != RavineCheckpoint.None);
+                if (HasHunter) hunter.RestoreState(data.hunter);
+                // restore supplies before stats because carried weight affects stamina capacity
                 playerStats.RestoreState(data.playerStats);
                 if (data.hasCub)
                 {
@@ -220,32 +385,19 @@ namespace StayClose.Game.Save
                     cub.GetStats().RestoreState(data.cubStats);
                 }
                 Physics.SyncTransforms();
-                PlayerCamera camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
-                if (camera != null) camera.RefreshAfterRestore();
+                if (data.ravineCheckpoint != RavineCheckpoint.None)
+                    bridge.ResumeCheckpoint(data.ravineCheckpoint, data.ravineEntryPlayerStats, data.ravineEntryCubStats);
+                RefreshCamera(data.ravineCheckpoint != RavineCheckpoint.None ? data.preview : null);
             }
             finally
             {
                 if (decay != null) decay.EndRestore();
                 clock.SetRunning(wasRunning);
             }
-            return true;
-        }
-
-        public bool TrySaveManual()
-        {
-            if (cubCare != null) cubCare.StopNursing();
-            if (!isActiveAndEnabled || !CanSaveProgress || den == null || !den.CanSaveManually()) return false;
-            var previous = GetManualHistory();
-            SaveData data = CreateSaveData();
-            if (previous.Count > 0) data.savedAtUtcTicks = Math.Max(data.savedAtUtcTicks, previous[0].SavedAtUtcTicks + 1);
-            string path = Path.Combine(Application.persistentDataPath, "manual-" + Guid.NewGuid().ToString("N") + ".json");
-            if (!WriteSave(path, data)) return false;
-            // Historia sa skrati az po bezpecnom zapisani a overeni noveho ulozenia.
-            var history = GetManualHistory();
-            for (int i = ManualHistoryCount; i < history.Count; i++)
+            if (wakeAtDen && data.ravineCheckpoint == RavineCheckpoint.None && den != null)
             {
-                try { File.Delete(Path.Combine(Application.persistentDataPath, history[i].Id)); }
-                catch (Exception exception) { Debug.LogWarning("Stare ulozenie sa nepodarilo odstranit: " + exception.Message, this); }
+                den.WakeAtCheckpoint(startingScene);
+                RefreshCamera();
             }
             return true;
         }
@@ -262,11 +414,16 @@ namespace StayClose.Game.Save
         public bool TryRestoreSelected(string id)
         {
             if (cubCare != null) cubCare.StopNursing();
-            if (!isActiveAndEnabled || HasFailed || den == null || !den.CanSaveManually()) return false;
-            // Prijimame iba konkretny zaznam zo zoznamu, nie lubovolnu cestu.
+            if (!isActiveAndEnabled || !CanSaveProgress || (den != null && den.IsSleeping)) return false;
+            // accept only an entry from the save list
             SaveEntry selected = GetLoadEntries().Find(entry => entry.Id == id);
-            return selected != null && TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data)
-                && TryRestoreGame(data, true);
+            if (selected == null || !TryReadSave(Path.Combine(Application.persistentDataPath, selected.Id), out SaveData data))
+                return false;
+
+            bool checkpoint = selected.Id == CheckpointFileName;
+            if (!TryRestoreGame(data, true, wakeAtDen: checkpoint)) return false;
+            if (checkpoint) latestCheckpoint = data;
+            return true;
         }
 
         private List<SaveEntry> GetManualHistory()
@@ -277,7 +434,7 @@ namespace StayClose.Game.Save
                 if (Directory.Exists(Application.persistentDataPath))
                     foreach (string path in Directory.GetFiles(Application.persistentDataPath, "manual-*.json"))
                         AddEntry(history, path, SaveKind.Manual);
-                // Povodny manual.json je platny starsi zaznam, nemigrujeme ho naslepo.
+                // keep the legacy manual.json as a valid save entry
                 AddEntry(history, Path.Combine(Application.persistentDataPath, "manual.json"), SaveKind.Manual);
             }
             catch (Exception exception) { Debug.LogWarning("Zoznam ulozeni nie je dostupny: " + exception.Message, this); }
@@ -292,6 +449,7 @@ namespace StayClose.Game.Save
         private void AddEntry(List<SaveEntry> entries, string path, SaveKind kind)
         {
             if (!TryReadSave(path, out SaveData data) || !ValidateState(data)) return;
+            if (kind == SaveKind.Morning) kind = CheckpointKind(data);
             long ticks = data.savedAtUtcTicks;
             if (ticks == 0)
             {
@@ -304,7 +462,10 @@ namespace StayClose.Game.Save
         private bool ValidateState(SaveData data)
         {
             if (!IsValid(data) || data.scenePath != gameObject.scene.path || gameConfig == null) return false;
-            // Stary stav bez mladata nesmieme doplnit vymyslenymi plnymi potrebami.
+            if (data.ravineCheckpoint != RavineCheckpoint.None
+                && (bridge == null || data.playerStats.health <= 0f || !bridge.TryGetCheckpointPose(data.ravineCheckpoint, out _)))
+                return false;
+            // avoid inventing full cub needs when loading older data without a cub
             if (data.hasCub != (cub != null) || (data.version < 3 && cub != null)) return false;
             var identities = new HashSet<string>();
             if (data.hasInventory)
@@ -345,7 +506,7 @@ namespace StayClose.Game.Save
             return true;
         }
 
-        // nova hra zacina bez stareho checkpointu
+        // start a new game without the previous checkpoint
         [ContextMenu("Delete Checkpoint")]
         public void DeleteCheckpoint()
         {
@@ -356,6 +517,8 @@ namespace StayClose.Game.Save
         {
             if (File.Exists(CheckpointPath))
                 File.Delete(CheckpointPath);
+            if (File.Exists(BeforeRavinePath))
+                File.Delete(BeforeRavinePath);
         }
 
         private bool WriteSave(string path, SaveData data)
@@ -385,7 +548,7 @@ namespace StayClose.Game.Save
             }
         }
 
-        private bool TryReadSave(string path, out SaveData data)
+        private static bool TryReadSave(string path, out SaveData data)
         {
             data = null;
 
@@ -398,7 +561,7 @@ namespace StayClose.Game.Save
             }
             catch (Exception exception)
             {
-                Debug.LogError("SaveManager: Checkpoint could not be read. " + exception.Message, this);
+                Debug.LogError("SaveManager: Checkpoint could not be read. " + exception.Message);
                 return false;
             }
 
@@ -418,7 +581,10 @@ namespace StayClose.Game.Save
                 && WorldController.Finite(data.playerStats.health) && WorldController.Finite(data.playerStats.satiety)
                 && WorldController.Finite(data.playerStats.hydration) && WorldController.Finite(data.playerStats.stamina)
                 && WorldController.Finite(data.playerStats.dailyEnergy)
-                && (!data.hasCub || (data.version >= 3 && IsValidCub(data)));
+                && (!data.hasCub || (data.version >= 3 && IsValidCub(data)))
+                && (data.preview == null || (WorldController.Finite(data.preview.position)
+                    && WorldController.Finite(data.preview.rotation) && WorldController.Finite(data.preview.fieldOfView)
+                    && data.preview.fieldOfView >= 1f && data.preview.fieldOfView < 180f));
         }
 
         private static bool IsValidCub(SaveData data)

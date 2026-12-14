@@ -37,25 +37,21 @@ namespace StayClose.Game.Inventory
             return new ItemSaveData { instanceId = instanceId, itemId = definition.Id, remainingFreshness = remainingFreshness };
         }
 
-        public ItemData GetDefinition()
-        {
-            return definition;
-        }
+        public ItemData GetDefinition() => definition;
 
-        public bool IsFood()
-        {
-            return definition.IsEdible;
-        }
+        public bool IsFood() => definition.IsEdible;
 
-        public bool IsSpoiled()
-        {
-            return IsFood() && remainingFreshness <= 0f;
-        }
+        public bool IsSpoiled() => IsFood() && remainingFreshness <= 0f;
 
-        public float GetRemainingFreshness()
+        public float GetRemainingFreshness() => remainingFreshness;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugSetFreshness(float fraction)
         {
-            return remainingFreshness;
+            remainingFreshness = definition.FreshnessDuration * fraction;
+            Changed?.Invoke();
         }
+#endif
 
         public float GetFreshness01()
         {

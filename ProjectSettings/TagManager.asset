@@ -16,6 +16,11 @@ TagManager:
   - Coop
   - Hunter
   - Trap
+  - SpawnPoint
+  - PreySpawnPoint
+  - PreySpawner
+  - StoryController
+  - HunterRoute
   layers:
   - Default
   - TransparentFX

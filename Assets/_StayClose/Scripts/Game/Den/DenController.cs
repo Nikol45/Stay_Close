@@ -10,23 +10,34 @@ using System.Collections.Generic;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
 using StayClose.Game.Cub;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Den
 {
     [DisallowMultipleComponent]
     public class DenController : Interactable
     {
-        // Reference to the BoxCollider that defines the sleep zone within the den.
+        // reference to the BoxCollider that defines the sleep zone within the den
         [SerializeField] private BoxCollider sleepZone;
+        [SerializeField] private BoxCollider entranceTarget;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
+        [SerializeField] private Transform checkpointWakePose;
+        [SerializeField, Min(0.1f)] private float wakeCameraDuration = 1.6f;
+        internal Transform CheckpointWakePose => checkpointWakePose;
+        internal Vector3 EntrancePosition => entranceTarget != null ? entranceTarget.bounds.center : transform.position;
         private ItemContainer storage;
         private FoodDecay decay;
         private PlayerInventory inventory;
         private DenPanel denPanel;
         private DayTransitionScreen dayTransition;
+        private StormJourney stormJourney;
+        private GameHUD stormFadeHud;
+        private GameHUD hud;
         private DenUpgrades upgrades;
         private float appliedDecayRate = -1f;
         public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
+        internal bool StorageFeedingHintSeen { get; set; }
+        internal bool CanShelter => stormJourney != null && stormJourney.CanShelter;
 
         public ItemContainer GetStorage()
         {
@@ -46,50 +57,42 @@ namespace StayClose.Game.Den
             && (playerAnimation == null || !playerAnimation.IsBusy)
             && IsPlayerInside();
 
-        public bool TryTransfer(PlayerInventory caller, bool toStorage, int slot, int quantity)
+        internal bool TryTransferToStorage(PlayerInventory caller, int slot)
         {
             if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
-            ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
-            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
-            return source.TryTransferTo(target, slot, quantity);
-        }
-        public bool TryTransferAll(PlayerInventory caller, bool toStorage)
-        {
-            if (caller != inventory || !CanOpenMenu())
-                return false;
-
-            UpdateFreshness();
-            ItemContainer source = toStorage ? inventory.GetContainer() : GetStorage();
-            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
-            var selection = new System.Collections.Generic.List<ItemInstance>();
-            for (int slot = 0; slot < source.GetCapacity(); slot++)
-            {
-                foreach (ItemInstance item in source.GetSlot(slot))
-                {
-                    selection.Add(item);
-                }
-            }
-            return source.TryTransferItemsTo(target, selection);
-        }
-
-        public bool TryEatFromStorage(int slot)
-        {
-            if (!CanOpenMenu()) return false;
-            UpdateFreshness();
-            var item = GetStorage().GetOldestFood(slot);
-            if (item == null || !storage.TryRemove(item)) return false;
-            playerStats.ApplyFood(item.GetDefinition());
+            ItemContainer source = inventory.GetContainer();
+            var pieces = source.GetSelection(slot, source.GetSlot(slot).Count);
+            if (pieces == null) return false;
+            ItemContainer target = GetStorage();
+            while (pieces.Count > 0 && !target.CanAdd(pieces))
+                pieces.RemoveAt(pieces.Count - 1);
+            if (pieces.Count == 0 || !source.TryTransferItemsTo(target, pieces)) return false;
+            if (pieces[0].IsFood()) AnnounceStorageFood();
             return true;
         }
-        public bool TryMoveToSlot(PlayerInventory caller, bool fromStorage, bool toStorage,
-            System.Collections.Generic.IReadOnlyList<ItemInstance> pieces, int index)
+
+        internal bool TryMoveSupply(PlayerInventory caller, bool fromStorage, bool toStorage, int targetSlot,
+            IReadOnlyList<ItemInstance> pieces)
         {
             if (caller != inventory || !CanOpenMenu()) return false;
             UpdateFreshness();
-            return (fromStorage ? GetStorage() : inventory.GetContainer()).TryTransferItemsToSlot(
-                toStorage ? GetStorage() : inventory.GetContainer(), index, pieces);
+            ItemContainer source = fromStorage ? GetStorage() : inventory.GetContainer();
+            ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
+            if (!source.TryTransferItemsToSlot(target, targetSlot, pieces)) return false;
+            if (toStorage && !fromStorage && pieces[0].IsFood()) AnnounceStorageFood();
+            return true;
         }
+
+        private void AnnounceStorageFood()
+        {
+            if (StorageFeedingHintSeen || cub == null || !cub.TryGetComponent(out CubCare care) || !care.CanEatSolidFood)
+                return;
+            StorageFeedingHintSeen = true;
+            const string message = "Mláďa sa môže najesť zo zásob.";
+            if (denPanel == null || !denPanel.ShowSuppliesMessage(message)) hud?.ShowSubtitle(message);
+        }
+
         private void OnDestroy() { if (decay != null) decay.UnregisterContainer(storage); }
 
         private PlayerStats playerStats;
@@ -97,7 +100,12 @@ namespace StayClose.Game.Den
         private GameClock clock;
         private DayProgression dayProgression;
         private SaveManager saveManager;
-        private Collider playerBody;
+        private BoxCollider playerBody;
+        private CubController cub;
+        private bool nightActive;
+
+        public event System.Action NightStarted;
+        public event System.Action NightEnded;
         private PlayerController playerController;
         private ActorAnimation playerAnimation;
         private GameInput gameInput;
@@ -136,30 +144,69 @@ namespace StayClose.Game.Den
                 return;
             }
 
-            // Assign the player tag to the player object in the scene.
-            playerBody = playerStats.GetComponent<CapsuleCollider>();
+            // assign the player tag to the player object in the scene
+            playerBody = playerStats.GetComponent<BoxCollider>();
             playerController = playerStats.GetComponent<PlayerController>();
             playerAnimation = playerStats.GetComponent<ActorAnimation>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
+            if (cubStats != null)
+            {
+                cub = cubStats.GetComponent<CubController>();
+            }
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
             dayTransition = GetComponent<DayTransitionScreen>();
+            stormJourney = FindFirstObjectByType<StormJourney>();
+            hud = FindFirstObjectByType<GameHUD>();
             SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
 
             if (playerBody == null || playerBody.isTrigger)
             {
-                Debug.LogError("DenController: The object tagged 'Player' needs a " + "non-trigger CapsuleCollider on the same object.", this);
+                Debug.LogError("DenController: The object tagged 'Player' needs a non-trigger BoxCollider on the same object.", this);
 
                 enabled = false;
             }
         }
 
+        internal bool IsEntranceTarget(Collider hit) => hit == entranceTarget;
+
+        internal bool IsNearEntrance(Vector3 position, float range) => entranceTarget != null
+            && (entranceTarget.ClosestPoint(position) - position).sqrMagnitude <= range * range;
+
+        internal bool IsCubInside()
+        {
+            if (cub == null || sleepZone == null || !sleepZone.enabled || !sleepZone.gameObject.activeInHierarchy)
+                return false;
+            Vector3 position = cub.transform.position;
+            return (sleepZone.ClosestPoint(position) - position).sqrMagnitude <= 0.000001f;
+        }
+
+        internal string GetSleepSuppliesSummary()
+        {
+            if (CanShelter) return "Líšky si ľahnú v brlohu, kým ich zobudí búrka.";
+            const string intro = "Na pár týždňov si oddýchneme v brlohu.";
+            var amounts = new Dictionary<string, int>();
+            foreach (ItemInstance item in GetStoredFood())
+            {
+                string name = item.GetDefinition().DisplayName;
+                amounts.TryGetValue(name, out int amount);
+                amounts[name] = amount + 1;
+            }
+            if (amounts.Count == 0) return intro + "\nV zásobách nie je jedlo.";
+
+            var portions = new List<string>();
+            foreach (var portion in amounts)
+                portions.Add($"{portion.Key} ×{portion.Value}");
+            return intro + "\nZo zásob sa spotrebuje:\n" + string.Join(" · ", portions);
+        }
+
         public override bool CanInteract(PlayerInteraction player)
         {
             return isActiveAndEnabled &&
+                denPanel != null && denPanel.IsAvailable &&
                 player != null &&
                 player.isActiveAndEnabled &&
                 player.GetPlayerStats() == playerStats &&
@@ -193,7 +240,7 @@ namespace StayClose.Game.Den
             Vector3 min = bodyBounds.min;
             Vector3 max = bodyBounds.max;
 
-            // Check all 8 corners of the player's bounding box to see if they are inside the sleep zone.
+            // check all 8 corners of the player's bounding box to see if they are inside the sleep zone
             for (int x = 0; x < 2; x++)
                 for (int y = 0; y < 2; y++)
                     for (int z = 0; z < 2; z++)
@@ -205,7 +252,7 @@ namespace StayClose.Game.Den
 
                         Vector3 closestPoint = sleepZone.ClosestPoint(corner);
 
-                        // Allow a small tolerance for floating-point inaccuracies when checking if the corner is inside the sleep zone.
+                        // allow a small tolerance for floating-point inaccuracies when checking if the corner is inside the sleep zone
                         if ((closestPoint - corner).sqrMagnitude > 0.000001f)
                             return false;
                     }
@@ -213,7 +260,9 @@ namespace StayClose.Game.Den
             return true;
         }
 
-        public bool CanSleep(bool fromMenu = false)
+        public bool CanSleep(bool fromMenu = false) => IsSleepAvailable(fromMenu);
+
+        public bool IsSleepAvailable(bool fromMenu = false)
         {
             return isActiveAndEnabled && !HasFailed && !isSleeping && Time.timeScale > 0f &&
                 (gameInput == null || gameInput.GameplayEnabled || (fromMenu && denPanel != null && denPanel.IsOpen())) &&
@@ -224,7 +273,7 @@ namespace StayClose.Game.Den
                 dayProgression != null && dayProgression.isActiveAndEnabled &&
                 sleepZone != null && sleepZone.isTrigger &&
                 lastSleepFrame != Time.frameCount &&
-                IsPlayerInside() && dayProgression.CanEndDay();
+                IsPlayerInside() && (dayProgression.CanEndDay() || CanShelter);
         }
 
         public bool TrySleep()
@@ -237,18 +286,50 @@ namespace StayClose.Game.Den
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
                 playerAnimation.Sleep();
-                if (!playerAnimation.IsSleeping)
-                    return false;
-
+                if (!playerAnimation.IsSleeping) return false;
             }
 
             isSleeping = true;
+            bool sheltering = CanShelter;
+            if (sheltering) stormJourney.BeginShelterStorm();
+            StartNight();
             clockWasRunning = clock.IsRunning();
             clock.SetRunning(false);
             if (playerController != null) playerController.SetMovementLocked(true);
-            StartCoroutine(SleepRoutine());
+            gameController?.RefreshInputState();
+            StartCoroutine(sheltering ? ShelterFromStorm() : SleepRoutine());
 
             return true;
+        }
+
+        private IEnumerator ShelterFromStorm()
+        {
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.isActiveAndEnabled || playerAnimation.IsResting);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            stormFadeHud = FindFirstObjectByType<GameHUD>();
+            if (stormFadeHud != null) yield return stormFadeHud.FadeOut(0.85f);
+            yield return new WaitForSeconds(0.75f);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            clock.SetTimeOfDay(22f);
+            stormJourney.WakeDuringStorm();
+            yield return new WaitForSeconds(1.1f);
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            bool saved = saveManager.TryCreateCheckpoint();
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+
+            EndNight();
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                playerAnimation.WakeUp();
+            if (stormFadeHud != null) yield return stormFadeHud.FadeIn(1f);
+            stormFadeHud = null;
+            if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
+                yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.IsBusy);
+            FinishSleep();
+            if (saved && !HasFailed) hud?.ShowSubtitle("Hra uložená");
         }
 
         private IEnumerator SleepRoutine()
@@ -275,13 +356,60 @@ namespace StayClose.Game.Den
             PassNight();
             if (dayTransition != null && dayTransition.TryShow(dayProgression.GetCurrentDay()))
                 yield return new WaitWhile(() => dayTransition.IsOpen);
-            // Checkpoint vznika az po volbe vylepsenia, aby sa ziskany bod nestratil.
-            saveManager.TryCreateCheckpoint();
+            // create the checkpoint after choosing an upgrade so the earned point is saved
+            bool saved = saveManager.TryCreateCheckpoint();
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+            EndNight();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
                 playerAnimation.WakeUp();
                 yield return new WaitUntil(() => !CanContinueSleep() || playerAnimation == null || !playerAnimation.isActiveAndEnabled || !playerAnimation.IsBusy);
             }
+            FinishSleep();
+            if (!HasFailed)
+            {
+                string week = DayProgression.WeekLabel(dayProgression.GetCurrentDay());
+                hud?.ShowSubtitle(saved ? week + "\nHra uložená" : week);
+            }
+        }
+
+        internal void WakeAtStart() => BeginWaking(false, true);
+        internal void WakeAtCheckpoint(bool cameraIntro = false) => BeginWaking(true, cameraIntro);
+
+        private void BeginWaking(bool checkpoint, bool cameraIntro)
+        {
+            if (playerAnimation == null || playerController == null) return;
+            CancelSleep();
+            playerAnimation.CancelAction();
+            playerController.SetMovementLocked(false);
+            if (checkpoint && checkpointWakePose != null)
+                playerController.Teleport(checkpointWakePose.position, checkpointWakePose.rotation);
+            if (!playerAnimation.EnterSleepingPose()) return;
+            if (cub != null)
+            {
+                cub.ReturnToHome();
+                cub.EnterSleepingPose();
+            }
+            isSleeping = true;
+            clockWasRunning = clock.IsRunning();
+            clock.SetRunning(false);
+            gameController?.RefreshInputState();
+            if (cameraIntro && Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
+                camera.BeginIntro();
+            StartCoroutine(CheckpointWakeRoutine(cameraIntro));
+        }
+
+        private IEnumerator CheckpointWakeRoutine(bool cameraIntro)
+        {
+            if (cameraIntro && Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
+                yield return camera.ApproachSleepingPlayer(wakeCameraDuration);
+            else
+                yield return null;
+
+            if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+            playerAnimation.WakeUp();
+            if (cub != null) cub.WakeUp();
+            yield return new WaitUntil(() => !CanContinueSleep() || !playerAnimation.IsBusy);
             FinishSleep();
         }
 
@@ -296,10 +424,12 @@ namespace StayClose.Game.Den
                 ConsumeStoredFood();
         }
 
-        // Pocas vynechanych dni sa potrava zo skladu spotrebuje; materialy a vylepsenia zostavaju.
+        private List<ItemInstance> GetStoredFood() => GetStorage().GetItems().FindAll(item => item.IsFood() && !item.IsSpoiled());
+
+        // consume stored food during skipped weeks while keeping materials and upgrades
         private void ConsumeStoredFood()
         {
-            List<ItemInstance> food = GetStorage().GetItems().FindAll(item => item.IsFood());
+            List<ItemInstance> food = GetStoredFood();
             if (food.Count > 0)
                 GetStorage().TryRemoveRange(food);
         }
@@ -313,13 +443,36 @@ namespace StayClose.Game.Den
                 clock.SetRunning(clockWasRunning);
             if (isSleeping && playerController != null)
                 playerController.SetMovementLocked(false);
+            EndNight();
             isSleeping = false;
+            gameController?.RefreshInputState();
+        }
+
+        private void StartNight()
+        {
+            nightActive = true;
+            if (cub != null) cub.Sleep();
+            NightStarted?.Invoke();
+        }
+
+        private void EndNight()
+        {
+            if (!nightActive)
+                return;
+
+            nightActive = false;
+            if (cub != null) cub.WakeUp();
+            NightEnded?.Invoke();
         }
 
         public void CancelSleep(bool restoreClock = true)
         {
             if (!isSleeping) return;
             StopAllCoroutines();
+            if (stormFadeHud != null) stormFadeHud.ClearFade();
+            stormFadeHud = null;
+            if (Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera)) camera.CancelIntro();
+            if (cub != null) cub.WakeUp();
             if (playerAnimation != null) playerAnimation.CancelAction();
             FinishSleep(restoreClock);
         }

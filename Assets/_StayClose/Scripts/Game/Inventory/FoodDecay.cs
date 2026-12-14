@@ -15,9 +15,13 @@ namespace StayClose.Game.Inventory
         private float lastElapsedTime;
         private bool updating;
         private bool restoring;
-        private readonly Dictionary<ItemContainer, float> containers = new Dictionary<ItemContainer, float>();
-        private readonly HashSet<WorldItem> worldItems = new HashSet<WorldItem>();
-        private readonly HashSet<ItemInstance> updatedItems = new HashSet<ItemInstance>();
+        private readonly Dictionary<ItemContainer, float> containers = new();
+        private readonly HashSet<WorldItem> worldItems = new();
+        private readonly HashSet<ItemInstance> updatedItems = new();
+        private readonly List<KeyValuePair<ItemContainer, float>> containerSnapshot = new();
+        private readonly List<WorldItem> worldSnapshot = new();
+        private readonly List<ItemInstance> itemSnapshot = new();
+        private bool needsCleanup;
 
         private void Awake()
         {
@@ -31,6 +35,7 @@ namespace StayClose.Game.Inventory
         {
             if (container == null) return;
             UpdateFreshness();
+            needsCleanup |= !containers.ContainsKey(container);
             containers[container] = Mathf.Max(0f, decayRate);
         }
 
@@ -46,7 +51,8 @@ namespace StayClose.Game.Inventory
         public void RegisterWorldItem(WorldItem item)
         {
             UpdateFreshness();
-            if (item != null) worldItems.Add(item);
+            if (item != null)
+                needsCleanup |= worldItems.Add(item);
         }
 
         public void UnregisterWorldItem(WorldItem item)
@@ -61,19 +67,25 @@ namespace StayClose.Game.Inventory
             float now = clock.GetElapsedTime();
             float elapsed = Mathf.Max(0f, now - lastElapsedTime);
             lastElapsedTime = now;
+            if (elapsed <= 0f && !needsCleanup) return;
+            needsCleanup = false;
             updating = true;
             updatedItems.Clear();
             try
             {
-                foreach (var entry in new List<KeyValuePair<ItemContainer, float>>(containers))
+                // keep a snapshot because spoiling items can change the registered collections
+                containerSnapshot.AddRange(containers);
+                foreach (var entry in containerSnapshot)
                 {
-                    foreach (var item in entry.Key.GetItems())
+                    entry.Key.CopyItemsTo(itemSnapshot);
+                    foreach (var item in itemSnapshot)
                     {
                         if (updatedItems.Add(item)) item.AdvanceFreshness(elapsed, entry.Value);
                         if (item.IsSpoiled()) entry.Key.TryRemove(item);
                     }
                 }
-                foreach (var worldItem in new List<WorldItem>(worldItems))
+                worldSnapshot.AddRange(worldItems);
+                foreach (var worldItem in worldSnapshot)
                 {
                     if (worldItem == null) { worldItems.Remove(worldItem); continue; }
                     ItemInstance item = worldItem.GetItem();
@@ -82,7 +94,14 @@ namespace StayClose.Game.Inventory
                     if (item.IsSpoiled()) worldItem.RemoveFromWorld();
                 }
             }
-            finally { updating = false; }
+            finally
+            {
+                containerSnapshot.Clear();
+                itemSnapshot.Clear();
+                worldSnapshot.Clear();
+                updatedItems.Clear();
+                updating = false;
+            }
         }
 
         public void BeginRestore()
@@ -95,6 +114,7 @@ namespace StayClose.Game.Inventory
         {
             ResetTimeTracking();
             restoring = false;
+            needsCleanup = true;
             UpdateFreshness();
         }
 

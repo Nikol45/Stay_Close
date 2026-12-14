@@ -1,16 +1,27 @@
 // Popis ulozenia je rovnaky v zozname nacitania aj na obrazovke smrti.
 using System;
 using StayClose.Game.Save;
+using StayClose.Game.World;
 using UnityEngine;
 
 namespace StayClose.Game.UI
 {
     public static class SaveEntryText
     {
-        // Index je poradie v zozname; rucne ulozenia su zoradene od najnovsieho.
+        // the index follows display order, with newest manual saves first
         public static string Describe(SaveEntry entry, int index)
         {
-            return Name(entry.Kind, index) + "\nDeň " + entry.Day + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
+            return Name(entry.Kind, index) + "\n" + DayProgression.WeekLabel(entry.Day) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
+        }
+
+        public static string LoadWarning(SaveEntry entry)
+        {
+            double minutes = Math.Max(0, (DateTime.UtcNow.Ticks - entry.SavedAtUtcTicks)
+                / (double)TimeSpan.TicksPerMinute);
+            string age = entry.SavedAtUtcTicks <= 0 ? "Čas uloženia nie je známy."
+                : minutes < 1 ? "Uložené pred menej ako minútou."
+                : "Uložené pred " + Math.Floor(minutes).ToString("0") + " min.";
+            return age + "\nNačítať? Neuložený postup sa stratí.";
         }
 
         public static string GameTime(float hour)
@@ -21,15 +32,28 @@ namespace StayClose.Game.UI
 
         private static string Name(SaveKind kind, int index)
         {
-            if (kind == SaveKind.Morning) return "Začiatok posledného dňa";
+            if (kind == SaveKind.RavineEntrance) return "Roklina - vstup na kmeň";
+            if (kind == SaveKind.RavineMidpoint) return "Roklina - stred kmeňa";
+            if (kind == SaveKind.RavineTakeoff) return "Roklina - odraz";
+            if (kind == SaveKind.Morning) return "Checkpoint pri brlohu";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
-            return index == 0 ? "Posledné uloženie" : index == 1 ? "Predchádzajúce uloženie" : "Staršie uloženie";
+            return index switch
+            {
+                0 => "Posledné uloženie",
+                1 => "Predchádzajúce uloženie",
+                _ => "Staršie uloženie"
+            };
         }
 
         private static string RealTime(long ticks)
         {
+            if (ticks <= 0 || ticks > DateTime.MaxValue.Ticks) return "čas uloženia neznámy";
             var time = new DateTime(ticks, DateTimeKind.Utc).ToLocalTime();
-            string day = time.Date == DateTime.Today ? "dnes" : time.Date == DateTime.Today.AddDays(-1) ? "včera" : time.ToString("d. M.");
+            DateTime today = DateTime.Today;
+            string day;
+            if (time.Date == today) day = "dnes";
+            else if (time.Date == today.AddDays(-1)) day = "včera";
+            else day = time.ToString("d. M.");
             return day + " " + time.ToString("HH:mm");
         }
     }

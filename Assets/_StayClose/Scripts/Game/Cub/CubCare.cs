@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Data;
@@ -5,31 +7,47 @@ using StayClose.Game.Den;
 using StayClose.Game.Inventory;
 using StayClose.Game.Interaction;
 using StayClose.Game.Player;
-using StayClose.Game.UI;
+using StayClose.Game.Presentation;
 
 namespace StayClose.Game.Cub
 {
     [DisallowMultipleComponent, RequireComponent(typeof(CubController))]
     public class CubCare : Interactable
     {
+        private const float CubNursingLoopStart = 3f + 10f / 24f;
+
         [SerializeField, Min(0.1f)] private float careDistance = 2f;
+        [SerializeField, Range(0f, 1f)] private float storageFeedingThreshold = 0.5f;
         private CubController cub;
         private CubStats stats;
         private PlayerStats mother;
         private PlayerController movement;
         private PlayerInventory inventory;
-        private InventoryPanel panel;
         private DenController den;
         private FoodDecay decay;
         private GameClock clock;
         private GameInput input;
+        private ActorAnimation motherAnimation;
+        private Animator cubAnimator;
+        private Rigidbody cubBody;
+        private enum NursingPhase { Approaching, LyingDown, Feeding }
+        private NursingPhase nursingPhase;
+        private readonly Vector3[] approachPoints = new Vector3[3];
+        private readonly List<Vector3> reachedApproachPoints = new(3);
+        private int approachIndex;
+        private int approachCount;
+        private bool mirroredNursing;
+        private bool mirroredCub;
         private int startedFrame;
         private int stoppedFrame = -1;
         private float messageUntil;
+        private float nextStorageCheck;
         private string message;
         public bool IsNursing { get; private set; }
+        public event Action Fed;
+        public event Action NursedToFull;
         public string Message => Time.unscaledTime < messageUntil ? message : string.Empty;
-        public bool NursingAvailable => cub != null && cub.CanNurse;
+        internal bool CanEatSolidFood => cub != null && cub.GetStage() != CubStage.Newborn;
         public float NursingProgress => Mathf.Min(stats.GetSatiety() / stats.GetMaximumSatiety(),
             stats.GetHydration() / stats.GetMaximumHydration());
 
@@ -37,6 +55,8 @@ namespace StayClose.Game.Cub
         {
             cub = GetComponent<CubController>();
             stats = GetComponent<CubStats>();
+            cubAnimator = GetComponentInChildren<Animator>();
+            cubBody = GetComponent<Rigidbody>();
         }
         private void Start()
         {
@@ -45,8 +65,8 @@ namespace StayClose.Game.Cub
             {
                 movement = mother.GetComponent<PlayerController>();
                 inventory = mother.GetComponent<PlayerInventory>();
+                motherAnimation = mother.GetComponent<ActorAnimation>();
             }
-            SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out panel, false);
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock);
@@ -56,14 +76,13 @@ namespace StayClose.Game.Cub
         private bool CanCare() => isActiveAndEnabled && stats.IsAlive() && mother != null && mother.IsAlive()
             && IsInReach() && Time.timeScale > 0f && clock != null && clock.IsRunning();
         public override bool CanInteract(PlayerInteraction player) => player != null && player.GetPlayerStats() == mother
-            && CanCare() && !IsNursing && Time.frameCount != stoppedFrame && inventory != null && inventory.CanUseItems();
-        public override string GetPrompt(PlayerInteraction player) => cub.GetStage() == CubStage.Newborn
-            ? "E - Kojiť mláďa" : "E - Starostlivosť o mláďa";
+            && cub.CanNurse && CanCare() && !IsNursing && !cub.IsReturningHome && Time.frameCount != stoppedFrame
+            && inventory != null && inventory.CanUseItems();
+        public override string GetPrompt(PlayerInteraction player) => "E - Nakojiť";
         public override void Interact(PlayerInteraction player)
         {
             if (!CanInteract(player)) return;
-            if (cub.GetStage() == CubStage.Newborn) TryNurse();
-            else if (panel != null) panel.OpenCare(this, den != null && den.CanOpenMenu() ? den : null);
+            TryNurse();
         }
         private bool Reject(string reason)
         {
@@ -73,7 +92,8 @@ namespace StayClose.Game.Cub
         }
         public bool TryNurse()
         {
-            if (!CanCare() || IsNursing || movement == null || inventory == null || !inventory.CanUseItems()) return Reject("Starostlivosť teraz nie je dostupná.");
+            if (!CanCare() || IsNursing || cub.IsReturningHome || movement == null || inventory == null || !inventory.CanUseItems())
+                return Reject("Starostlivosť teraz nie je dostupná.");
             if (!cub.CanNurse) return Reject("Toto mláďa už neprijíma mlieko.");
             if (stats.IsFull) return Reject("Mláďa je sýte aj napité.");
             var settings = cub.CurrentCare;
@@ -81,64 +101,232 @@ namespace StayClose.Game.Cub
                 return Reject("Matka nemá dosť sýtosti alebo odpočinku.");
             if (settings.satietyPerGameHour <= 0f || settings.hydrationPerGameHour <= 0f)
                 return Reject("Rýchlosť kojenia musí byť kladná.");
-            if (panel != null) panel.Close();
+            if (!movement.IsGrounded || !cub.HasGround(mother.transform))
+                return Reject("Na kojenie treba pevnú zem.");
+            if (!cubAnimator || !cubAnimator.isActiveAndEnabled || !motherAnimation
+                || !ActorAnimation.HasActionState(cubAnimator, ActorAnimation.NursingCubState))
+                return Reject("Starostlivosť teraz nie je dostupná.");
+            mirroredNursing = !TryPlanApproach(false);
+            if (mirroredNursing && !TryPlanApproach(true))
+                return Reject("Mláďa sa nevie dostať k matke.");
+            if (!motherAnimation.TryStartNursing(mirroredNursing))
+                return Reject("Starostlivosť teraz nie je dostupná.");
+
+            ResetCubMirror();
+            messageUntil = 0f;
+            reachedApproachPoints.Clear();
+            reachedApproachPoints.Add(cubBody.position);
+            cub.BeginGuidedMovement();
+            nursingPhase = NursingPhase.Approaching;
+            cub.SetWalking(true);
             IsNursing = true;
             startedFrame = Time.frameCount;
-            movement.SetMovementLocked(true);
             return true;
         }
+
+        private bool TryPlanApproach(bool mirrored)
+        {
+            Transform parent = mother.transform;
+            Vector3 current = cubBody.position;
+            Vector3 offset = motherAnimation.NursingCubOffset;
+            if (mirrored) offset.x = -offset.x;
+            Vector3 localCub = parent.InverseTransformPoint(current);
+            approachIndex = 0;
+            approachCount = 0;
+            if (localCub.x * offset.x < 0f)
+            {
+                float around = localCub.z >= 0f ? 0.85f : -0.85f;
+                approachPoints[approachCount++] = new Vector3(localCub.x, 0f, around);
+                approachPoints[approachCount++] = new Vector3(offset.x, 0f, around);
+            }
+            approachPoints[approachCount++] = offset;
+
+            for (int i = 0; i < approachCount; i++)
+                if (!cub.CanWalkSegment(ref current, parent.TransformPoint(approachPoints[i]), parent))
+                    return false;
+            return true;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!IsNursing || !mother || (input != null && !input.GameplayEnabled))
+                return;
+
+            Transform parent = mother.transform;
+            Vector3 current = cubBody.position;
+            bool approaching = nursingPhase == NursingPhase.Approaching;
+            Vector3 goal = parent.TransformPoint(approachPoints[approachIndex]);
+            Vector3 delta = Vector3.ProjectOnPlane(goal - current, Vector3.up);
+            Vector3 faceMother = approachPoints[approachCount - 1].x < 0f ? parent.right : -parent.right;
+            bool lastPoint = approachIndex + 1 == approachCount;
+            bool atPoint = delta.sqrMagnitude < (lastPoint ? 0.0025f : 0.000001f);
+            if (approaching && atPoint && !lastPoint)
+            {
+                reachedApproachPoints.Add(current);
+                approachIndex++;
+                return;
+            }
+
+            Vector3 facing = approaching && !atPoint ? delta : faceMother;
+            if (!cub.TryStepOnGround(goal, Quaternion.LookRotation(facing), parent))
+            {
+                if (approaching && !mirroredNursing && TryPlanApproach(true))
+                {
+                    reachedApproachPoints.Add(current);
+                    mirroredNursing = true;
+                    motherAnimation.SwitchToMirroredNursing();
+                    return;
+                }
+                Reject("Mláďa sa nevie dostať k matke.");
+                EndNursing(true);
+                return;
+            }
+            if (!approaching || !atPoint || Quaternion.Angle(cubBody.rotation, Quaternion.LookRotation(faceMother)) > 5f)
+                return;
+
+            nursingPhase = NursingPhase.LyingDown;
+            cub.SetWalking(false);
+            if (mirroredNursing)
+            {
+                ActorAnimation.SetVisualMirror(cubAnimator, true);
+                mirroredCub = true;
+            }
+            ActorAnimation.BlendToAction(cubAnimator, ActorAnimation.NursingCubState, 0.15f);
+        }
+
+        private bool IsCubInNursingLoop(out AnimatorStateInfo state, out float loopStart)
+        {
+            state = cubAnimator.GetCurrentAnimatorStateInfo(0);
+            loopStart = Mathf.Clamp01(CubNursingLoopStart / Mathf.Max(state.length, 0.001f));
+            return state.IsName(ActorAnimation.NursingCubState) && !cubAnimator.IsInTransition(0)
+                && state.normalizedTime >= loopStart;
+        }
+
         private void LateUpdate()
         {
-            if (!IsNursing) return;
-            if (!isActiveAndEnabled || !stats.IsAlive() || mother == null || !mother.IsAlive() || !IsInReach() || !cub.CanNurse)
+            if (!IsNursing)
+            {
+                if (mirroredCub && (!cubAnimator || !cubAnimator.isActiveAndEnabled || (!cubAnimator.IsInTransition(0)
+                    && !cubAnimator.GetCurrentAnimatorStateInfo(0).IsName(ActorAnimation.GetUpState))))
+                    ResetCubMirror();
+                TryFeedFromStorage();
+                return;
+            }
+            if (!isActiveAndEnabled || !stats.IsAlive() || mother == null || !mother.IsAlive() || !cub.CanNurse
+                || !motherAnimation.isActiveAndEnabled || !motherAnimation.IsBusy || !cubAnimator.isActiveAndEnabled)
             { StopNursing(); return; }
-            // Pauza nepouziva vstup ani cas. Pocitame iba aktualny delta krok hodin.
+            if (!movement.IsGrounded || (nursingPhase == NursingPhase.Feeding && !IsInReach()))
+            { EndNursing(true); return; }
+            // ignore input and time while paused, otherwise use only the current clock step
             if (Time.timeScale <= 0f || clock == null || !clock.IsRunning() || (input != null && !input.GameplayEnabled)) return;
             if (Time.frameCount == startedFrame) return;
             if (GameInput.WasInteractPressed() || GameInput.ReadMovement().sqrMagnitude > 0.01f)
-            { StopNursing(); return; }
+            { EndNursing(true); return; }
             if (mother.GetSatiety() <= 0f || mother.GetRest() <= 0f)
-            { Reject("Matka nemá dosť sýtosti alebo odpočinku."); StopNursing(); return; }
+            { Reject("Matka nemá dosť sýtosti alebo odpočinku."); EndNursing(true); return; }
+            if (nursingPhase == NursingPhase.Approaching || !IsCubInNursingLoop(out var cubState, out float loopStart))
+                return;
+
+            // repeat the nursing portion while keeping the intro out of the loop
+            if (cubState.normalizedTime >= 1f && loopStart < 1f)
+                cubAnimator.Play(cubState.fullPathHash, 0,
+                    loopStart + Mathf.Repeat(cubState.normalizedTime - 1f, 1f - loopStart));
+
+            if (nursingPhase == NursingPhase.LyingDown)
+            {
+                if (!motherAnimation.IsLyingForNursing) return;
+
+                motherAnimation.EnterNursingPose();
+                nursingPhase = NursingPhase.Feeding;
+                return;
+            }
             var settings = cub.CurrentCare;
             float hours = clock.GetDeltaTime() / 3600f;
             float food = Mathf.Min(stats.GetMaximumSatiety() - stats.GetSatiety(), Mathf.Max(0f, settings.satietyPerGameHour) * hours);
             float water = Mathf.Min(stats.GetMaximumHydration() - stats.GetHydration(), Mathf.Max(0f, settings.hydrationPerGameHour) * hours);
-            // Platime iba skutocne doplnene potreby. Pri rovnakej rychlosti tvori kazda polovicu ceny:
-            // ked je jedna plna, jej prirastok je 0 a matka plati iba 50 % za druhu.
+            // charge only for restored needs, so each contributes half the cost at equal rates
+            // when one need is full, the mother pays only for the other
             float points = food + water;
             float foodCost = points * Mathf.Max(0f, settings.motherSatietyPerPoint);
             float energyCost = points * Mathf.Max(0f, settings.motherEnergyPerPoint);
             if (!mother.TrySpendCareResources(foodCost, energyCost))
-            { Reject("Matka nemá dosť sýtosti alebo odpočinku."); StopNursing(); return; }
+            { Reject("Matka nemá dosť sýtosti alebo odpočinku."); EndNursing(true); return; }
             stats.ApplyNursing(food, water);
-            // Jedna plna potreba kojenie neukonci, plne musia byt obe.
-            if (stats.IsFull) StopNursing();
+            // nursing ends when both needs are full
+            if (stats.IsFull)
+            {
+                EndNursing(true);
+                NursedToFull?.Invoke();
+            }
         }
         public void StopNursing()
+        {
+            EndNursing(false);
+            ResetCubMirror();
+            if (motherAnimation) motherAnimation.FinishNursing(false);
+        }
+
+        private void ResetCubMirror()
+        {
+            if (!mirroredCub) return;
+            if (cubAnimator) ActorAnimation.SetVisualMirror(cubAnimator, false);
+            mirroredCub = false;
+        }
+
+        private void EndNursing(bool animate)
         {
             if (!IsNursing) return;
             IsNursing = false;
             stoppedFrame = Time.frameCount;
-            if (movement != null) movement.SetMovementLocked(false);
+            cub.EndGuidedMovement();
+            bool getUp = false;
+            if (cubAnimator && cubAnimator.isActiveAndEnabled)
+            {
+                cub.SetWalking(false);
+                getUp = animate && (nursingPhase == NursingPhase.Feeding || IsCubInNursingLoop(out _, out _));
+                if (animate)
+                    ActorAnimation.BlendToAction(cubAnimator, getUp ? ActorAnimation.GetUpState : ActorAnimation.IdleState, 0.18f);
+                else
+                    cubAnimator.Play("Base Layer." + ActorAnimation.IdleState, 0, 0f);
+            }
+            if (motherAnimation) motherAnimation.FinishNursing(animate);
+            if (isActiveAndEnabled && mother != null && mother.IsAlive())
+                cub.ReturnHome(reachedApproachPoints, mother.transform, getUp);
         }
         private void OnDisable() => StopNursing();
-        public bool TryFeed(ItemContainer source, int slotIndex)
+
+        private void TryFeedFromStorage()
         {
-            if (!CanCare() || IsNursing || inventory == null || !inventory.CanUseItems()) return Reject("Príď bližšie k mláďaťu.");
-            if (cub.GetStage() == CubStage.Newborn) return Reject("Novorodenec prijíma iba mlieko.");
-            bool mouth = source != null && source == inventory.GetContainer();
-            bool storage = den != null && source != null && source == den.GetStorage() && den.CanOpenMenu();
-            if (!mouth && !storage) return Reject("Zdroj potravy nie je dostupný.");
-            if (decay == null) return Reject("Čerstvosť potravy nie je dostupná.");
+            if (!CanEatSolidFood || cub.IsSleeping || !stats.IsAlive() || stats.NeedsFrozen
+                || den == null || !den.IsCubInside() || decay == null || clock == null || clock.GetDeltaTime() <= 0f
+                || stats.GetSatiety() > stats.GetMaximumSatiety() * storageFeedingThreshold
+                || Time.time < nextStorageCheck)
+                return;
+
+            nextStorageCheck = Time.time + 1f;
             decay.UpdateFreshness();
-            var item = source.GetOldestFood(slotIndex);
-            if (item == null || item.IsSpoiled()) return Reject("Vyber platný kus potravy.");
+            ItemContainer source = den.GetStorage();
+            ItemInstance oldest = null;
+            for (int slot = 0; slot < source.GetCapacity(); slot++)
+            {
+                ItemInstance item = source.GetOldestFood(slot);
+                if (item != null && stats.GetFoodSatietyGain(item.GetDefinition()) > 0f
+                    && (oldest == null || item.GetRemainingFreshness() < oldest.GetRemainingFreshness()))
+                    oldest = item;
+            }
+            if (oldest != null) TryConsumeFood(source, oldest);
+        }
+
+        private bool TryConsumeFood(ItemContainer source, ItemInstance item)
+        {
+            if (stats.NeedsFrozen || !item.IsFood() || item.IsSpoiled()) return false;
             var food = item.GetDefinition();
             if (!((stats.GetFoodSatietyGain(food) > 0f && stats.GetSatiety() < stats.GetMaximumSatiety())
                 || (food.HydrationRestore > 0f && stats.GetHydration() < stats.GetMaximumHydration())))
-                return Reject("Táto potrava teraz nič nedoplní.");
-            if (!source.TryRemove(item)) return Reject("Potrava už nie je dostupná.");
+                return false;
+            if (!source.TryRemove(item)) return false;
             stats.ApplyFood(food);
+            Fed?.Invoke();
             return true;
         }
     }

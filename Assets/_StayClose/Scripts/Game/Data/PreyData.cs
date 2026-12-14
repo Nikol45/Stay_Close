@@ -10,57 +10,91 @@ namespace StayClose.Game.Data
     public class PreyData : ScriptableObject
     {
         [Header("Loot")]
-        public ItemData lootItem;
+        [SerializeField] private ItemData lootItem;
 
         [Header("Movement")]
-        [Min(0.1f)] public float walkSpeed = 1f;
-        [Min(0.1f)] public float fleeSpeed = 3f;
-        [Min(0.5f)] public float wanderRadius = 4f; // From the home position
+        [SerializeField, Min(0.01f)] private float wanderingSpeed = 1f;
+        [SerializeField, Min(0.1f)] private float walkSpeed = 1f;
+        [UnityEngine.Serialization.FormerlySerializedAs("fleeSpeed")]
+        [SerializeField, Min(0.1f)] private float runSpeed = 3f;
+        [SerializeField, Min(0.5f)] private float wanderRadius = 4f;
 
         [Header("Pauses")]
-        [Min(0.1f)] public float minPauseDuration = 1f;
-        [Min(0.1f)] public float maxPauseDuration = 3f;
+        [SerializeField, Min(0.1f)] private float minPauseDuration = 1f;
+        [SerializeField, Min(0.1f)] private float maxPauseDuration = 3f;
 
-        [Header("Detection")]
-        [Min(0.1f)] public float detectionDistance = 4f;
-        [Tooltip("Seconds of visible exposure before fleeing. Zero preserves immediate detection.")]
-        [Min(0f)] public float detectionTime = 1f;
-        [Tooltip("Nasobok casu odhalenia matky pri prikrceni.")]
-        [Min(1f)] public float crouchDetectionTimeMultiplier = 4f;
+        [Header("Sight")]
+        [SerializeField, InspectorName("Outer Range (m)"), Min(0.1f)] private float detectionDistance = 4f;
+        [Tooltip("Walking is heard in this range. Running here is detected immediately and is audible halfway to the outer range.")]
+        [SerializeField, InspectorName("Close Range (m)"), Min(0f)] private float closeSightRange = 1.5f;
+        [SerializeField, InspectorName("Outer Detection Time (s)"), Min(0f)] private float detectionTime = 1f;
+        [SerializeField, Range(1f, 360f)] private float fieldOfView = 270f;
+        [Tooltip("Slows visual detection while the fox sneaks outside the close range.")]
+        [SerializeField, Min(1f)] private float crouchDetectionTimeMultiplier = 4f;
 
         [Header("Escape")]
-        public PreyEscapeMode escapeMode = PreyEscapeMode.Burrow;
-        [Tooltip("RunAway prey can calm down once every threat is beyond this distance.")]
-        [Min(0.1f)] public float safeDistance = 12f;
-        [Min(0.1f)] public float calmDownDuration = 2f;
+        [SerializeField] private PreyEscapeMode escapeMode = PreyEscapeMode.Burrow;
+        [Tooltip("Prey escaping in the open can calm down once every threat is beyond this distance.")]
+        [SerializeField, Min(0.1f)] private float safeDistance = 12f;
+        [Tooltip("Seconds to keep running once safe, and then seconds to keep walking.")]
+        [SerializeField, Min(0.1f)] private float calmDownDuration = 2f;
 
         [Header("Burrow")]
         [Tooltip("Seconds spent hiding before checking whether the burrow entrance is safe.")]
-        [Min(0.1f)] public float burrowHideDuration = 10f;
+        [SerializeField, Min(0.1f)] private float burrowHideDuration = 10f;
 
         [Header("Frog Hopping")]
-        [Min(0.1f)] public float frogCalmHopDistance = 0.45f;
-        [Min(0.05f)] public float frogCalmHopDuration = 0.35f;
-        [Min(0f)] public float frogCalmHopHeight = 0.12f;
-        [Min(0.1f)] public float frogFleeHopDistance = 1.4f;
-        [Min(0.05f)] public float frogFleeHopDuration = 0.28f;
-        [Min(0f)] public float frogFleeHopHeight = 0.35f;
-        [Min(0f)] public float frogFleeHopPause = 0.08f;
+        [SerializeField, Min(0.1f)] private float frogCalmHopDistance = 0.45f;
+        [SerializeField, Min(0.05f)] private float frogCalmHopDuration = 0.35f;
+        [SerializeField, Min(0f)] private float frogCalmHopHeight = 0.12f;
+        [SerializeField, Min(0.1f)] private float frogFleeHopDistance = 1.4f;
+        [SerializeField, Min(0f)] private float frogFleeHopHeight = 0.35f;
+        [SerializeField, Min(0f)] private float frogFleeHopPause = 0.08f;
         [Tooltip("Minimum distance outside the water boundary for the final takeoff point.")]
-        [Min(0.1f)] public float waterShoreOffset = 0.6f;
+        [SerializeField, Min(0.1f)] private float waterShoreOffset = 0.6f;
 
         [Header("Water Escape")]
         [Tooltip("Maximum distance from the frog to an active FrogWater point.")]
-        [Min(0.5f)] public float waterJumpDistance = 6f;
-        [Min(0.05f)] public float waterJumpDuration = 0.6f;
-        [Min(0f)] public float waterJumpHeight = 0.6f;
-        [Min(0.1f)] public float waterHideDuration = 8f;
+        [SerializeField, Min(0.5f)] private float waterJumpDistance = 6f;
+        [SerializeField, Min(0.05f)] private float waterJumpDuration = 0.6f;
+        [SerializeField, Min(0f)] private float waterJumpHeight = 0.6f;
+        [SerializeField, Min(0.1f)] private float waterHideDuration = 8f;
         [Tooltip("The player and cub must be outside this radius at the water and shore points before the frog returns.")]
-        [Min(0.1f)] public float waterReturnSafetyRadius = 5f;
+        [SerializeField, Min(0.1f)] private float waterReturnSafetyRadius = 5f;
+
+        internal ItemData LootItem => lootItem;
+        internal float WanderingSpeed => wanderingSpeed;
+        internal float WalkSpeed => walkSpeed;
+        internal float RunSpeed => runSpeed;
+        internal float WanderRadius => wanderRadius;
+        internal float MinPauseDuration => minPauseDuration;
+        internal float MaxPauseDuration => maxPauseDuration;
+        internal float DetectionDistance => detectionDistance;
+        internal float CloseSightRange => closeSightRange;
+        internal float DetectionTime => detectionTime;
+        internal float FieldOfView => fieldOfView;
+        internal float CrouchDetectionTimeMultiplier => crouchDetectionTimeMultiplier;
+        internal PreyEscapeMode EscapeMode => escapeMode;
+        internal float SafeDistance => safeDistance;
+        internal float CalmDownDuration => calmDownDuration;
+        internal float BurrowHideDuration => burrowHideDuration;
+        internal float FrogCalmHopDistance => frogCalmHopDistance;
+        internal float FrogCalmHopDuration => frogCalmHopDuration;
+        internal float FrogCalmHopHeight => frogCalmHopHeight;
+        internal float FrogFleeHopDistance => frogFleeHopDistance;
+        internal float FrogFleeHopHeight => frogFleeHopHeight;
+        internal float FrogFleeHopPause => frogFleeHopPause;
+        internal float WaterShoreOffset => waterShoreOffset;
+        internal float WaterJumpDistance => waterJumpDistance;
+        internal float WaterJumpDuration => waterJumpDuration;
+        internal float WaterJumpHeight => waterJumpHeight;
+        internal float WaterHideDuration => waterHideDuration;
+        internal float WaterReturnSafetyRadius => waterReturnSafetyRadius;
 
         private void OnValidate()
         {
             maxPauseDuration = Mathf.Max(minPauseDuration, maxPauseDuration);
+            closeSightRange = Mathf.Clamp(closeSightRange, 0f, detectionDistance);
             
             burrowHideDuration = Mathf.Max(0.1f, burrowHideDuration);
             
@@ -70,7 +104,6 @@ namespace StayClose.Game.Data
             frogCalmHopDuration = Mathf.Max(0.05f, frogCalmHopDuration);
             frogCalmHopHeight = Mathf.Max(0f, frogCalmHopHeight);
             frogFleeHopDistance = Mathf.Max(0.1f, frogFleeHopDistance);
-            frogFleeHopDuration = Mathf.Max(0.05f, frogFleeHopDuration);
             frogFleeHopHeight = Mathf.Max(0f, frogFleeHopHeight);
             frogFleeHopPause = Mathf.Max(0f, frogFleeHopPause);
             

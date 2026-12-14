@@ -91,11 +91,19 @@ MonoBehaviour:
   - {fileID: 4660208966398530673}
   - {fileID: 8582367333966186192}
   - {fileID: 2129303462391539865}
+  wanderingSpeed: 1
+  walkSpeed: 1.4
+  chaseSpeed: 3
+  territoryRadius: 35
   sightRange: 14
+  closeSightRange: 3.5
+  sightConfirmationTime: 1.5
+  sneakDetectionTimeMultiplier: 2
+  sightFieldOfView: 120
   hearingRange: 12
   shotRange: 24
   shotDamage: 25
-  state: 0
+  lootCheckSpeed: 1.3
 --- !u!1 &4763115178179624809
 GameObject:
   m_ObjectHideFlags: 0

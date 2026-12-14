@@ -2,7 +2,7 @@
 
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
-using StayClose.Game.Den;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -40,15 +40,11 @@ namespace StayClose.Game.UI
         private PlayerInventory inventory;
         private GameController gameController;
         private ItemContainer container;
-        private DenController currentDen;
-        public StayClose.Game.Cub.CubCare Care { get; private set; }
         private InventoryWindow window;
-        private ItemContainer storage;
-        private bool selectedStorage;
-        private int storageSelection;
         private bool open;
         private bool canInteract;
         private bool hudVisible = true;
+        public bool IsHUDVisible => hudVisible;
         private bool layoutNeeded;
         private bool refreshNeeded;
         private string actionMessage;
@@ -57,14 +53,7 @@ namespace StayClose.Game.UI
         public Font UIFont => totalWeightText != null ? totalWeightText.font : null;
         public PlayerInventory PlayerInventory => inventory;
         public ItemContainer Mouth => container;
-        public ItemContainer Storage => storage;
-        public DenController CurrentDen => currentDen;
-        public RectTransform DenArea => window.DenArea;
-        public RectTransform DenFooter => window.DenFooter;
-        public bool SelectedStorage => selectedStorage;
-        public int SelectedIndex => selectedStorage ? storageSelection : inventory.SelectedSlot;
-        public bool CanInteract => canInteract && open && inventory != null && inventory.CanUseItems()
-            && (currentDen == null || currentDen.CanOpenMenu());
+        public bool CanInteract => canInteract && open && inventory != null && inventory.CanUseItems();
         public string Message => Time.unscaledTime < messageUntil ? actionMessage : string.Empty;
         public Vector2 SlotSize => slotSize;
         public float FrameWidth => frameWidth;
@@ -90,7 +79,7 @@ namespace StayClose.Game.UI
         }
         private void OnEnable()
         {
-            if (inventory != null) inventory.SelectionChanged += OnMouthSelected;
+            if (inventory != null) inventory.SelectionChanged += RequestRefresh;
             container = inventory != null ? inventory.GetContainer() : null;
             if (container != null) container.Changed += RequestRefresh;
             layoutNeeded = true;
@@ -99,23 +88,23 @@ namespace StayClose.Game.UI
         }
         private void OnDisable()
         {
-            if (inventory != null) inventory.SelectionChanged -= OnMouthSelected;
+            if (inventory != null) inventory.SelectionChanged -= RequestRefresh;
             if (container != null) container.Changed -= RequestRefresh;
             open = false;
-            ClearStorage();
             SetInteractionEnabled(false);
             if (gameController != null) gameController.RefreshInputState();
         }
         private void LateUpdate()
         {
-            // Pauza zastavi cas, ale otvorene okno ostava pod jej menu.
-            if (open && !gameController.IsPaused && (inventory == null || !inventory.CanUseItems()
-                || (currentDen != null && !currentDen.CanOpenMenu()))) Close();
+            // pausing stops time and keeps the open window underneath the pause menu
+            if (open && !gameController.IsPaused && !gameController.IsDebugConsoleOpen
+                && (inventory == null || !inventory.CanUseItems())) Close();
             if (layoutNeeded) ApplyLayout();
             if (refreshNeeded) Refresh();
         }
         public void Open()
         {
+            if (gameController != null && gameController.IsTraversalActive) return;
             if (open || !isActiveAndEnabled || inventory == null || gameController == null
                 || !gameController.isActiveAndEnabled || gameController.IsPaused || !inventory.CanUseItems()) return;
             open = true;
@@ -126,8 +115,6 @@ namespace StayClose.Game.UI
         {
             if (!open) return;
             open = false;
-            Care = null;
-            ClearStorage();
             SetInteractionEnabled(false);
             if (gameController != null) gameController.RefreshInputState();
         }
@@ -135,7 +122,7 @@ namespace StayClose.Game.UI
         public void SetInteractionEnabled(bool value)
         {
             canInteract = value;
-            // Interaktivne je velke okno, maly HUD nikdy nezachytava mys.
+            // only the expanded window accepts mouse input
             if (canvasGroup != null)
             {
                 canvasGroup.interactable = false;
@@ -153,76 +140,28 @@ namespace StayClose.Game.UI
             actionMessage = message;
             messageUntil = Time.unscaledTime + 3f;
         }
-        public void OpenStorage(DenController den)
+        public void Select(int index)
         {
-            if (den == null || !den.CanOpenMenu()) return;
-            Open();
-            if (!open) return;
-            ClearStorage();
-            currentDen = den;
-            storage = den.GetStorage();
-            storage.Changed += RequestRefresh;
-            SetInteractionEnabled(true);
+            if (CanInteract) inventory.SelectSlot(index);
         }
-        public void OpenCare(StayClose.Game.Cub.CubCare care, DenController den)
-        {
-            if (care == null || !care.IsInReach()) return;
-            if (den != null) OpenStorage(den); else Open();
-            if (open) Care = care;
-        }
-        public void FeedSelected()
-        {
-            if (!CanInteract || Care == null) return;
-            bool success = Care.TryFeed(selectedStorage ? storage : container, SelectedIndex);
-            ShowMessage(success ? string.Empty : Care.Message);
-        }
-        public void NurseCub()
-        {
-            if (!CanInteract || Care == null) return;
-            var care = Care;
-            if (!care.TryNurse()) ShowMessage(care.Message);
-        }
-        private void ClearStorage()
-        {
-            if (storage != null) storage.Changed -= RequestRefresh;
-            currentDen = null;
-            storage = null;
-            selectedStorage = false;
-        }
-        private void OnMouthSelected() { selectedStorage = false; RequestRefresh(); }
-        public void Select(int index, bool inStorage)
-        {
-            if (!CanInteract) return;
-            if (inStorage) { selectedStorage = true; storageSelection = index; }
-            else inventory.SelectSlot(index);
-            RequestRefresh();
-        }
-        public bool IsSelected(int index, bool inStorage) => inStorage
-            ? selectedStorage && storageSelection == index : !selectedStorage && inventory != null && inventory.SelectedSlot == index;
-        public bool TransferQuantity(int index, bool fromStorage, int quantity)
-        {
-            if (!CanInteract || currentDen == null) return false;
-            bool success = currentDen.TryTransfer(inventory, !fromStorage, index, quantity);
-            ShowMessage(success ? string.Empty : "Predmety sa nezmestia alebo sklad nie je dostupný.");
-            return success;
-        }
-        public bool TransferAll(bool toStorage)
-        {
-            if (!CanInteract || currentDen == null) return false;
-            bool success = currentDen.TryTransferAll(inventory, toStorage);
-            ShowMessage(success ? string.Empty : "Nedostatok miesta alebo žiadne predmety na presun.");
-            return success;
-        }
-        public bool TryEat(int index, bool fromStorage = false)
-        {
-            return CanInteract && (fromStorage ? currentDen != null && currentDen.TryEatFromStorage(index) : inventory.TryEat(index));
-        }
-        public bool MoveToSlot(bool fromStorage, bool toStorage, int index, System.Collections.Generic.IReadOnlyList<ItemInstance> pieces)
+
+        public bool IsSelected(int index) => inventory != null && inventory.SelectedSlot == index;
+
+        public bool TryEat(int index) => CanInteract && inventory.TryEat(index);
+
+        public bool MoveToSlot(int index, IReadOnlyList<ItemInstance> pieces)
         {
             if (!CanInteract) return false;
-            bool success = currentDen != null ? currentDen.TryMoveToSlot(inventory, fromStorage, toStorage, pieces, index)
-                : !fromStorage && !toStorage && inventory.TryMoveToSlot(pieces, index);
+            bool success = inventory.TryMoveToSlot(pieces, index);
             ShowMessage(success ? string.Empty : "Predmety sa do tohto slotu nezmestia.");
+            return success;
+        }
+
+        public bool DropToGround(int index, int quantity)
+        {
+            if (!CanInteract) return false;
+            bool success = inventory.TryDrop(index, quantity);
+            ShowMessage(success ? string.Empty : "Predmet sa tu nedá položiť na zem.");
             return success;
         }
         public void Refresh()

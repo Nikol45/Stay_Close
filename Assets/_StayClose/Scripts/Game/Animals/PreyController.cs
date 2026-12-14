@@ -4,6 +4,7 @@ using StayClose.Game.Data;
 using StayClose.Game.Player;
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
+using StayClose.Game.UI;
 using StayClose.Game.World;
 
 namespace StayClose.Game.Animals
@@ -12,35 +13,48 @@ namespace StayClose.Game.Animals
     [RequireComponent(typeof(NavMeshAgent))]
     public class PreyController : MonoBehaviour
     {
-        [Tooltip("Rýchlosť chôdze (Walk Speed) a úteku (Flee Speed) nastav v priradenom PreyData assete, v m/s. PreyController nimi pri pohybe prepisuje Speed na NavMeshAgent.")]
+        [Header("Species Settings")]
+        [Tooltip("Movement, sight and hearing are set in the assigned PreyData asset.")]
         [SerializeField] private PreyData data;
 
-        [SerializeField, Min(0.1f)]
-        private float burrowDangerRadius = 5f;
-
+        [Header("Navigation")]
         [SerializeField, Min(1f)]
         private float fallbackFleeDistance = 4f;
 
         [SerializeField, Min(0.1f)]
         private float threatAvoidanceRadius = 1.5f;
 
+        [Header("Model")]
         [SerializeField]
         private float modelYawOffset = 180f;
 
-        [Header("Burrow Emergence")]
+        [Header("Burrow")]
+        [SerializeField, Min(0.1f)] private float burrowDangerRadius = 5f;
         [SerializeField, Min(0.05f)]
         private float burrowEmergeDuration = 0.6f;
 
         private Transform player;
         private PlayerController playerMovement;
+        private Collider playerBody;
+        private Collider cubBody;
         private Transform cub;
         private Transform[] burrows = new Transform[0];
         private Transform burrow;
+        private bool isBurrowDetour;
 
         private NavMeshAgent agent;
         private Collider body;
         private NavMeshPath path;
+        private NavMeshPath burrowLegPath;
         private FrogController frogController;
+
+        private struct BurrowRoute
+        {
+            public Transform Entrance;
+            public Vector3 FirstGoal;
+            public float Length;
+            public bool UsesDetour;
+        }
 
         private bool IsWaterEscaping
         {
@@ -58,13 +72,26 @@ namespace StayClose.Game.Animals
         private float pauseTimer;
         private float fleeRepathTimer;
         private float referenceTimer;
+        private GameObject[] burrowObjects;
+        private readonly RaycastHit[] sightHits = new RaycastHit[16];
         private float calmTimer;
-        private float detectionLevel;
+        private RunAcceleration runAcceleration;
+        private float navigationAcceleration;
+        internal bool IsEscapeWalking { get; private set; }
+        internal float EscapeRunSpeed => runAcceleration.Speed;
+        private float EscapeSpeed => IsEscapeWalking ? data.WalkSpeed : EscapeRunSpeed;
+        private const float CloseDetectionTime = 0.2f;
+        private const float SuspicionDecayTime = 2f;
+        private float suspicion;
+        private float escapeIndicatorProgress;
+        private bool sensesThreat;
+        private DetectionIndicator detectionIndicator;
 
         private bool initialized;
         private bool isWandering;
         private bool isFleeing;
         private bool caught;
+        private bool catchBlocked;
         private bool navMeshWarning;
 
         private bool isEmerging;
@@ -94,8 +121,6 @@ namespace StayClose.Game.Animals
         }
 
         private bool isPounceLocked;
-        private bool agentWasStopped;
-        private bool agentUpdatedPosition;
         private PlayerController pounceHunter;
 
         public bool IsPounceLocked
@@ -110,10 +135,16 @@ namespace StayClose.Game.Animals
         private void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
+            navigationAcceleration = agent.acceleration;
             agent.updateRotation = false;
             body = GetComponent<Collider>();
             frogController = GetComponent<FrogController>();
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal Quaternion DebugFacing(Vector3 forward) =>
+            Quaternion.LookRotation(forward) * Quaternion.Euler(0f, modelYawOffset, 0f);
+#endif
 
         private void OnEnable()
         {
@@ -129,8 +160,8 @@ namespace StayClose.Game.Animals
             isWandering = false;
             isFleeing = false;
 
-            detectionLevel = 0f;
-            calmTimer = 0f;
+            ClearDetection();
+            ResetEscapePace();
             referenceTimer = 0f;
 
             burrow = null;
@@ -138,74 +169,65 @@ namespace StayClose.Game.Animals
 
         private void LateUpdate()
         {
-            if (!initialized || !IsAgentReady() || isPounceLocked || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
+            UpdateDetectionIndicator();
+
+            if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
 
-            Vector3 direction = agent.velocity;
-            direction.y = 0f;
+            FaceDirection(agent.velocity);
+        }
 
+        private void UpdateDetectionIndicator()
+        {
+            escapeIndicatorProgress = sensesThreat
+                ? 0f
+                : Mathf.MoveTowards(escapeIndicatorProgress, 0f, Time.deltaTime / SuspicionDecayTime);
+            float progress = isFleeing ? 1f : Mathf.Max(suspicion, escapeIndicatorProgress);
+            if (!initialized || caught || IsHiding || !IsActive(player)
+                || (frogController != null && frogController.IsReturning) || progress <= 0f)
+            {
+                if (detectionIndicator != null)
+                    detectionIndicator.Hide();
+                return;
+            }
+
+            if (detectionIndicator == null)
+                detectionIndicator = DetectionIndicator.Create(transform, body);
+            detectionIndicator.Show(progress);
+        }
+
+        private void FaceDirection(Vector3 direction)
+        {
+            direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f)
                 return;
 
-            // Apply the model's forward-axis offset while facing its movement direction.
-            Quaternion rotation = Quaternion.LookRotation(direction) *
-                Quaternion.Euler(0f, modelYawOffset, 0f);
-
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
+            Quaternion rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(0f, modelYawOffset, 0f);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
         }
+
+        internal bool CanLockForPounce => CanBeCaught() && !isPounceLocked && IsAgentReady();
 
         public bool TryLockForPounce(PlayerController hunter)
         {
-            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || !IsAgentReady() ||
-                hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
+            if (!CanLockForPounce || hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
                 return false;
 
             isPounceLocked = true;
             pounceHunter = hunter;
-            agentWasStopped = agent.isStopped;
-            agentUpdatedPosition = agent.updatePosition;
-
-            agent.isStopped = true;
-            agent.velocity = Vector3.zero;
-            agent.updatePosition = false;
             return true;
         }
 
         public void ReleasePounceLock()
         {
-            if (!isPounceLocked)
-                return;
-
             isPounceLocked = false;
             pounceHunter = null;
-            fleeRepathTimer = 0f;
-
-            if (IsAgentReady())
-            {
-                agent.nextPosition = transform.position;
-                agent.isStopped = agentWasStopped;
-            }
-
-            if (agent != null)
-                agent.updatePosition = agentUpdatedPosition;
-        }
-
-        public void Catch()
-        {
-            TryCatch();
         }
 
         private void Update()
         {
-            if (isPounceLocked)
-            {
-                if (pounceHunter != null && pounceHunter.isActiveAndEnabled &&
-                    pounceHunter.IsPouncing())
-                    return;
-
+            if (isPounceLocked && (pounceHunter == null || !pounceHunter.isActiveAndEnabled))
                 ReleasePounceLock();
-            }
             if (data == null)
             {
                 Debug.LogError(name + ": Assign a Prey Data asset to this prefab.", this);
@@ -217,7 +239,7 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            // Retry lookups so spawned or replaced scene objects can be found.
+            // retry lookups so spawned or replaced scene objects can be found
             referenceTimer -= Time.unscaledDeltaTime;
 
             if (referenceTimer <= 0f)
@@ -228,21 +250,17 @@ namespace StayClose.Game.Animals
 
             if (IsWaterEscaping)
             {
+                bool wasSheltered = frogController.IsSubmerged || frogController.IsReturning;
+                if (Time.deltaTime > 0f && !wasSheltered)
+                    UpdateDetection();
                 frogController.TickEscape(data, player, cub);
                 if (!frogController.IsEscaping)
-                {
-                    isFleeing = false;
-                    isWandering = false;
-                    detectionLevel = 0f;
-                    homePosition = transform.position;
-                    if (IsAgentReady())
-                        BeginPause();
-                }
+                    FinishEscape(!wasSheltered);
                 return;
             }
 
             if (frogController != null && frogController.IsShoreHopping &&
-                (data.escapeMode != PreyEscapeMode.Water || !IsAgentReady()))
+                (data.EscapeMode != PreyEscapeMode.Water || !IsAgentReady()))
                 frogController.CancelEscape();
 
             if (isHiding)
@@ -286,7 +304,7 @@ namespace StayClose.Game.Animals
                 agent.stoppingDistance = 0.15f;
 
                 isFleeing = false;
-                detectionLevel = 0f;
+                ClearDetection();
 
                 BeginPause();
             }
@@ -294,7 +312,9 @@ namespace StayClose.Game.Animals
             if (Time.deltaTime <= 0f)
                 return;
 
-            // Prey is fleeing.
+            Transform threat = UpdateDetection();
+
+            // prey is fleeing
             if (isFleeing)
             {
                 UpdateFlee();
@@ -302,36 +322,20 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            // Detect the player or cub while the prey is not already fleeing.
-            bool seesPlayer = CanSeeTarget(player);
-            bool seesCub = CanSeeTarget(cub);
-            bool seesThreat = seesPlayer || seesCub;
-            float detectionTime = data.detectionTime;
-            // Viditelne mlada nema bonus za prikrcenie matky.
-            if (seesPlayer && !seesCub && player != null)
-            {
-                var movement = player.GetComponent<PlayerController>();
-                if (movement != null && movement.IsCrouching())
-                    detectionTime *= Mathf.Max(1f, data.crouchDetectionTimeMultiplier);
-            }
-
-            if (seesThreat && detectionTime <= 0f)
-            {
-                detectionLevel = 1f;
-            }
-            else
-            {
-                detectionLevel = Mathf.MoveTowards(detectionLevel, seesThreat ? 1f : 0f, Time.deltaTime / Mathf.Max(0.1f, detectionTime));
-            }
-
-            if (detectionLevel >= 1f)
+            if (suspicion >= 1f)
             {
                 Flee();
-
                 return;
             }
 
-            if (data.escapeMode == PreyEscapeMode.Water)
+            if (threat != null && (frogController == null || !frogController.IsShoreHopping))
+            {
+                if (isWandering) BeginPause();
+                FaceDirection(threat.position - transform.position);
+                return;
+            }
+
+            if (data.EscapeMode == PreyEscapeMode.Water)
             {
                 EnsureFrogController();
                 frogController.TickShore(data, homePosition, modelYawOffset);
@@ -356,20 +360,35 @@ namespace StayClose.Game.Animals
 
         private void RefreshSceneReferences()
         {
-            player = FindUniqueTagged("Player", true, ref playerIssue);
-            playerMovement = player != null ? player.GetComponent<PlayerController>() : null;
+            if (!IsActive(player))
+            {
+                player = FindUniqueTagged(SceneReferences.PlayerTag, true, ref playerIssue);
+                playerMovement = null;
+                playerBody = null;
+            }
+            if (player != null)
+            {
+                if (playerMovement == null) player.TryGetComponent(out playerMovement);
+                if (playerBody == null) player.TryGetComponent(out playerBody);
+            }
 
-            cub = FindUniqueTagged("Cub", false, ref cubIssue);
+            if (!IsActive(cub))
+            {
+                cub = FindUniqueTagged(SceneReferences.CubTag, false, ref cubIssue);
+                cubBody = null;
+            }
+            if (cub != null && cubBody == null) cub.TryGetComponent(out cubBody);
 
-            // Only burrow prey depend on MouseBurrow tags or objects.
-            if (data.escapeMode != PreyEscapeMode.Burrow)
+            // only burrow prey depend on MouseBurrow tags or objects
+            if (data.EscapeMode != PreyEscapeMode.Burrow)
                 return;
 
             try
             {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag("MouseBurrow");
-
-                burrows = new Transform[matches.Length];
+                GameObject[] matches = SceneReferences.FindTaggedThisFrame(SceneReferences.MouseBurrowTag);
+                if (matches == burrowObjects) return;
+                burrowObjects = matches;
+                if (burrows.Length != matches.Length) burrows = new Transform[matches.Length];
 
                 for (int i = 0; i < matches.Length; i++)
                     burrows[i] = matches[i].transform;
@@ -388,7 +407,7 @@ namespace StayClose.Game.Animals
         {
             try
             {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag(tag);
+                GameObject[] matches = SceneReferences.FindTaggedThisFrame(tag);
 
                 if (matches.Length == 1)
                 {
@@ -420,19 +439,19 @@ namespace StayClose.Game.Animals
 
             isWandering = false;
 
-            pauseTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
+            pauseTimer = Random.Range(data.MinPauseDuration, data.MaxPauseDuration);
         }
 
         private void BeginWander()
         {
-            // Try some random points around the home position until we find a valid one.
+            // try some random points around the home position until we find a valid one
             for (int attempt = 0; attempt < 8; attempt++)
             {
-                Vector2 offset = Random.insideUnitCircle * data.wanderRadius;
+                Vector2 offset = Random.insideUnitCircle * data.WanderRadius;
 
                 Vector3 candidate = homePosition + new Vector3(offset.x, 0f, offset.y);
 
-                if (TryMoveTo(candidate, data.walkSpeed, true))
+                if (TryMoveTo(candidate, data.WanderingSpeed, true))
                 {
                     isWandering = true;
 
@@ -440,13 +459,13 @@ namespace StayClose.Game.Animals
                 }
             }
 
-            // If we can't find a valid point, pause and try again later.
+            // if we can't find a valid point, pause and try again later
             BeginPause();
         }
 
         public void Flee()
         {
-            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isPounceLocked || isFleeing || data == null || !IsAgentReady())
+            if (!isActiveAndEnabled || caught || isHiding || IsWaterEscaping || isFleeing || data == null || !IsAgentReady())
             {
                 return;
             }
@@ -454,14 +473,19 @@ namespace StayClose.Game.Animals
             isWandering = false;
             isFleeing = true;
 
-            detectionLevel = 1f;
-            calmTimer = 0f;
+            ResetEscapePace();
+            StartEscapeRun();
             fleeRepathTimer = 0f;
 
-            if (data.escapeMode == PreyEscapeMode.Water)
+            if (data.EscapeMode == PreyEscapeMode.Water)
             {
                 EnsureFrogController();
                 frogController.TryBeginEscape(data, player, cub, modelYawOffset);
+            }
+            else
+            {
+                fleeRepathTimer = 0.25f;
+                RefreshFleePath();
             }
         }
 
@@ -475,7 +499,7 @@ namespace StayClose.Game.Animals
 
         private void UpdateFlee()
         {
-            if (data.escapeMode == PreyEscapeMode.Water)
+            if (data.EscapeMode == PreyEscapeMode.Water)
             {
                 fleeRepathTimer -= Time.deltaTime;
                 if (fleeRepathTimer <= 0f)
@@ -488,38 +512,39 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            if (data.escapeMode == PreyEscapeMode.RunAway)
+            if (data.EscapeMode == PreyEscapeMode.RunAway)
             {
-                float safeDistance = Mathf.Max(data.safeDistance, data.detectionDistance + 1f);
-
-                bool safe = ThreatDistanceSquared(transform.position) >= safeDistance * safeDistance;
-
-                calmTimer = safe ? calmTimer + Time.deltaTime : 0f;
-
-                if (calmTimer >= data.calmDownDuration)
+                bool wasWalking = IsEscapeWalking;
+                if (UpdateOpenEscapePace(true))
                 {
-                    isFleeing = false;
-                    detectionLevel = 0f;
-
-                    // Resume foraging from the current position, not the original home position.
-                    homePosition = transform.position;
-
-                    BeginPause();
+                    FinishEscape(showIndicatorDecay: true);
                     return;
+                }
+
+                if (wasWalking != IsEscapeWalking)
+                {
+                    fleeRepathTimer = 0f;
                 }
             }
             else if (burrow != null && IsBurrowBlocked(burrow))
             {
-                // If burrow occupied by fox or cub, forget it and try to find another one.
+                // if burrow occupied by fox or cub, forget it and try to find another one
                 burrow = null;
                 fleeRepathTimer = 0f;
             }
 
-            // Mouse hides in burrow if it has arrived and the burrow is not blocked.
-            if (data.escapeMode == PreyEscapeMode.Burrow && !IsBurrowBlocked(burrow) && HasArrived())
+            agent.speed = EscapeSpeed;
+            agent.acceleration = IsEscapeWalking ? navigationAcceleration
+                : Mathf.Max(navigationAcceleration, runAcceleration.AccelerationFloor);
+
+            if (data.EscapeMode == PreyEscapeMode.Burrow && !IsBurrowBlocked(burrow) && HasArrived())
             {
-                HideInBurrow();
-                return;
+                if (!isBurrowDetour)
+                {
+                    HideInBurrow();
+                    return;
+                }
+                fleeRepathTimer = 0f;
             }
 
             fleeRepathTimer -= Time.deltaTime;
@@ -531,6 +556,54 @@ namespace StayClose.Game.Animals
             }
         }
 
+        private void StartEscapeRun()
+        {
+            float currentSpeed = data.EscapeMode == PreyEscapeMode.Water && frogController != null
+                ? frogController.CurrentHopSpeed
+                : agent.velocity.magnitude;
+            runAcceleration.Begin(currentSpeed, data.RunSpeed);
+        }
+
+        internal void ResumeRunToWater()
+        {
+            if (IsEscapeWalking)
+                runAcceleration.Begin(0f, data.RunSpeed);
+            ResetEscapePace();
+        }
+
+        internal void ResetEscapePace()
+        {
+            IsEscapeWalking = false;
+            calmTimer = 0f;
+        }
+
+        internal bool UpdateOpenEscapePace(bool canChangePace)
+        {
+            float safeDistance = Mathf.Max(data.SafeDistance, data.DetectionDistance + 1f);
+            if (ThreatDistanceSquared(transform.position) < safeDistance * safeDistance ||
+                sensesThreat)
+            {
+                if (IsEscapeWalking)
+                    StartEscapeRun();
+                ResetEscapePace();
+                return false;
+            }
+
+            calmTimer += Time.deltaTime;
+            if (!canChangePace || calmTimer < data.CalmDownDuration)
+                return false;
+
+            if (IsEscapeWalking)
+            {
+                ResetEscapePace();
+                return true;
+            }
+
+            IsEscapeWalking = true;
+            calmTimer = 0f;
+            return false;
+        }
+
         private void HideInBurrow()
         {
             hiddenBodyHeight = body != null && body.enabled
@@ -540,11 +613,11 @@ namespace StayClose.Game.Animals
             isHiding = true;
             isFleeing = false;
             isWandering = false;
-            detectionLevel = 0f;
+            ClearDetection();
             calmTimer = 0f;
-            hideTimer = Mathf.Max(0.1f, data.burrowHideDuration);
+            hideTimer = Mathf.Max(0.1f, data.BurrowHideDuration);
 
-            // Keep this object active so its hiding timer can continue running.
+            // keep this object active so its hiding timer can continue running
             hiddenRenderers = GetComponentsInChildren<Renderer>(true);
             rendererEnabledStates = new bool[hiddenRenderers.Length];
             
@@ -578,7 +651,7 @@ namespace StayClose.Game.Animals
             
             float dangerDistanceSquared = burrowDangerRadius * burrowDangerRadius;
 
-            // Wait inside while the player or cub is close to the entrance.
+            // wait inside while the player or cub is close to the entrance
             if ((IsActive(player) && FlatDistanceSquared(player.position, entrance) <= dangerDistanceSquared) ||
                 (IsActive(cub) && FlatDistanceSquared(cub.position, entrance) <= dangerDistanceSquared))
                 return;
@@ -605,7 +678,7 @@ namespace StayClose.Game.Animals
 
             isEmerging = true;
 
-            // Keep navigation at its valid position while the visible body emerges from the hole.
+            // keep navigation at its valid position while the visible body emerges from the hole
             agent.updatePosition = false;
             
             emergenceStart = emergenceSurface - Vector3.up * hiddenBodyHeight;
@@ -621,15 +694,8 @@ namespace StayClose.Game.Animals
                     Quaternion.Euler(0f, modelYawOffset, 0f);
             }
 
-            // Colliders remain disabled until the body reaches the navigable exit.
-            if (hiddenRenderers != null)
-            {
-                for (int i = 0; i < hiddenRenderers.Length; i++)
-                {
-                    if (hiddenRenderers[i] != null)
-                        hiddenRenderers[i].enabled = rendererEnabledStates[i];
-                }
-            }
+            // colliders remain disabled until the body reaches the navigable exit
+            RestoreHiddenRenderers();
         }
 
         private void UpdateEmergence()
@@ -650,7 +716,7 @@ namespace StayClose.Game.Animals
             emergenceElapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(emergenceElapsed / Mathf.Max(0.05f, burrowEmergeDuration));
 
-            // Rise at the center first, then move smoothly toward the navigable exit.
+            // rise at the center first, then move smoothly toward the navigable exit
             if (progress < 0.5f)
             {
                 float t = progress * 2f;
@@ -673,7 +739,7 @@ namespace StayClose.Game.Animals
             isHiding = false;
             burrow = null;
             homePosition = transform.position;
-            detectionLevel = 0f;
+            ClearDetection();
             calmTimer = 0f;
             
             BeginPause();
@@ -718,7 +784,7 @@ namespace StayClose.Game.Animals
             emergenceElapsed = 0f;
         }
 
-        private void RestoreHiddenComponents()
+        private void RestoreHiddenRenderers()
         {
             if (hiddenRenderers != null)
             {
@@ -728,6 +794,11 @@ namespace StayClose.Game.Animals
                         hiddenRenderers[i].enabled = rendererEnabledStates[i];
                 }
             }
+        }
+
+        private void RestoreHiddenComponents()
+        {
+            RestoreHiddenRenderers();
 
             if (hiddenColliders != null)
             {
@@ -747,60 +818,136 @@ namespace StayClose.Game.Animals
 
         private void RefreshFleePath()
         {
-            if (data.escapeMode == PreyEscapeMode.Burrow)
+            BurrowRoute lastResort = default;
+            if (data.EscapeMode == PreyEscapeMode.Burrow)
             {
-                // Continue fleeing to the current burrow if it is still reachable and not blocked.
-                if (!IsBurrowBlocked(burrow) && TryMoveTo(burrow.position, data.fleeSpeed, false))
-                {
+                BurrowRoute safeRoute = FindBurrowRoute(out lastResort);
+                if (TryFollowBurrowRoute(safeRoute))
                     return;
-                }
-
-                // Find a different burrow if the current one is blocked or unreachable.
-                burrow = FindNearestReachableBurrow();
-
-                if (burrow != null && TryMoveTo(burrow.position, data.fleeSpeed, false))
-                {
-                    return;
-                }
 
                 burrow = null;
             }
 
-            // No available burrow, or RunAway mode: flee away from the nearest threat.
-            if (!TryFleeWithoutBurrow())
-                StopAgent();
+            if (TryFleeWithoutBurrow() || TryFollowBurrowRoute(lastResort))
+                return;
+
+            StopAgent();
         }
 
-        private Transform FindNearestReachableBurrow()
+        private BurrowRoute FindBurrowRoute(out BurrowRoute lastResort)
         {
-            Transform nearest = null;
-            float shortestDistance = Mathf.Infinity;
+            BurrowRoute shortest = new BurrowRoute { Length = Mathf.Infinity };
+            lastResort = shortest;
 
-            foreach (Transform candidate in burrows)
+            foreach (Transform entrance in burrows)
             {
-                if (IsBurrowBlocked(candidate) || !TryCalculatePath(candidate.position))
+                if (IsBurrowBlocked(entrance) || !TryCalculatePath(entrance.position))
+                    continue;
+
+                Vector3[] corners = path.corners;
+                Vector3 goal = corners[corners.Length - 1];
+                float length = PathLength(corners);
+                bool blockedByPlayer = !HasThreatClearance(corners, player);
+                bool blockedByCub = !HasThreatClearance(corners, cub);
+                if (!blockedByPlayer && !blockedByCub)
                 {
+                    if (length < shortest.Length)
+                        shortest = new BurrowRoute { Entrance = entrance, FirstGoal = goal, Length = length };
                     continue;
                 }
 
-                float distance = 0f;
-                Vector3[] corners = path.corners;
+                if (length < lastResort.Length)
+                    lastResort = new BurrowRoute { Entrance = entrance, FirstGoal = goal, Length = length };
 
-                for (int i = 1; i < corners.Length; i++)
-                {
-                    distance += Vector3.Distance(
-                        corners[i - 1],
-                        corners[i]);
-                }
-
-                if (distance < shortestDistance)
-                {
-                    shortestDistance = distance;
-                    nearest = candidate;
-                }
+                if (blockedByPlayer)
+                    ConsiderBurrowDetours(entrance, goal, player.position, ref shortest);
+                if (blockedByCub)
+                    ConsiderBurrowDetours(entrance, goal, cub.position, ref shortest);
             }
 
-            return nearest;
+            return shortest;
+        }
+
+        private void ConsiderBurrowDetours(Transform entrance, Vector3 goal, Vector3 threat, ref BurrowRoute shortest)
+        {
+            Vector3 towardEntrance = goal - threat;
+            towardEntrance.y = 0f;
+            float detourOffset = threatAvoidanceRadius + 0.25f;
+            Vector3 along = towardEntrance.normalized * detourOffset;
+            Vector3 side = Vector3.Cross(Vector3.up, along);
+
+            // Test both sides of the threat. Two corners can take the mouse around
+            // the whole circle when a single waypoint would cut across it.
+            for (int direction = -1; direction <= 1; direction += 2)
+            {
+                Vector3 middle = threat + side * direction;
+                Vector3 near = middle - along;
+                Vector3 far = middle + along;
+                ConsiderBurrowDetour(entrance, goal, middle, null, ref shortest);
+                ConsiderBurrowDetour(entrance, goal, near, null, ref shortest);
+                ConsiderBurrowDetour(entrance, goal, far, null, ref shortest);
+                ConsiderBurrowDetour(entrance, goal, near, far, ref shortest);
+            }
+        }
+
+        private void ConsiderBurrowDetour(Transform entrance, Vector3 goal, Vector3 first, Vector3? second,
+            ref BurrowRoute shortest)
+        {
+            if (!TryCalculatePath(first))
+                return;
+
+            Vector3[] corners = path.corners;
+            Vector3 firstGoal = corners[corners.Length - 1];
+            float arrivalTolerance = agent.stoppingDistance + 0.05f;
+            if (FlatDistanceSquared(agent.nextPosition, firstGoal) <= arrivalTolerance * arrivalTolerance ||
+                !IsEscapePathSafe(corners))
+                return;
+
+            NavMeshQueryFilter filter = GetNavMeshFilter();
+            float length = PathLength(corners);
+            Vector3 from = firstGoal;
+            if (second.HasValue)
+            {
+                if (!NavMesh.SamplePosition(second.Value, out NavMeshHit waypoint, 1f, filter))
+                    return;
+                length += SafeBurrowLegLength(from, waypoint.position, filter);
+                from = waypoint.position;
+            }
+
+            if (length >= shortest.Length)
+                return;
+            length += SafeBurrowLegLength(from, goal, filter);
+            if (length < shortest.Length)
+                shortest = new BurrowRoute { Entrance = entrance, FirstGoal = firstGoal, Length = length, UsesDetour = true };
+        }
+
+        private float SafeBurrowLegLength(Vector3 from, Vector3 goal, NavMeshQueryFilter filter)
+        {
+            if (burrowLegPath == null)
+                burrowLegPath = new NavMeshPath();
+            if (!NavMesh.CalculatePath(from, goal, filter, burrowLegPath) || burrowLegPath.status != NavMeshPathStatus.PathComplete)
+                return Mathf.Infinity;
+
+            Vector3[] corners = burrowLegPath.corners;
+            return IsEscapePathSafe(corners) ? PathLength(corners) : Mathf.Infinity;
+        }
+
+        private bool TryFollowBurrowRoute(BurrowRoute route)
+        {
+            if (route.Entrance == null || !TryMoveTo(route.FirstGoal, EscapeRunSpeed, false))
+                return false;
+
+            burrow = route.Entrance;
+            isBurrowDetour = route.UsesDetour;
+            return true;
+        }
+
+        private static float PathLength(Vector3[] corners)
+        {
+            float length = 0f;
+            for (int i = 1; i < corners.Length; i++)
+                length += Vector3.Distance(corners[i - 1], corners[i]);
+            return length;
         }
 
         private bool IsBurrowBlocked(Transform entrance)
@@ -833,10 +980,15 @@ namespace StayClose.Game.Animals
 
             float currentSafety = ThreatDistanceSquared(current);
 
-            float distance = fallbackFleeDistance;
+            float targetSpeed = IsEscapeWalking ? data.WalkSpeed : data.RunSpeed;
+            float brakingDistance = targetSpeed * targetSpeed / (2f * Mathf.Max(0.1f, navigationAcceleration));
+            float runDistance = brakingDistance + targetSpeed * 0.25f;
+            float distance = Mathf.Max(fallbackFleeDistance, runDistance);
+            float speed = EscapeSpeed;
 
-            // If distance is too large, try to find a closer point by halving the distance each time.
-            for (int attempt = 0; attempt < 3; attempt++)
+            // Try a longer path at high speed, then use the usual fallback distances.
+            int attempts = distance > fallbackFleeDistance ? 4 : 3;
+            for (int attempt = 0; attempt < attempts; attempt++)
             {
                 foreach (float angle in EscapeAngles)
                 {
@@ -851,17 +1003,17 @@ namespace StayClose.Game.Animals
                     Vector3[] corners = path.corners;
                     Vector3 goal = corners[corners.Length - 1];
 
-                    // Reject goals too close to the current position or not farther from nearby threats.
+                    // reject goals too close to the current position or not farther from nearby threats
                     if (FlatDistanceSquared(current, goal) < 0.25f || ThreatDistanceSquared(goal) <= currentSafety + 0.01f || !IsEscapePathSafe(corners))
                     {
                         continue;
                     }
 
-                    if (ApplyPath(goal, data.fleeSpeed))
+                    if (ApplyPath(goal, speed))
                         return true;
                 }
 
-                distance *= 0.5f;
+                distance = distance > fallbackFleeDistance ? fallbackFleeDistance : distance * 0.5f;
             }
 
             return false;
@@ -869,39 +1021,46 @@ namespace StayClose.Game.Animals
 
         private bool IsEscapePathSafe(Vector3[] corners)
         {
-            for (int i = 0; i < 2; i++)
+            bool allowCloserStart = data.EscapeMode != PreyEscapeMode.Burrow;
+            return HasThreatClearance(corners, player, allowCloserStart) &&
+                HasThreatClearance(corners, cub, allowCloserStart);
+        }
+
+        private bool HasThreatClearance(Vector3[] corners, Transform threat, bool allowCloserStart = false)
+        {
+            if (!IsActive(threat))
+                return true;
+
+            Vector2 center = new Vector2(threat.position.x, threat.position.z);
+            float clearance = threatAvoidanceRadius;
+            if (allowCloserStart)
+                clearance = Mathf.Min(clearance, Mathf.Max(0f,
+                    Mathf.Sqrt(FlatDistanceSquared(transform.position, threat.position)) - 0.05f));
+            float radiusSquared = clearance * clearance;
+
+            for (int i = 1; i < corners.Length; i++)
             {
-                Transform threat = i == 0 ? player : cub;
-
-                if (!IsActive(threat))
-                    continue;
-
-                Vector2 threatPosition = new Vector2(threat.position.x, threat.position.z);
-
-                float clearance = Mathf.Min(threatAvoidanceRadius, Mathf.Max(0f,
-                        Mathf.Sqrt(FlatDistanceSquared(transform.position, threat.position)) - 0.05f));
-
-                for (int j = 1; j < corners.Length; j++)
-                {
-                    Vector2 start = new Vector2(corners[j - 1].x, corners[j - 1].z);
-
-                    Vector2 end = new Vector2(corners[j].x, corners[j].z);
-
-                    Vector2 segment = end - start;
-
-                    float t = segment.sqrMagnitude < 0.0001f ? 0f : Mathf.Clamp01(
-                            Vector2.Dot(threatPosition - start, segment) / segment.sqrMagnitude);
-
-                    Vector2 closestPoint = start + segment * t;
-
-                    if ((threatPosition - closestPoint).sqrMagnitude < clearance * clearance)
-                    {
-                        return false;
-                    }
-                }
+                Vector2 start = new Vector2(corners[i - 1].x, corners[i - 1].z);
+                Vector2 end = new Vector2(corners[i].x, corners[i].z);
+                // A mouse already inside the circle can move out without getting any closer.
+                float clearanceSquared = allowCloserStart
+                    ? radiusSquared
+                    : Mathf.Min(radiusSquared, (center - start).sqrMagnitude) - 0.0001f;
+                if (DistanceToSegmentSquared(center, start, end) < clearanceSquared)
+                    return false;
             }
 
             return true;
+        }
+
+        private static float DistanceToSegmentSquared(Vector2 point, Vector2 start, Vector2 end)
+        {
+            Vector2 segment = end - start;
+            float lengthSquared = segment.sqrMagnitude;
+            float fraction = lengthSquared > 0.0001f
+                ? Mathf.Clamp01(Vector2.Dot(point - start, segment) / lengthSquared)
+                : 0f;
+            return (point - (start + segment * fraction)).sqrMagnitude;
         }
 
         private bool TryMoveTo(Vector3 target, float speed, bool wandering)
@@ -912,9 +1071,9 @@ namespace StayClose.Game.Animals
             Vector3[] corners = path.corners;
             Vector3 goal = corners[corners.Length - 1];
 
-            // Exclude points that are too close to the current position to avoid jittery movement.
+            // exclude points that are too close to the current position to avoid jittery movement
             if (wandering &&
-                (FlatDistanceSquared(goal, homePosition) > data.wanderRadius * data.wanderRadius || (goal - transform.position).sqrMagnitude < 0.09f))
+                (FlatDistanceSquared(goal, homePosition) > data.WanderRadius * data.WanderRadius || (goal - transform.position).sqrMagnitude < 0.09f))
             {
                 return false;
             }
@@ -927,22 +1086,26 @@ namespace StayClose.Game.Animals
             if (!IsAgentReady())
                 return false;
 
-            // NavMeshPath sa po prekompilovani v Play Mode nemusi zachovat.
+            // the NavMeshPath may be lost after recompiling in Play Mode
             if (path == null)
                 path = new NavMeshPath();
 
             NavMeshHit hit;
 
-            NavMeshQueryFilter filter = new NavMeshQueryFilter
-            {
-                agentTypeID = agent.agentTypeID,
-                areaMask = agent.areaMask
-            };
-
+            NavMeshQueryFilter filter = GetNavMeshFilter();
             return NavMesh.SamplePosition(target, out hit, 1f, filter) &&
                 agent.CalculatePath(hit.position, path) &&
                 path.status == NavMeshPathStatus.PathComplete &&
                 path.corners.Length >= 2;
+        }
+
+        private NavMeshQueryFilter GetNavMeshFilter()
+        {
+            return new NavMeshQueryFilter
+            {
+                agentTypeID = agent.agentTypeID,
+                areaMask = agent.areaMask
+            };
         }
 
         private bool ApplyPath(Vector3 goal, float speed)
@@ -964,28 +1127,80 @@ namespace StayClose.Game.Animals
             return true;
         }
 
-        private bool CanSeeTarget(Transform target)
+        private Transform UpdateDetection()
         {
+            bool seesPlayer = CanSeeTarget(player, out bool playerClose);
+            bool seesCub = CanSeeTarget(cub, out bool cubClose);
+            FootstepDetection footsteps = playerMovement != null
+                ? playerMovement.GetFootstepDetection(transform.position, data.DetectionDistance, data.CloseSightRange)
+                : FootstepDetection.None;
+            bool hearsPlayer = footsteps != FootstepDetection.None;
+            sensesThreat = seesPlayer || seesCub || hearsPlayer;
+
+            if (sensesThreat)
+            {
+                bool close = playerClose || cubClose;
+                float seconds = close ? CloseDetectionTime : data.DetectionTime;
+                if (seesPlayer && !seesCub && !close && !hearsPlayer
+                    && playerMovement != null && playerMovement.IsCrouching())
+                    seconds *= data.CrouchDetectionTimeMultiplier;
+
+                suspicion = footsteps == FootstepDetection.Immediate || seconds <= 0f
+                    ? 1f
+                    : Mathf.MoveTowards(suspicion, 1f, Time.deltaTime / seconds);
+            }
+            else
+            {
+                suspicion = Mathf.MoveTowards(suspicion, 0f, Time.deltaTime / SuspicionDecayTime);
+            }
+
+            if (seesPlayer || hearsPlayer) return player;
+            return seesCub ? cub : null;
+        }
+
+        private void FinishEscape(bool showIndicatorDecay)
+        {
+            isFleeing = false;
+            isWandering = false;
+            ClearDetection();
+            escapeIndicatorProgress = showIndicatorDecay ? 1f : 0f;
+            homePosition = transform.position;
+            if (IsAgentReady())
+                BeginPause();
+        }
+
+        private void ClearDetection()
+        {
+            suspicion = 0f;
+            escapeIndicatorProgress = 0f;
+            sensesThreat = false;
+        }
+
+        private bool CanSeeTarget(Transform target, out bool close)
+        {
+            close = false;
             if (!IsActive(target) || data == null)
                 return false;
 
-            Collider targetBody = target.GetComponent<Collider>();
+            Collider targetBody = GetSightCollider(target);
             
             bool hasBody = body != null && body.enabled;
             bool hasTargetBody = targetBody != null && targetBody.enabled;
 
             Vector3 preyPosition = hasBody ? body.bounds.center : transform.position;
             Vector3 targetPosition = hasTargetBody ? targetBody.bounds.center : target.position;
+            Vector3 forward = Quaternion.AngleAxis(-modelYawOffset, Vector3.up) * transform.forward;
+            if (!PhysicsQueries.IsInsideViewCone(forward, targetPosition - preyPosition, data.FieldOfView))
+                return false;
+
             Vector3 nearTarget = hasTargetBody ? targetBody.ClosestPoint(preyPosition) : targetPosition;
             Vector3 nearPrey = hasBody ? body.ClosestPoint(nearTarget) : preyPosition;
+            float distanceSquared = FlatDistanceSquared(nearTarget, nearPrey);
+            if (distanceSquared > data.DetectionDistance * data.DetectionDistance || !HasClearSight(target, targetPosition))
+                return false;
 
-            // Tichsi pohyb matky skracuje vzdialenost, z ktorej ju korist odhali.
-            float detectionDistance = data.detectionDistance
-                * (target == player && playerMovement != null ? playerMovement.NoiseMultiplier : 1f);
-
-            // Measure close-range detection between bodies on the ground, not pivots during a jump.
-            return FlatDistanceSquared(nearTarget, nearPrey) <=
-                detectionDistance * detectionDistance && HasLineOfSightTo(target);
+            close = data.CloseSightRange > 0f && distanceSquared <= data.CloseSightRange * data.CloseSightRange;
+            return true;
         }
 
         public bool HasLineOfSightTo(Transform target)
@@ -993,25 +1208,36 @@ namespace StayClose.Game.Animals
             if (!IsActive(target))
                 return false;
 
-            Vector3 eye = body != null && body.enabled ? body.bounds.center + Vector3.up * body.bounds.extents.y * 0.5f : transform.position + Vector3.up * 0.1f;
-
-            Collider targetBody = target.GetComponent<Collider>();
+            Collider targetBody = GetSightCollider(target);
 
             Vector3 point = targetBody != null && targetBody.enabled ? targetBody.bounds.center : target.position;
+            return HasClearSight(target, point);
+        }
 
+        private Collider GetSightCollider(Transform target)
+        {
+            if (target == player) return playerBody;
+            if (target == cub) return cubBody;
+            return target.GetComponent<Collider>();
+        }
+
+        private bool HasClearSight(Transform target, Vector3 point)
+        {
+            Vector3 eye = body != null && body.enabled ? body.bounds.center + Vector3.up * body.bounds.extents.y * 0.5f : transform.position + Vector3.up * 0.1f;
             Vector3 direction = point - eye;
             float distance = direction.magnitude;
 
             if (distance < 0.001f)
                 return true;
 
-            RaycastHit[] hits = Physics.RaycastAll(eye, direction / distance, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-
-            foreach (RaycastHit hit in hits)
+            var ray = new Ray(eye, direction / distance);
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, distance, sightHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
             {
-                Transform hitObject = hit.collider.transform;
+                Transform hitObject = hits[i].collider.transform;
 
-                // Ignore colliders that belong to the prey itself or the target.
+                // ignore colliders that belong to the prey itself or the target
                 if (hitObject == transform || hitObject.IsChildOf(transform) || hitObject == target || hitObject.IsChildOf(target))
                 {
                     continue;
@@ -1025,7 +1251,7 @@ namespace StayClose.Game.Animals
 
         public float GetDetectionLevel()
         {
-            return detectionLevel;
+            return isFleeing ? 1f : suspicion;
         }
 
         public bool IsFleeing()
@@ -1041,38 +1267,43 @@ namespace StayClose.Game.Animals
         public bool CanBeCaught()
         {
             return initialized &&
-                !IsWaterEscaping &&
+                (frogController == null || frogController.CanBeCaughtOnShore) &&
                 !isHiding &&
                 !caught &&
+                !catchBlocked &&
                 isActiveAndEnabled;
         }
 
-        public bool TryCatch()
-        {
-            if (!CanBeCaught())
-                return false;
+        public void SetCatchBlocked(bool blocked) => catchBlocked = blocked;
 
-            if (data == null || data.lootItem == null)
+        public bool TryCatch() => CanBeCaught() && CollectCatch(null, Vector3.up);
+
+        internal bool TryCatchConfirmed(PlayerController hunter, Vector3? fallbackGround, Vector3 fallbackNormal) =>
+            isPounceLocked && pounceHunter == hunter && initialized && !caught && isActiveAndEnabled
+            && CollectCatch(fallbackGround, fallbackNormal);
+
+        private bool CollectCatch(Vector3? fallbackGround, Vector3 fallbackNormal)
+        {
+            if (data == null || data.LootItem == null)
             {
                 Debug.LogWarning(name + ": PreyData nema priradeny lootItem.", this);
                 return false;
             }
-            if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world))
-                return false;
-
+            var item = new ItemInstance(data.LootItem);
+            SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false);
             caught = true;
-            if (!world.TrySpawnLoot(new ItemInstance(data.lootItem), transform, out WorldItem loot))
+            if (inventory == null || !inventory.TryReceiveLoot(item))
             {
-                caught = false;
-                return false;
+                if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world)
+                    || !world.TrySpawnLoot(item, transform, out _, fallbackGround, fallbackNormal))
+                {
+                    caught = false;
+                    return false;
+                }
             }
 
-            ReleasePounceLock();
-            StopAgent();
-            if (SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false))
-                inventory.TryPickup(loot);
-
             gameObject.SetActive(false);
+            if (inventory != null) inventory.ReportSuccessfulHunt();
             Destroy(gameObject);
             return true;
         }
@@ -1093,7 +1324,7 @@ namespace StayClose.Game.Animals
         {
             Vector3 difference = a - b;
 
-            // Ignore vertical distance, we only care about horizontal proximity.
+            // ignore vertical distance, we only care about horizontal proximity
             difference.y = 0f;
 
             return difference.sqrMagnitude;
@@ -1123,12 +1354,15 @@ namespace StayClose.Game.Animals
             if (!IsAgentReady())
                 return;
 
+            agent.acceleration = navigationAcceleration;
             agent.isStopped = true;
             agent.ResetPath();
         }
 
         private void OnDisable()
         {
+            if (detectionIndicator != null)
+                detectionIndicator.Hide();
             ReleasePounceLock();
             
             if (frogController != null)
@@ -1143,6 +1377,12 @@ namespace StayClose.Game.Animals
             StopAgent();
             
             initialized = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (detectionIndicator != null)
+                Destroy(detectionIndicator.gameObject);
         }
     }
 }

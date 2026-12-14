@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Presentation;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Player
 {
@@ -13,7 +14,10 @@ namespace StayClose.Game.Player
     {
         [Header("Scent Pulse")]
         [SerializeField, Min(0.1f)] private float scentRadius = 15f;
-        [SerializeField, Min(0.1f)] private float revealDuration = 3f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal float DebugRadius => scentRadius;
+#endif
+        [SerializeField, Min(0.1f)] private float revealDuration = 5f;
         [SerializeField, Min(0f)] private float fadeDuration = 0.4f;
         [SerializeField, Min(0f)] private float scentCooldown = 8f;
 
@@ -24,6 +28,8 @@ namespace StayClose.Game.Player
         [Header("Prey Tracks")]
         [SerializeField, Range(16, 1024)] private int maximumTracks = 160;
         [SerializeField, Min(0.1f)] private float trackLifetime = 20f;
+        [SerializeField, Min(0.1f)] private float trackDisplayScale = 1.35f;
+        [SerializeField, Min(0.5f)] private float guideArrivalDistance = 1.5f;
 
         private readonly List<ScentTarget> targets = new List<ScentTarget>();
         private PlayerController playerController;
@@ -34,6 +40,8 @@ namespace StayClose.Game.Player
         private bool cooldownHintRequested;
         private bool hasStarted;
         private bool isShuttingDown;
+        private bool scentVisible;
+        internal StormJourney Storm { get; set; }
 
         public bool IsScentActive => CanUseScent() && Time.time < revealUntil;
         public float CooldownRemaining => Mathf.Max(0f, nextScentTime - Time.time);
@@ -72,7 +80,8 @@ namespace StayClose.Game.Player
         {
             return !isShuttingDown && isActiveAndEnabled && Time.timeScale > 0f &&
                 playerController != null && playerController.isActiveAndEnabled &&
-                !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled;
+                !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled &&
+                (Storm == null || !Storm.BlocksScent);
         }
 
         private void Update()
@@ -93,7 +102,10 @@ namespace StayClose.Game.Player
             if (gameInput == null && !FindInput())
                 return false;
             
-            if (!CanUseScent() || outlineMaterial == null || trackMaterial == null)
+            if (!CanUseScent())
+                return false;
+
+            if (outlineMaterial == null || trackMaterial == null)
                 return false;
 
             float now = Time.time;
@@ -111,9 +123,10 @@ namespace StayClose.Game.Player
             
             EnsureTrackPool();
             
+            tracks?.ResetGuide();
             revealUntil = now + pulseDuration;
 
-            // Start cooldown for activated scent
+            // start cooldown for activated scent
             nextScentTime = now + Mathf.Max(pulseDuration, Mathf.Max(0f, scentCooldown));
             
             return true;
@@ -121,11 +134,13 @@ namespace StayClose.Game.Player
 
         private void LateUpdate()
         {
-            bool active = IsScentActive;
-            
-            float alpha = active && fadeDuration > 0f
-                ? Mathf.Clamp01((revealUntil - Time.time) / fadeDuration)
-                : (active ? 1f : 0f);
+            if (!IsScentActive)
+            {
+                HideScent();
+                return;
+            }
+            scentVisible = true;
+            float alpha = fadeDuration > 0f ? Mathf.Clamp01((revealUntil - Time.time) / fadeDuration) : 1f;
             
             Vector3 origin = transform.position;
             
@@ -142,22 +157,28 @@ namespace StayClose.Game.Player
                     continue;
                 }
 
-                bool reveal = active && target.CanRevealOutline && target.DistanceSquaredFrom(origin) <= radiusSquared;
+                bool reveal = target.CanRevealOutline && target.DistanceSquaredFrom(origin) <= radiusSquared;
                 
                 target.SetScentVisible(reveal, outlineMaterial, alpha);
             }
 
             if (tracks != null)
-                tracks.UpdateVisibility(Time.time, origin, scentRadius, active, alpha);
+                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha, guideArrivalDistance);
         }
 
         public void StopScent()
         {
-            // Keep cooldown while the effect is hidden
+            // keep cooldown while the effect is hidden
             revealUntil = float.NegativeInfinity;
             
             cooldownHintRequested = false;
-            
+            HideScent();
+        }
+
+        private void HideScent()
+        {
+            if (!scentVisible) return;
+            scentVisible = false;
             foreach (ScentTarget target in targets)
                 if (target != null)
                     target.SetScentVisible(false, null, 0f);
@@ -188,7 +209,7 @@ namespace StayClose.Game.Player
             EnsureTrackPool();
             
             if (tracks != null)
-                tracks.Add(source, position, normal, forward, size, Time.time);
+                tracks.Add(source, position, normal, forward, size * trackDisplayScale, Time.time, scentRadius);
         }
 
         private void EnsureTrackPool()

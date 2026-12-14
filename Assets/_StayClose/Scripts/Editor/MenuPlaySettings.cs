@@ -14,7 +14,7 @@ namespace StayClose.Editor
     public static class MenuPlaySettings
     {
         public const string MainMenuPath = "Assets/_StayClose/Scenes/Menus/MainMenu.unity";
-        public const string WorldPath = "Assets/_StayClose/Scenes/World.unity";
+        public const string WorldPath = "Assets/_StayClose/Scenes/SharedWorld.unity";
         private const string MenuPath = "Tools/Stay Close/Show Main Menu On Play";
         private static readonly string preferenceKey = "StayClose.ShowMainMenuOnPlay." + Hash128.Compute(Application.dataPath);
 
@@ -56,7 +56,7 @@ namespace StayClose.Editor
 
         public static void EnsureBuildScenes()
         {
-            // unity 6 pouziva globalny zoznam alebo vlastny zoznam profilu
+            // unity 6 uses either the global scene list or a build profile override
             EditorBuildSettings.globalScenes = WithMenuScenesFirst(EditorBuildSettings.globalScenes);
             foreach (string guid in AssetDatabase.FindAssets("t:BuildProfile"))
             {
@@ -87,7 +87,7 @@ namespace StayClose.Editor
         }
     }
 
-    // zostavenie musi zacinat v MainMenu bez ohladu na volbu Play Mode
+    // builds always start at MainMenu regardless of the Play Mode setting
     public sealed class MenuBuildCheck : IPreprocessBuildWithReport
     {
         public int callbackOrder => 0;
@@ -113,7 +113,7 @@ namespace StayClose.Editor
             if (firstScene != MenuPlaySettings.MainMenuPath || !hasWorldScene
                 || AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuPlaySettings.MainMenuPath) == null
                 || AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuPlaySettings.WorldPath) == null)
-                throw new BuildFailedException("Zoznam scén musí začínať MainMenu a obsahovať World. Uprav Scene List v Build Profiles.");
+                throw new BuildFailedException("Zoznam scén musí začínať MainMenu a obsahovať SharedWorld. Uprav Scene List v Build Profiles.");
         }
     }
 }

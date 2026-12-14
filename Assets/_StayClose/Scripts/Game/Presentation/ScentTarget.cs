@@ -14,7 +14,7 @@ namespace StayClose.Game.Presentation
         public enum ScentKind { Prey, Item, Trap, Water, Material, Hideout, Neutral }
         public enum PreyTrackStyle { Mouse = 0, Frog = 1, Rabbit = 2, Chicken = 3}
 
-        // Preserve existing prefab settings.
+        // preserve existing prefab settings
         [SerializeField] private Renderer targetRenderer;
         [SerializeField] private Color highlightColor = Color.green;
         [SerializeField] private ScentKind scentKind = ScentKind.Prey;
@@ -27,7 +27,7 @@ namespace StayClose.Game.Presentation
 
         private LineRenderer interactionOutline;
         private readonly Vector3[] outlinePoints = new Vector3[16];
-        // Hrany kvadra v jednom tahu; opakovane zvisle hrany spajaju jednotlive steny.
+        // hrany kvadra v jednom tahu; opakovane zvisle hrany spajaju jednotlive steny
         private static readonly int[] EdgePath = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
 
         [Header("Scent Outline")]
@@ -66,11 +66,11 @@ namespace StayClose.Game.Presentation
                 if (!HasLiveTrailSource || !HasVisibleRenderer())
                     return false;
 
-                // Mouse is protected when exiting burrow.
+                // mouse is protected when exiting burrow
                 if (prey.IsEmerging)
                     return true;
 
-                // Fleeing prey can leave tracks while protected.
+                // fleeing prey can leave tracks while protected
                 return !prey.IsHiding && preyBody != null && preyBody.enabled &&
                     preyBody.gameObject.activeInHierarchy;
             }
@@ -100,7 +100,7 @@ namespace StayClose.Game.Presentation
             if (targetRenderer == null)
                 targetRenderer = GetComponent<Renderer>();
 
-            // Create rendering objects during initialization.
+            // create rendering objects during initialization
             huntTint = new ScentHuntTint(targetRenderer != null ? new[] { targetRenderer } : sourceRenderers);
         }
 
@@ -156,7 +156,7 @@ namespace StayClose.Game.Presentation
             return shortest;
         }
 
-        // Hunting highlights separet from scent effects.
+        // hunting highlights separet from scent effects
         public void ShowHighlight()
         {
             if (huntHighlighted || !isActiveAndEnabled)
@@ -208,7 +208,7 @@ namespace StayClose.Game.Presentation
 
                 GameObject visual = new GameObject("Loot Outline");
                 visual.transform.SetParent(transform, false);
-                visual.layer = 2; // Ignore Raycast; obrys nie je dalsim cielom interakcie.
+                visual.layer = 2; // ignore raycasts so the outline cannot become an interaction target
                 interactionOutline = visual.AddComponent<LineRenderer>();
                 interactionOutline.sharedMaterial = outlineMaterial;
                 interactionOutline.useWorldSpace = true;
@@ -249,7 +249,7 @@ namespace StayClose.Game.Presentation
             
             if (emerging != wasEmerging)
             {
-                // Reset tracking when mouse leaves burrow.
+                // reset tracking when mouse leaves burrow
                 hasTrackPosition = false;
                 
                 wasEmerging = emerging;
@@ -267,7 +267,7 @@ namespace StayClose.Game.Presentation
             
             movement.y = 0f;
             
-            // Smaller spacing for tracks while leaving burrow.
+            // smaller spacing for tracks while leaving burrow
             float spacing = emerging ? Mathf.Min(trackSpacing, Mathf.Max(0.05f, trackSize)) : trackSpacing;
             
             if (hasTrackPosition && movement.sqrMagnitude < spacing * spacing)
@@ -287,7 +287,7 @@ namespace StayClose.Game.Presentation
             
             forward.Normalize();
 
-            // Place paw tracks alternately on both sides.
+            // place paw tracks alternately on both sides
             Vector3 side = Vector3.Cross(ground.normal, forward).normalized;
             Vector3 point = ground.point + side * (leftFoot ? -trackSize * 0.3f : trackSize * 0.3f);
             

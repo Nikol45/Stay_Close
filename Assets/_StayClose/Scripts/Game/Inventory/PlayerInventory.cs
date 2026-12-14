@@ -2,6 +2,7 @@
 
 using System;
 using StayClose.Game.Core;
+using StayClose.Game.Interaction;
 using StayClose.Game.Data;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
@@ -35,10 +36,14 @@ namespace StayClose.Game.Inventory
         private FoodDecay decay;
         public int SelectedSlot => selectedSlot;
         public event Action SelectionChanged;
+        public event Action HuntSucceeded;
         public GameConfig Config => gameConfig;
+
+        private PlayerInteraction interaction;
 
         private void Awake()
         {
+            interaction = GetComponent<PlayerInteraction>();
             hunt = GetComponent<PlayerHunt>();
             stats = GetComponent<PlayerStats>();
             movement = GetComponent<PlayerController>();
@@ -57,15 +62,17 @@ namespace StayClose.Game.Inventory
 
         private void Update()
         {
-            if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.IsInventoryOpen))) return;
+            if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts))) return;
             for (int i = 0; i < GetContainer().GetCapacity(); i++)
                 if (GameInput.WasSlotPressed(i)) SelectSlot(i);
-            if (GameInput.WasDropPressed()) TryDrop(selectedSlot, 1);
         }
 
         private void LateUpdate()
         {
-            // Lov ma prednost aj v snimku, v ktorom sa tlacidlo pusti.
+            if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts)))
+                TryDrop(selectedSlot, 1);
+
+            // give hunting priority even on the frame the button is released
             if (!CanUseItems() || container == null || input == null || !input.GameplayEnabled
                 || (hunt != null && hunt.UsesPounceScroll))
             {
@@ -78,7 +85,7 @@ namespace StayClose.Game.Inventory
             int direction = steps > 0 ? -1 : 1;
             for (int step = 0; step < Mathf.Min(Mathf.Abs(steps), container.GetCapacity()); step++)
                 SelectNextSlot(direction);
-            if (GameInput.WasEatPressed()) TryEat(selectedSlot);
+            if (GameInput.WasEatPressed() && (interaction == null || !interaction.ReservesEatShortcut())) TryEat(selectedSlot);
         }
 
         private void SelectNextSlot(int direction)
@@ -109,15 +116,26 @@ namespace StayClose.Game.Inventory
             SelectionChanged?.Invoke();
         }
 
-        public bool CanUseItems() => isActiveAndEnabled && Time.timeScale > 0f && stats != null && stats.IsAlive()
+        private bool CanReceiveItems() => isActiveAndEnabled && Time.timeScale > 0f && stats != null && stats.IsAlive();
+
+        public bool CanUseItems() => CanReceiveItems()
             && (movement == null || (!movement.IsMovementLocked && !movement.IsPouncing()))
             && (animationState == null || !animationState.IsBusy);
 
-        public float GetCarriedWeight() => GetContainer() != null ? container.GetTotalWeight() : 0f;
+        public float GetCarriedWeight() => GetContainer()?.GetTotalWeight() ?? 0f;
         public float CarryingCapacityKg => Mathf.Max(0.01f, carryingCapacityKg);
         public float GetStaminaCapacityMultiplier() => Mathf.Min(1f, CarryingCapacityKg / Mathf.Max(CarryingCapacityKg, GetCarriedWeight()));
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
             1f + Mathf.Max(0f, GetCarriedWeight() - CarryingCapacityKg) * Mathf.Max(0f, staminaCostPerKg));
+
+        internal bool TryReceiveLoot(ItemInstance item)
+        {
+            if (!CanReceiveItems()) return false;
+            if (decay != null) decay.UpdateFreshness();
+            return GetContainer()?.TryAdd(item) == true;
+        }
+
+        internal void ReportSuccessfulHunt() => HuntSucceeded?.Invoke();
 
         public bool TryPickup(WorldItem worldItem)
         {
@@ -151,7 +169,8 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems()) return false;
             if (decay != null) decay.UpdateFreshness();
-            return GetContainer().TryTransferItemsToSlot(GetContainer(), index, pieces);
+            ItemContainer source = GetContainer();
+            return source != null && source.TryTransferItemsToSlot(source, index, pieces);
         }
 
         public ContainerSaveData CaptureState() => GetContainer().CaptureState();

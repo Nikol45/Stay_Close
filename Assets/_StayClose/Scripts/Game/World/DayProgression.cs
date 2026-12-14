@@ -11,7 +11,7 @@ namespace StayClose.Game.World
         [SerializeField] private int[] playableDays = { 1, 4, 7, 10 };
         [SerializeField, Min(1)] private int currentDay = 1;
 
-        // Vyvola sa iba pri novom dni po spanku, nie pri obnove ulozenia.
+        // raise this event after sleeping into a new day, never when restoring a save
         public event Action<int> DayStarted;
 
         private void Awake()
@@ -29,6 +29,8 @@ namespace StayClose.Game.World
             return currentDay;
         }
 
+        public static string WeekLabel(int day) => (Mathf.Clamp((day - 1) / 3, 0, 3) + 1) + ". týždeň";
+
         public ProgressSaveData CaptureState()
         {
             return new ProgressSaveData { currentDay = currentDay };
@@ -44,6 +46,16 @@ namespace StayClose.Game.World
             return Array.IndexOf(playableDays, currentDay) < playableDays.Length - 1;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugSetDay(int day)
+        {
+            if (Array.IndexOf(playableDays, day) < 0) return false;
+            currentDay = day;
+            DayStarted?.Invoke(day);
+            return true;
+        }
+#endif
+
         public bool StartNextDay()
         {
             if (!CanEndDay())
@@ -55,7 +67,7 @@ namespace StayClose.Game.World
             return true;
         }
 
-        // Den mimo zoznamu (napr. zo starsieho ulozenia) zaokruhli na posledny hratelny den pred nim.
+        // round an unsupported day from an older save down to the preceding playable day
         private int ToPlayableDay(int day)
         {
             int playable = playableDays[0];

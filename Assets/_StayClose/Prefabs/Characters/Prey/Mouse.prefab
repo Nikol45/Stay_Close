@@ -131,7 +131,7 @@ MonoBehaviour:
   data: {fileID: 11400000, guid: 33a15a37de1fdf8449f4feefc5e3775a, type: 2}
   burrowDangerRadius: 4
   fallbackFleeDistance: 4
-  threatAvoidanceRadius: 1.5
+  threatAvoidanceRadius: 2
   modelYawOffset: 180
   burrowEmergeDuration: 0.6
 --- !u!114 &6531226115100409290

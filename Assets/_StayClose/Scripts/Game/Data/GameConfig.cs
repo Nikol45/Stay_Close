@@ -16,17 +16,11 @@ namespace StayClose.Game.Data
 
         public int InventorySlotCount => Mathf.Max(1, inventorySlotCount);
 
-        // Horny hmotnostny strop vyplyva zo slotov a stohov, nie z dalsieho limitu.
-        public float MaximumInventoryWeight
-        {
-            get
-            {
-                float heaviestStack = 0f;
-                foreach (ItemData item in items)
-                    if (item != null) heaviestStack = Mathf.Max(heaviestStack, item.Weight * item.MaxStackSize);
-                return heaviestStack * InventorySlotCount;
-            }
-        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal System.Collections.Generic.IEnumerable<ItemData> RegisteredItems => items;
+        [SerializeField] private GameObject[] debugPreyPrefabs = new GameObject[0];
+        internal System.Collections.Generic.IEnumerable<GameObject> DebugPreyPrefabs => debugPreyPrefabs;
+#endif
 
         public ItemData FindItem(string id)
         {
@@ -43,8 +37,8 @@ namespace StayClose.Game.Data
         {
             foreach (GameObject asset in itemPrefabs)
             {
-                WorldItem prefab = asset != null ? asset.GetComponent<WorldItem>() : null;
-                if (prefab != null && prefab.Definition != null && prefab.Definition.Id == id) return prefab;
+                if (asset != null && asset.TryGetComponent(out WorldItem prefab) && prefab.Definition != null && prefab.Definition.Id == id)
+                    return prefab;
             }
             return null;
         }

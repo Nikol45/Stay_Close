@@ -54,6 +54,14 @@ namespace StayClose.Game.UI
             ApplyColors(canInteract);
         }
 
+        private void OnDisable()
+        {
+            hovered = false;
+            selected = false;
+            highlight = 0f;
+            ApplyColors(button != null && button.IsInteractable());
+        }
+
         private void ApplyColors(bool canInteract)
         {
             if (background != null)
@@ -64,12 +72,17 @@ namespace StayClose.Game.UI
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            // Mouse navigation replaces the remembered keyboard selection.
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(null);
             hovered = true;
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
             hovered = false;
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
+                EventSystem.current.SetSelectedGameObject(null);
         }
 
         public void OnSelect(BaseEventData eventData)

@@ -85,7 +85,7 @@ namespace StayClose.Game.UI
             slotRect.sizeDelta = owner.SlotSize;
             background.color = owner.BackgroundColor;
 
-            // poradie ramov je hore, vpravo, dole a vlavo
+            // border order is top, right, bottom, left
             SetBorder(borders[0], new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -owner.FrameWidth), Vector2.zero);
             SetBorder(borders[1], new Vector2(1f, 0f), Vector2.one, new Vector2(-owner.FrameWidth, 0f), Vector2.zero);
             SetBorder(borders[2], Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, owner.FrameWidth));
@@ -113,7 +113,7 @@ namespace StayClose.Game.UI
 
         private void RefreshSelection()
         {
-            Color color = panel.IsSelected(slotIndex, false) ? panel.HoverFrameColor : panel.FrameColor;
+            Color color = panel.IsSelected(slotIndex) ? panel.HoverFrameColor : panel.FrameColor;
             for (int i = 0; i < borders.Length; i++)
                 borders[i].color = color;
         }

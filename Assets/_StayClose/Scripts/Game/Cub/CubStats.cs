@@ -34,6 +34,33 @@ namespace StayClose.Game.Cub
         private StayClose.Game.Player.PlayerStats mother;
         private CubController cub;
         private bool isDead;
+        public bool NeedsFrozen { get; private set; }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool DebugNeedsFrozen { get; set; }
+
+        internal void DebugSetNeeds(string need, float value)
+        {
+            if (!IsAlive()) return;
+            if (need == "health" && value <= 0f) { TakeDamage(health); return; }
+            var state = CaptureState();
+            if (need == null || need == "health") state.health = need == null ? GetMaximumHealth() : value;
+            if (need == null || need == "hunger") state.satiety = need == null ? GetMaximumSatiety() : value;
+            if (need == null || need == "thirst") state.hydration = need == null ? GetMaximumHydration() : value;
+            RestoreState(state);
+        }
+#endif
+
+        public void SetSequenceNeedsFrozen(bool frozen)
+        {
+            if (frozen && !NeedsFrozen)
+            {
+                health = GetMaximumHealth();
+                satiety = GetMaximumSatiety();
+                hydration = GetMaximumHydration();
+            }
+            NeedsFrozen = frozen;
+        }
 
         public event Action Died;
 
@@ -54,29 +81,30 @@ namespace StayClose.Game.Cub
 
         private void Update()
         {
-            // Start v SaveManager najprv dokonci pripadnu obnovu celeho stavu.
+            // saveManager finishes restoring state before the cub starts ticking
             CheckDeath();
             Tick(clock.GetDeltaTime());
         }
 
-        // elapsedGameSeconds are game seconds, not seconds spent playing.
+        // elapsedGameSeconds are game seconds, not seconds spent playing
         public void Tick(float elapsedGameSeconds)
         {
-            if (isDead || mother == null || elapsedGameSeconds <= 0f)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugNeedsFrozen) return;
+#endif
+            if (NeedsFrozen || isDead || mother == null || elapsedGameSeconds <= 0f)
                 return;
 
             float gameHours = elapsedGameSeconds / 3600f;
             float satietyMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.satietyDrainMultiplier) : 1f;
             float hydrationMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.hydrationDrainMultiplier) : 1f;
-            // Spolocny zaklad cita z matky. Vek meni iba nasobky z CubController.
+            // use the mother's base drain rates and apply the multipliers for the cub's age
             satiety = Mathf.Max(0f, satiety - mother.GetSatietyDrainPerGameHour() * satietyMultiplier * gameHours);
             hydration = Mathf.Max(0f, hydration - mother.GetHydrationDrainPerGameHour() * hydrationMultiplier * gameHours);
 
-            if (satiety <= 0f || hydration <= 0f)
-            {
-                float damageMultiplier = satiety <= 0f && hydration <= 0f ? 1f : 0.2f;
+            float damageMultiplier = NeedRules.EmptyNeedsDamage(satiety, hydration);
+            if (damageMultiplier > 0f)
                 TakeDamage(Mathf.Max(0f, healthDamagePerGameHour) * damageMultiplier * gameHours);
-            }
             RecoverWithFullNeeds(gameHours);
         }
 
@@ -90,7 +118,7 @@ namespace StayClose.Game.Cub
 
         public void TakeDamage(float amount)
         {
-            if (isDead)
+            if (NeedsFrozen || isDead)
                 return;
             health = Mathf.Max(0f, health - Mathf.Max(0f, amount));
             CheckDeath();
@@ -109,7 +137,7 @@ namespace StayClose.Game.Cub
         public bool IsFull => satiety >= GetMaximumSatiety() && hydration >= GetMaximumHydration();
         public void ApplyNursing(float food, float water)
         {
-            if (!IsAlive()) return;
+            if (NeedsFrozen || !IsAlive()) return;
             satiety = Mathf.Min(GetMaximumSatiety(), satiety + Mathf.Max(0f, food));
             hydration = Mathf.Min(GetMaximumHydration(), hydration + Mathf.Max(0f, water));
         }
@@ -126,7 +154,7 @@ namespace StayClose.Game.Cub
         }
         public void ApplySleep(float portion = 1f)
         {
-            if (!IsAlive() || mother == null) return;
+            if (NeedsFrozen || !IsAlive() || mother == null) return;
             portion = Mathf.Clamp01(portion);
             health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, sleepHealthRestore) * portion);
             satiety = Mathf.Max(0f, satiety - mother.GetSleepSatietyCost() * portion);
@@ -148,7 +176,7 @@ namespace StayClose.Game.Cub
 
         public void RestoreState(CubStatsSaveData data)
         {
-            // Obnova celeho stavu nevyvolava Died pre prechodne hodnoty.
+            // restoring the full state suppresses Died events caused by intermediate values
             health = Mathf.Clamp(data.health, 0f, GetMaximumHealth());
             satiety = Mathf.Clamp(data.satiety, 0f, GetMaximumSatiety());
             hydration = Mathf.Clamp(data.hydration, 0f, GetMaximumHydration());

@@ -10,35 +10,52 @@ namespace StayClose.Game.Save
     [Serializable]
     public class SaveData
     {
-        // 3 pridala mlada, 4 vylepsenia matky.
+        // 3 pridala mlada, 4 vylepsenia matky
         public const int CurrentVersion = 4;
 
         public int version = CurrentVersion;
         public long savedAtUtcTicks;
+        public SavePreviewData preview;
         public ProgressSaveData progress;
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
         public PlayerMovementSaveData playerMovement;
+        public RavineCheckpoint ravineCheckpoint;
+        public PlayerStatsSaveData ravineEntryPlayerStats;
+        public CubStatsSaveData ravineEntryCubStats;
         public bool hasCub;
         public CubStatsSaveData cubStats;
         public CubMovementSaveData cubMovement;
-        // inventar je volitelny, scena ho nemusi obsahovat
+        // a scene can omit the inventory
         public bool hasInventory;
         public ContainerSaveData inventory;
         public string scenePath;
         public int selectedInventorySlot;
         public bool hasDen;
         public ContainerSaveData storage;
+        public bool storageFeedingHintSeen;
         public DenUpgradesSaveData denUpgrades;
         public bool hasPlayerUpgrades;
         public PlayerUpgradesSaveData playerUpgrades;
         public bool hasWorldItems;
         public WorldSaveData world;
+        public PreySaveData prey;
+        public StorySaveData story;
+        public HunterSaveData hunter;
     }
 
-    public enum SaveKind { Manual, Morning, Recovery }
+    [Serializable]
+    public class SavePreviewData
+    {
+        public Vector3 position;
+        public Quaternion rotation;
+        public float fieldOfView;
+    }
 
-    // Udaje zo save suboru pre zoznam. Herny stav ostava iba v SaveData.
+    public enum RavineCheckpoint { None, Entrance, Midpoint, Takeoff }
+    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint, RavineTakeoff }
+
+    // save summaries are used in the list while SaveData holds the full game state
     public sealed class SaveEntry
     {
         public string Id { get; }
@@ -110,6 +127,15 @@ namespace StayClose.Game.Save
         public bool softBed;
         public bool expandedStorage;
         public bool cooledStorage;
+        public List<DenContributionSaveData> contributions;
+    }
+
+    [Serializable]
+    public class DenContributionSaveData
+    {
+        public DenUpgradeType upgrade;
+        public string materialId;
+        public int amount;
     }
 
     [Serializable]
@@ -125,7 +151,7 @@ namespace StayClose.Game.Save
     {
         public int capacity;
         public List<SlotSaveData> slots = new List<SlotSaveData>();
-        // Stare ulozenia verzie 1 mali iba plochy zoznam.
+        // version 1 saves stored a flat list without slots
         public List<ItemSaveData> items = new List<ItemSaveData>();
     }
 
@@ -160,6 +186,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class PreySaveData
     {
+        public List<string> capturedSpawnIds = new List<string>();
     }
 
     [Serializable]
@@ -180,6 +207,15 @@ namespace StayClose.Game.Save
     [Serializable]
     public class HunterSaveData
     {
+        public string state;
+        public Vector3 position;
+        public Quaternion rotation;
+        public Vector3 lastKnownPosition;
+        public int patrolIndex;
+        public float restTime;
+        public int pendingThefts;
+        public bool lootStolen;
+        public List<int> missingChickens = new List<int>();
     }
 
     [Serializable]
@@ -211,6 +247,9 @@ namespace StayClose.Game.Save
     [Serializable]
     public class StorySaveData
     {
+        public List<string> completedEvents = new List<string>();
+        public List<string> completedObjectives = new List<string>();
+        public float hunterLootPullProgress;
     }
 
     [Serializable]

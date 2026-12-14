@@ -114,7 +114,7 @@ MonoBehaviour:
   groundLayers:
     serializedVersion: 2
     m_Bits: 4294967039
-  dropDistance: 1.2
+  dropDistance: 1
 --- !u!114 &7800000000002
 MonoBehaviour:
   m_ObjectHideFlags: 0

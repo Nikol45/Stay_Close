@@ -34,7 +34,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
 
         private void OnUndoRedo()
         {
-            // Undo changes the saved selection, and starts a fresh click sequence in both palettes.
+            // undo changes the saved selection, and starts a fresh click sequence in both palettes
             HierarchyAppearanceStore.instance.Rebuild();
             RefreshSelection();
             lastColor = lastIcon = Unset;
@@ -121,7 +121,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             var success = HierarchyAppearanceStore.instance.Apply(targets, recursive, patch, out var error);
             if (!success && error != null) Debug.LogWarning("Hierarchy Appearance: " + error);
             editorWindow.Repaint();
-            return success; // Keep the popup open; PopupWindow closes naturally on outside clicks.
+            return success; // keep the popup open; PopupWindow closes naturally on outside clicks
         }
 
         private void RefreshSelection()

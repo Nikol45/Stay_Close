@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace StayClose.Game.Presentation
 {
-    // Restores previous material settings.
+    // restores previous material settings
     internal sealed class ScentHuntTint
     {
         private sealed class SavedTint
@@ -81,7 +81,7 @@ namespace StayClose.Game.Presentation
         }
     }
 
-    // Uses separate mesh for outline.
+    // uses separate mesh for outline
     internal sealed class ScentOutline : IDisposable
     {
         private sealed class Part
@@ -106,8 +106,12 @@ namespace StayClose.Game.Presentation
                 
                 var skin = source as SkinnedMeshRenderer;
                 
-                Mesh mesh = skin != null ? skin.sharedMesh :
-                    (source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null);
+                Mesh mesh = source switch
+                {
+                    SkinnedMeshRenderer skinned => skinned.sharedMesh,
+                    MeshRenderer when source.TryGetComponent(out MeshFilter filter) => filter.sharedMesh,
+                    _ => null
+                };
                 
                 if (mesh == null)
                     continue;
@@ -203,7 +207,7 @@ namespace StayClose.Game.Presentation
         }
     }
 
-    // Limits number of tracks and keeps them in place
+    // limits number of tracks and keeps them in place
     internal sealed class ScentTrackPool : IDisposable
     {
         private sealed class Track
@@ -214,21 +218,31 @@ namespace StayClose.Game.Presentation
             public Vector3 Position;
             public float CreatedAt;
             public bool Used;
-            public ScentTarget.PreyTrackStyle Style;
+            public uint Id;
         }
 
         private readonly GameObject root;
         private readonly Mesh mesh;
         private readonly Material material;
+        private static readonly int TrackColor = Shader.PropertyToID("_TrackColor");
+        private static readonly int TrackStyle = Shader.PropertyToID("_TrackStyle");
+
         private readonly Track[] entries;
+        private readonly Transform owner;
         private readonly float lifetime;
-        private int next;
+        private readonly ScentTrailGuide guide;
+        private Track guidedTrack;
+        private uint nextId;
+        private uint guidedId;
+        private float nextGuideSearch;
+        private int nextSlot;
         private bool disposed;
 
         public bool IsValid => !disposed && root != null && mesh != null && material != null;
 
         public ScentTrackPool(Transform owner, Material material, int capacity, float lifetime)
         {
+            this.owner = owner;
             this.material = material;
             this.lifetime = lifetime;
             
@@ -236,6 +250,7 @@ namespace StayClose.Game.Presentation
             
             root = new GameObject("Scent Tracks (Runtime)");
             SceneManager.MoveGameObjectToScene(root, owner.gameObject.scene);
+            guide = new ScentTrailGuide(root.transform, owner.gameObject.layer, material);
             
             mesh = new Mesh { name = "Scent Footprint Quad" };
             mesh.vertices = new[] {
@@ -246,12 +261,15 @@ namespace StayClose.Game.Presentation
             mesh.RecalculateBounds();
         }
 
-        public void Add(ScentTarget source, Vector3 position, Vector3 normal, Vector3 forward, float size, float now)
+        public void Add(ScentTarget source, Vector3 position, Vector3 normal, Vector3 forward, float size, float now, float radius)
         {
             if (!IsValid || source == null || !source.HasLiveTrailSource)
                 return;
-            
-            Track track = entries[next];
+
+            int slot = FindSlot(position, now, radius);
+            if (slot < 0) return;
+            nextSlot = (slot + 1) % entries.Length;
+            Track track = entries[slot];
             
             if (track == null || track.Renderer == null)
             {
@@ -270,16 +288,12 @@ namespace StayClose.Game.Presentation
                 
                 track = new Track { Renderer = renderer, Properties = new MaterialPropertyBlock() };
                 
-                entries[next] = track;
+                entries[slot] = track;
             }
-            
-            next = (next + 1) % entries.Length;
-            
+
             track.Source = source;
-            
-            // Save track type when created
-            track.Style = source.TrackStyle;
-            track.Properties.SetFloat("_TrackStyle", (float)track.Style);
+            track.Id = ++nextId;
+            track.Properties.SetFloat(TrackStyle, (float)source.TrackStyle);
             track.Position = position + normal * 0.015f;
             track.CreatedAt = now;
             track.Used = true;
@@ -287,21 +301,59 @@ namespace StayClose.Game.Presentation
             track.Renderer.gameObject.layer = source.gameObject.layer;
             track.Renderer.transform.position = track.Position;
             
-            // Align track with surface of ground
+            // align track with surface of ground
             track.Renderer.transform.rotation = Quaternion.LookRotation(forward, normal);
             track.Renderer.transform.localScale = Vector3.one * size;
         }
 
-        public void UpdateVisibility(float now, Vector3 origin, float radius, bool active, float alpha)
+        private int FindSlot(Vector3 position, float now, float radius)
+        {
+            Vector3 origin = owner.position;
+            float inverseRadiusSquared = 1f / Mathf.Max(0.01f, radius * radius);
+            float lowestPriority = RetentionCost(position, origin, inverseRadiusSquared, 0f);
+            int replacement = -1;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                int index = (nextSlot + i) % entries.Length;
+                Track track = entries[index];
+                if (track == null || !track.Used || track.Renderer == null || now - track.CreatedAt >= lifetime)
+                    return index;
+
+                if (track == guidedTrack && track.Id == guidedId) continue;
+
+                float cost = RetentionCost(track.Position, origin, inverseRadiusSquared, (now - track.CreatedAt) / lifetime);
+                if (cost < lowestPriority) continue;
+                lowestPriority = cost;
+                replacement = index;
+            }
+            return replacement;
+        }
+
+        private static float RetentionCost(Vector3 position, Vector3 origin, float inverseRadiusSquared, float age)
+        {
+            float distance = (position - origin).sqrMagnitude * inverseRadiusSquared;
+            // keep tracks inside scent range ahead of tracks outside it
+            return distance + age + (distance > 1f ? 2f : 0f);
+        }
+
+        public void UpdateVisibility(float now, Vector3 origin, float radius, float alpha, float arrivalDistance)
         {
             if (!IsValid)
             {
                 HideAll();
-                
                 return;
             }
-            
+
             float radiusSquared = radius * radius;
+            Camera camera = null;
+            if (guidedTrack == null && now >= nextGuideSearch)
+            {
+                nextGuideSearch = now + 0.25f;
+                camera = Camera.main;
+            }
+
+            Track candidate = null;
+            float closestDistanceSquared = float.PositiveInfinity;
             
             foreach (Track track in entries)
             {
@@ -326,18 +378,50 @@ namespace StayClose.Game.Presentation
                     continue;
                 }
                 
-                bool show = active && (track.Position - origin).sqrMagnitude <= radiusSquared;
-                
+                float distanceSquared = (track.Position - origin).sqrMagnitude;
+                bool show = distanceSquared <= radiusSquared;
                 track.Renderer.enabled = show;
-                
-                if (show)
-                {
-                    float ageAlpha = Mathf.Clamp01((lifetime - age) / Mathf.Min(2f, lifetime));
-                    
-                    track.Properties.SetColor("_TrackColor", new Color(0.15f, 1f, 0.25f, alpha * ageAlpha));
-                    track.Renderer.SetPropertyBlock(track.Properties);
-                }
+                if (!show) continue;
+
+                float freshness = 1f - age / lifetime;
+                float fade = Mathf.Clamp01((lifetime - age) / Mathf.Min(2f, lifetime));
+                Color cream = new Color(1f, 0.90f, 0.68f, alpha * fade * Mathf.Lerp(0.30f, 1f, freshness));
+                track.Properties.SetColor(TrackColor, cream);
+                track.Renderer.SetPropertyBlock(track.Properties);
+
+                if (camera == null || fade < 1f || distanceSquared >= closestDistanceSquared
+                    || !guide.IsVisible(camera, origin, track.Position))
+                    continue;
+
+                closestDistanceSquared = distanceSquared;
+                candidate = track;
             }
+
+            if (candidate != null)
+            {
+                guidedTrack = candidate;
+                guidedId = candidate.Id;
+            }
+
+            if (guidedTrack == null) return;
+            Vector3 offset = guidedTrack.Position - origin;
+            if (!guidedTrack.Used || guidedTrack.Id != guidedId || offset.sqrMagnitude > radiusSquared
+                || offset.sqrMagnitude <= arrivalDistance * arrivalDistance)
+            {
+                guidedTrack = null;
+                nextGuideSearch = float.PositiveInfinity;
+                guide.Stop();
+                return;
+            }
+
+            guide.Emit(now, origin, guidedTrack.Position, alpha);
+        }
+
+        public void ResetGuide()
+        {
+            guidedTrack = null;
+            nextGuideSearch = 0f;
+            guide.Stop();
         }
 
         public void RemoveSource(ScentTarget source)
@@ -356,6 +440,7 @@ namespace StayClose.Game.Presentation
 
         public void HideAll()
         {
+            ResetGuide();
             foreach (Track track in entries)
                 if (track != null && track.Renderer != null)
                     track.Renderer.enabled = false;
@@ -369,7 +454,8 @@ namespace StayClose.Game.Presentation
             disposed = true;
             
             HideAll();
-            
+            guide.Dispose();
+
             for (int i = 0; i < entries.Length; i++)
             {
                 if (entries[i] != null)
@@ -386,4 +472,129 @@ namespace StayClose.Game.Presentation
             if (mesh != null) UnityEngine.Object.Destroy(mesh);
         }
     }
+
+    internal sealed class ScentTrailGuide : IDisposable
+    {
+        private const float HoverHeight = 0.22f;
+        private const float EmissionInterval = 0.11f;
+        private static readonly int DustMode = Shader.PropertyToID("_DustMode");
+        private readonly Transform parent;
+        private readonly Material trackMaterial;
+        private readonly int surfaceMask;
+        private ParticleSystem emitter;
+        private Material dustMaterial;
+        private float nextEmission;
+        private float phase;
+
+        public ScentTrailGuide(Transform parent, int playerLayer, Material trackMaterial)
+        {
+            this.parent = parent;
+            this.trackMaterial = trackMaterial;
+            surfaceMask = Physics.DefaultRaycastLayers & ~(1 << playerLayer);
+        }
+
+        public bool IsVisible(Camera camera, Vector3 origin, Vector3 target)
+        {
+            Vector3 point = target + Vector3.up * 0.06f;
+            Vector3 view = camera.WorldToViewportPoint(point);
+            return view.z > camera.nearClipPlane && view.z < camera.farClipPlane
+                && view.x >= 0f && view.x <= 1f && view.y >= 0f && view.y <= 1f
+                && !Physics.Linecast(camera.transform.position, point, surfaceMask, QueryTriggerInteraction.Ignore)
+                && HasClearPath(origin, target);
+        }
+
+        public void Emit(float now, Vector3 origin, Vector3 target, float alpha)
+        {
+            if (now < nextEmission) return;
+            nextEmission = now + EmissionInterval;
+
+            Vector3 forward = target - origin;
+            forward.y = 0f;
+            float distance = forward.magnitude;
+            if (distance < 0.9f || !HasClearPath(origin, target))
+            {
+                Stop();
+                return;
+            }
+
+            forward /= distance;
+            phase = Mathf.Repeat(phase + 0.618f, 1f);
+            float back = Mathf.Lerp(0.35f, Mathf.Min(3f, distance - 0.55f), phase);
+            Vector3 point = Vector3.Lerp(target, origin, back / distance);
+            if (!Physics.Raycast(point + Vector3.up * 0.5f, Vector3.down, out RaycastHit ground,
+                1f, surfaceMask, QueryTriggerInteraction.Ignore) || ground.normal.y < 0.45f)
+                return;
+
+            EnsureEmitter();
+            if (!emitter.isPlaying) emitter.Play(false);
+
+            const float duration = 0.78f;
+            Vector3 drift = Vector3.ProjectOnPlane(forward, ground.normal).normalized;
+            var dust = new ParticleSystem.EmitParams
+            {
+                position = ground.point + Vector3.up * HoverHeight,
+                velocity = drift * Mathf.Min(1.2f, (back - 0.05f) / duration) + Vector3.up * 0.1f,
+                startSize = Mathf.Lerp(0.075f, 0.14f, phase),
+                startLifetime = duration,
+                startColor = new Color(1f, 0.82f, 0.53f, 0.75f * alpha)
+            };
+            emitter.Emit(dust, 1);
+        }
+
+        private bool HasClearPath(Vector3 origin, Vector3 target) =>
+            !Physics.Linecast(origin + Vector3.up * HoverHeight, target + Vector3.up * HoverHeight,
+                surfaceMask, QueryTriggerInteraction.Ignore);
+
+        private void EnsureEmitter()
+        {
+            if (emitter != null) return;
+
+            var visual = new GameObject("Scent Trail Dust");
+            visual.SetActive(false);
+            visual.transform.SetParent(parent, false);
+
+            emitter = visual.AddComponent<ParticleSystem>();
+            var main = emitter.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 16;
+            var emission = emitter.emission;
+            emission.enabled = false;
+            var shape = emitter.shape;
+            shape.enabled = false;
+
+            var fade = emitter.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0f, 1f) });
+            fade.color = new ParticleSystem.MinMaxGradient(gradient);
+
+            dustMaterial = new Material(trackMaterial) { name = "Scent Trail Dust (Runtime)" };
+            dustMaterial.SetFloat(DustMode, 1f);
+            var renderer = visual.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = dustMaterial;
+            renderer.SetActiveVertexStreams(new List<ParticleSystemVertexStream>
+            {
+                ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV
+            });
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            visual.SetActive(true);
+        }
+
+        public void Stop()
+        {
+            if (emitter != null && emitter.isPlaying)
+                emitter.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        public void Dispose()
+        {
+            if (dustMaterial != null) UnityEngine.Object.Destroy(dustMaterial);
+        }
+    }
+
 }

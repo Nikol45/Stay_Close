@@ -13,12 +13,15 @@ MonoBehaviour:
   m_Name: MouseData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   lootItem: {fileID: 11400000, guid: 2a2483610f2858e8a2c6c66251ae58d0, type: 2}
-  walkSpeed: 1
-  fleeSpeed: 5
+  wanderingSpeed: 0.08
+  walkSpeed: 0.1
+  runSpeed: 3.48
   wanderRadius: 30
   minPauseDuration: 1
   maxPauseDuration: 5
-  detectionDistance: 10
+  detectionDistance: 7
+  closeSightRange: 2
+  fieldOfView: 280
   detectionTime: 1
   crouchDetectionTimeMultiplier: 4
   escapeMode: 0
@@ -29,7 +32,6 @@ MonoBehaviour:
   frogCalmHopDuration: 0.35
   frogCalmHopHeight: 0.12
   frogFleeHopDistance: 1.4
-  frogFleeHopDuration: 0.28
   frogFleeHopHeight: 0.35
   frogFleeHopPause: 0.08
   waterShoreOffset: 0.6

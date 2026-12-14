@@ -1,0 +1,287 @@
+using System.Collections;
+using UnityEngine;
+using StayClose.Game.Core;
+using StayClose.Game.Den;
+using UnityEngine.Rendering;
+
+namespace StayClose.Game.World
+{
+    [DisallowMultipleComponent]
+    public class NightLighting : MonoBehaviour
+    {
+        private const string ExposureProperty = "_Exposure";
+
+        [SerializeField, Min(0.1f)] private float fadeToNightDuration = 2.5f;
+        [SerializeField, Min(0.1f)] private float fadeToDayDuration = 1.5f;
+        [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.12f;
+        [SerializeField] private Material stormSky;
+        [SerializeField] private Material rainMaterial;
+
+        private DenController den;
+        private Light sun;
+        private float sunIntensity;
+        private Color ambientLight;
+        private Color fogColor;
+        private Material sky;
+        private float skyExposure;
+        private float brightness = 1f;
+        private Coroutine fade;
+        private Color sunColor;
+        private Quaternion sunRotation;
+        private float shadowStrength;
+        private AmbientMode ambientMode;
+        private float fogStart;
+        private float fogEnd;
+        private float reflections;
+        private GameObject skyDome;
+        private Material skyDomeMaterial;
+        private ParticleSystem rain;
+        private bool ready;
+        private bool stormActive;
+        private bool stormNight;
+        private float stormAmount;
+
+        private void Start()
+        {
+            if (!SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den))
+            {
+                enabled = false;
+                return;
+            }
+
+            sun = FindSun();
+            if (sun != null)
+            {
+                sunIntensity = sun.intensity;
+                sunColor = sun.color;
+                sunRotation = sun.transform.rotation;
+                shadowStrength = sun.shadowStrength;
+            }
+
+            ambientLight = RenderSettings.ambientLight;
+            ambientMode = RenderSettings.ambientMode;
+            fogColor = RenderSettings.fogColor;
+            fogStart = RenderSettings.fogStartDistance;
+            fogEnd = RenderSettings.fogEndDistance;
+            reflections = RenderSettings.reflectionIntensity;
+
+            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty(ExposureProperty))
+            {
+                sky = new Material(RenderSettings.skybox);
+                skyExposure = sky.GetFloat(ExposureProperty);
+                RenderSettings.skybox = sky;
+            }
+
+            den.NightStarted += FadeToNight;
+            den.NightEnded += FadeToDay;
+            ready = true;
+            if (stormActive) ApplyStorm();
+        }
+
+        private void OnDestroy()
+        {
+            if (den != null)
+            {
+                den.NightStarted -= FadeToNight;
+                den.NightEnded -= FadeToDay;
+            }
+
+            if (sky != null)
+                Destroy(sky);
+            if (skyDomeMaterial != null)
+                Destroy(skyDomeMaterial);
+        }
+
+        private static Light FindSun()
+        {
+            if (RenderSettings.sun != null)
+                return RenderSettings.sun;
+
+            foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (light.type == LightType.Directional)
+                    return light;
+            }
+
+            return null;
+        }
+
+        private void FadeToNight()
+        {
+            if (!stormActive) StartFade(nightBrightness, fadeToNightDuration);
+        }
+
+        private void FadeToDay()
+        {
+            if (!stormActive) StartFade(1f, fadeToDayDuration);
+        }
+
+        internal void SetStorm(float amount, bool atNight)
+        {
+            if (stormActive && stormNight == atNight && Mathf.Approximately(stormAmount, amount))
+                return;
+
+            stormActive = true;
+            stormAmount = amount;
+            stormNight = atNight;
+            if (!ready) return;
+            if (fade != null)
+            {
+                StopCoroutine(fade);
+                fade = null;
+            }
+            ApplyStorm();
+        }
+
+        internal void ClearStorm()
+        {
+            if (!stormActive) return;
+            stormActive = false;
+            if (!ready) return;
+
+            if (skyDome != null) skyDome.SetActive(false);
+            if (rain != null) rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (sun != null)
+            {
+                sun.color = sunColor;
+                sun.transform.rotation = sunRotation;
+                sun.shadowStrength = shadowStrength;
+            }
+            RenderSettings.ambientMode = ambientMode;
+            RenderSettings.fogStartDistance = fogStart;
+            RenderSettings.fogEndDistance = fogEnd;
+            RenderSettings.reflectionIntensity = reflections;
+            Apply(1f);
+        }
+
+        private void ApplyStorm()
+        {
+            Color targetLight = stormNight ? new Color(0.66f, 0.75f, 0.9f) : new Color(0.85f, 0.9f, 1f);
+            Color targetAmbient = stormNight ? new Color(0.16f, 0.20f, 0.27f) : new Color(0.38f, 0.40f, 0.43f);
+            Color targetFog = stormNight ? new Color(0.045f, 0.058f, 0.082f) : new Color(0.38f, 0.42f, 0.46f);
+            if (sun != null)
+            {
+                sun.intensity = Mathf.Lerp(sunIntensity, stormNight ? 0.23f : 0.48f, stormAmount);
+                sun.color = Color.Lerp(sunColor, targetLight, stormAmount);
+                sun.shadowStrength = Mathf.Lerp(shadowStrength, stormNight ? 0.55f : 0.12f, stormAmount);
+                sun.transform.rotation = stormNight ? Quaternion.Euler(35f, -132f, 0f) : sunRotation;
+            }
+
+            if (stormAmount > 0f) RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.Lerp(ambientLight, targetAmbient, stormAmount);
+            RenderSettings.fogColor = Color.Lerp(fogColor, targetFog, stormAmount);
+            RenderSettings.fogStartDistance = Mathf.Lerp(fogStart, stormNight ? 11f : 15f, stormAmount);
+            RenderSettings.fogEndDistance = Mathf.Lerp(fogEnd, stormNight ? 62f : 92f, stormAmount);
+            RenderSettings.reflectionIntensity = Mathf.Lerp(reflections, stormNight ? 0.14f : 0.3f, stormAmount);
+
+            if (stormSky == null || stormAmount <= 0f) return;
+            if (skyDome == null) CreateSkyDome();
+            skyDome.SetActive(true);
+            skyDomeMaterial.SetFloat("_Opacity", stormAmount);
+            skyDomeMaterial.SetFloat("_Night", stormNight ? 1f : 0f);
+        }
+
+        private void LateUpdate()
+        {
+            if (!ready || !stormActive || stormAmount <= 0f) return;
+            Camera camera = Camera.main;
+            if (camera == null) return;
+
+            if (skyDome != null) skyDome.transform.position = camera.transform.position;
+            float rainAmount = Mathf.InverseLerp(0.24f, 1f, stormAmount);
+            if (rainAmount <= 0f || rainMaterial == null)
+            {
+                if (rain != null && rain.isPlaying) rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                return;
+            }
+
+            if (rain == null) CreateRain();
+            rain.transform.position = camera.transform.position + Vector3.up * 8f;
+            var emission = rain.emission;
+            emission.rateOverTime = 680f * rainAmount;
+            if (!rain.isPlaying) rain.Play();
+        }
+
+        private void CreateSkyDome()
+        {
+            skyDome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            skyDome.name = "StormSky";
+            skyDome.transform.SetParent(transform, false);
+            skyDome.transform.localScale = Vector3.one * 12f;
+            Collider skyCollider = skyDome.GetComponent<Collider>();
+            skyCollider.enabled = false;
+            Destroy(skyCollider);
+            var renderer = skyDome.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            skyDomeMaterial = new Material(stormSky);
+            renderer.sharedMaterial = skyDomeMaterial;
+        }
+
+        private void CreateRain()
+        {
+            var emitter = new GameObject("StormRain");
+            emitter.transform.SetParent(transform, false);
+            emitter.transform.rotation = Quaternion.LookRotation(new Vector3(0.19f, -1f, 0.12f));
+            rain = emitter.AddComponent<ParticleSystem>();
+            rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = rain.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.1f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(10f, 15f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.026f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.46f, 0.57f, 0.68f, 0.22f),
+                new Color(0.73f, 0.82f, 0.92f, 0.46f));
+            main.maxParticles = 950;
+
+            var shape = rain.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(19f, 19f, 0.5f);
+
+            var renderer = emitter.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = rainMaterial;
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = 4f;
+            renderer.velocityScale = 0.11f;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        private void StartFade(float target, float duration)
+        {
+            if (fade != null)
+                StopCoroutine(fade);
+
+            fade = StartCoroutine(Fade(target, duration));
+        }
+
+        private IEnumerator Fade(float target, float duration)
+        {
+            float start = brightness;
+            for (float time = 0f; time < duration; time += Time.unscaledDeltaTime)
+            {
+                Apply(Mathf.Lerp(start, target, time / duration));
+                yield return null;
+            }
+
+            Apply(target);
+            fade = null;
+        }
+
+        private void Apply(float value)
+        {
+            brightness = value;
+
+            if (sun != null)
+                sun.intensity = sunIntensity * value;
+
+            RenderSettings.ambientLight = ambientLight * value;
+            RenderSettings.fogColor = fogColor * value;
+
+            if (sky != null)
+                sky.SetFloat(ExposureProperty, skyExposure * value);
+        }
+    }
+}

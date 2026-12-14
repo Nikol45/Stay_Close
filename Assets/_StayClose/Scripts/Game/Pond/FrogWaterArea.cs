@@ -59,7 +59,7 @@ namespace StayClose.Game.Animals
                 ClipAxis(a.z, b.z - a.z, -half.z, half.z, ref enter, ref exit);
         }
 
-        // The first candidate is the nearest boundary point; the rest allow alternate reachable banks.
+        // the first candidate is the nearest boundary point; the rest allow alternate reachable banks
         public int GetEntryCandidates(Vector3 from, float shoreOffset, Vector3[] shores, Vector3[] water)
         {
             if (!isActiveAndEnabled || Volume == null || !Volume.enabled ||

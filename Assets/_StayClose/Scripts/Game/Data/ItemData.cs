@@ -22,7 +22,7 @@ namespace StayClose.Game.Data
         [SerializeField, Min(0f)] private float hydrationRestore;
         [SerializeField, Min(0f)] private float staminaRestore;
 
-        // nazov assetu sluzi ako stabilne ID pre ulozenie
+        // use the asset name as a stable save ID
         public string Id => name;
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? name : displayName;
         public ItemType Type => type;

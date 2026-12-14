@@ -18,6 +18,9 @@ namespace StayClose.Game.Core
         [Header("Scény")]
         [SerializeField] private string mainMenuScene = "MainMenu";
         [SerializeField] private string worldScene = "World";
+        [SerializeField] private DenMenu denMenu;
+
+        internal DenMenu DenMenu => denMenu;
 
         private InventoryPanel inventoryPanel;
         private DenPanel denPanel;
@@ -36,13 +39,52 @@ namespace StayClose.Game.Core
         private SaveManager saveManager;
         private GameHUD hud;
         private bool failureTransition;
+        private bool loadingFromMenu;
         private bool clockBeforeFailure;
         private float timeScaleBeforeFailure;
 
         public bool HasFailed { get; private set; }
+        public bool IsTraversalActive { get; private set; }
+        private bool demoEnding;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private DebugConsole debugConsole;
+#endif
+
+        internal bool IsDebugConsoleOpen
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return debugConsole != null && debugConsole.IsOpen;
+#else
+                return false;
+#endif
+            }
+        }
+
+        internal bool CanUseInventoryShortcuts => IsInventoryOpen && !IsDebugConsoleOpen;
+
+        internal void BeginDemoEnding()
+        {
+            demoEnding = true;
+            if (clock != null) clock.SetRunning(false);
+            RefreshInputState();
+        }
+
+        public void SetTraversalActive(bool active)
+        {
+            IsTraversalActive = active;
+            if (active && inventoryPanel != null) inventoryPanel.Close();
+            if (active && denPanel != null) denPanel.Close();
+            RefreshInputState();
+        }
 
         public bool IsDenMenuOpen => denPanel != null && denPanel.IsOpen();
         public bool IsPaused => paused;
+        internal void RestorePausedTimeScale(float scale)
+        {
+            if (paused) previousTimeScale = scale;
+        }
         public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
         public bool IsDayTransitionOpen => dayTransition != null && dayTransition.IsOpen;
 
@@ -51,7 +93,7 @@ namespace StayClose.Game.Core
             gameInput = GetComponent<GameInput>();
             menuController = GetComponent<MenuController>();
 
-            // inventar existuje iba v hernej scene, hlavne menu ho nema
+            // inventory exists only in gameplay scenes
             if (menuController.Mode == MenuController.MenuMode.PauseMenu)
             {
                 SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out inventoryPanel);
@@ -94,7 +136,26 @@ namespace StayClose.Game.Core
 
         private void Update()
         {
-            if (HasFailed) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen)
+            {
+                if (GameInput.WasEscapePressed())
+                    debugConsole.Close();
+                return;
+            }
+
+            if (!HasFailed && !demoEnding && !loadingFromMenu && !IsDayTransitionOpen
+                && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
+                && GameInput.WasDebugConsolePressed()
+                && UnityEngine.EventSystems.EventSystem.current != null)
+            {
+                if (debugConsole == null) debugConsole = gameObject.AddComponent<DebugConsole>();
+                debugConsole.Open(playerStats != null && playerStats.TryGetComponent(out Inventory.PlayerInventory inventory)
+                    ? inventory.Config : null);
+                return;
+            }
+#endif
+            if (HasFailed || demoEnding || loadingFromMenu) return;
             if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
                 return;
@@ -111,7 +172,12 @@ namespace StayClose.Game.Core
 
             if (gameInput.WasPausePressed())
             {
-                menuController.Back();
+                if (!paused && IsDenMenuOpen)
+                    denPanel.Back();
+                else if (!paused && IsInventoryOpen)
+                    inventoryPanel.Close();
+                else if (alive || paused)
+                    menuController.Back();
                 return;
             }
 
@@ -121,9 +187,21 @@ namespace StayClose.Game.Core
 
         public void StartNewGame()
         {
-            // nova hra nesmie pokracovat zo stareho checkpointu
+            if (loadingFromMenu || !Application.CanStreamedLevelBeLoaded(worldScene))
+                return;
+
+            // start a new game without the previous checkpoint
             SaveManager.DeleteSavedCheckpoint();
             LoadScene(worldScene, false);
+        }
+
+        public void ContinueGame()
+        {
+            if (loadingFromMenu || !SaveManager.TryReadCheckpoint(out SaveData data)
+                || !Application.CanStreamedLevelBeLoaded(data.scenePath))
+                return;
+            SaveManager.RequestCheckpointLoad();
+            LoadScene(data.scenePath, false);
         }
 
         public void PauseGame()
@@ -153,6 +231,7 @@ namespace StayClose.Game.Core
 
         private void ToggleInventory()
         {
+            if (IsTraversalActive) return;
             if (HasFailed || paused || menuController.Mode != MenuController.MenuMode.PauseMenu || inventoryPanel == null || IsDenMenuOpen)
                 return;
 
@@ -167,14 +246,17 @@ namespace StayClose.Game.Core
             if (gameInput == null || menuController == null)
                 return;
 
-            bool inventoryOpen = isActiveAndEnabled && !HasFailed && !paused && inventoryPanel != null && inventoryPanel.IsOpen();
+            bool inventoryOpen = isActiveAndEnabled && !HasFailed && !paused && !IsDebugConsoleOpen
+                && inventoryPanel != null && inventoryPanel.IsOpen();
             if (inventoryPanel != null)
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !paused && !inventoryOpen && !IsDayTransitionOpen && (playerStats == null || playerStats.IsAlive());
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDenMenuOpen && !IsDayTransitionOpen && !IsDebugConsoleOpen
+                && (den == null || !den.IsSleeping) && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
+                sceneInput.SetTraversalActive(IsTraversalActive);
                 sceneInput.SetGameplayEnabled(gameplayEnabled);
                 sceneInput.SetCameraEnabled(gameplayEnabled);
             }
@@ -191,6 +273,9 @@ namespace StayClose.Game.Core
         private void HandleCubDeath()
         {
             if (HasFailed) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen) debugConsole.Close();
+#endif
             HasFailed = true;
             failureTransition = true;
             timeScaleBeforeFailure = paused ? previousTimeScale : Time.timeScale;
@@ -248,7 +333,7 @@ namespace StayClose.Game.Core
 
         private IEnumerator RestoreAfterCubFailure()
         {
-            // Nechame zakrytie vykreslit este pred obnovou sveta.
+            // let the overlay render before restoring the world
             yield return null;
             bool restored = false;
             try { restored = saveManager != null && saveManager.TryRestoreFailureCheckpoint(); }
@@ -259,18 +344,19 @@ namespace StayClose.Game.Core
                 failureTransition = false;
                 yield break;
             }
-            hud.SetVisible(true);
-            if (inventoryPanel != null) inventoryPanel.SetVisible(true);
+            hud.SetVisible(!IsTraversalActive);
+            if (inventoryPanel != null) inventoryPanel.SetVisible(!IsTraversalActive);
             yield return hud.FadeIn(0.75f, true);
             HasFailed = false;
             failureTransition = false;
             if (playerStats != null)
             {
                 var movement = playerStats.GetComponent<PlayerController>();
-                if (movement != null) movement.SetMovementLocked(false);
+                if (movement != null && !movement.IsGuidedMovement) movement.SetMovementLocked(false);
             }
             Time.timeScale = timeScaleBeforeFailure;
             if (clock != null) clock.SetRunning(clockBeforeFailure);
+            if (!IsTraversalActive && den != null) den.WakeAtCheckpoint();
             playerWasAlive = playerStats == null || playerStats.IsAlive();
             RefreshInputState();
         }
@@ -297,6 +383,16 @@ namespace StayClose.Game.Core
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 
+            if (!mainMenu && menuController.Mode == MenuController.MenuMode.MainMenu)
+            {
+                loadingFromMenu = true;
+                Time.timeScale = 1f;
+                if (TryGetComponent(out MenuSavePreview preview))
+                    preview.RevealScene(sceneName);
+                else
+                    SceneManager.LoadSceneAsync(sceneName);
+                return;
+            }
             paused = false;
             Time.timeScale = 1f;
             Cursor.lockState = mainMenu ? CursorLockMode.None : CursorLockMode.Locked;
@@ -306,9 +402,12 @@ namespace StayClose.Game.Core
 
         private void OnDisable()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugConsoleOpen) debugConsole.Close();
+#endif
             if (cubStats != null) cubStats.Died -= HandleCubDeath;
             StopAllCoroutines();
-            // vypnutie ovladaca nesmie ponechat zastaveny cas
+            // restore time when disabling the controller
             if (inventoryPanel != null)
                 inventoryPanel.Close();
 

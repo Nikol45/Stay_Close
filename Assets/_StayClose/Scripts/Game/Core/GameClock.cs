@@ -49,19 +49,24 @@ namespace StayClose.Game.Core
             return isRunning && isActiveAndEnabled;
         }
 
-        // Game time passed since the last frame, in seconds. Returns 0 if the clock is paused.
+        // game seconds since the last frame, or zero while paused
         public float GetDeltaTime()
         {
             return IsRunning() ? deltaTime : 0f;
         }
 
-        // Current game time of day, in hours (0-24). Returns the last known time if the clock is paused.
+        // current game hour, held at its last value while paused
         public float GetTimeOfDay()
         {
             return timeOfDay;
         }
 
-        // Total elapsed game time since the start of the game, in seconds. Returns the last known elapsed time if the clock is paused.
+        internal void SetTimeOfDay(float hour) => timeOfDay = Mathf.Repeat(hour, 24f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void DebugAdvance(float seconds) => AdvanceTime(seconds);
+#endif
+
+        // total elapsed game time since the start of the game, in seconds. Returns the last known elapsed time if the clock is paused
         public float GetElapsedTime()
         {
             return elapsedTime;
@@ -71,7 +76,7 @@ namespace StayClose.Game.Core
         {
             float hours = Mathf.Repeat(morningHour - timeOfDay, 24f);
             AdvanceTime((hours > 0.0001f ? hours : 24f) * 3600f);
-            // Preskoceny cas sa nesmie znovu zapocitat do bezneho Tick potrieb.
+            // exclude skipped time from the regular needs tick
             deltaTime = 0f;
         }
 

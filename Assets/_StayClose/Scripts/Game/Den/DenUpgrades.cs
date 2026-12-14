@@ -21,7 +21,8 @@ namespace StayClose.Game.Den
         [Tooltip("Nasobok kazenia v chladenom sklade. 0.25 = stvrtinova rychlost.")]
         [SerializeField, Range(0f, 1f)] private float cooledDecayRate = 0.25f;
 
-        private readonly HashSet<DenUpgradeType> built = new HashSet<DenUpgradeType>();
+        private readonly HashSet<DenUpgradeType> built = new();
+        private readonly Dictionary<(DenUpgradeType upgrade, string materialId), int> contributions = new();
         private DenController den;
         private PlayerInventory inventory;
 
@@ -39,35 +40,69 @@ namespace StayClose.Game.Den
 
         public bool IsBuilt(DenUpgradeType upgrade) => built.Contains(upgrade);
 
-        public bool CanBuild(UpgradeData recipe)
+        internal int GetContributed(DenUpgradeType upgrade, ItemData material)
         {
-            return IsKnownRecipe(recipe) && !IsBuilt(recipe.DenUpgrade) && den.CanOpenMenu()
-                && HasRequiredMaterials(recipe);
+            return contributions.TryGetValue((upgrade, material.Id), out int amount) ? amount : 0;
         }
 
-        public bool TryBuild(UpgradeData recipe)
+        internal bool CanContribute(UpgradeData recipe)
         {
-            if (!CanBuild(recipe))
-                return false;
+            if (!CanStartBuild(recipe)) return false;
+            bool available = false;
+            foreach (var requirement in GetRequiredMaterials(recipe))
+            {
+                if (requirement.Key == null || requirement.Value > int.MaxValue) return false;
+                if (GetContributed(recipe.DenUpgrade, requirement.Key) < requirement.Value && CountAvailable(requirement.Key) > 0)
+                    available = true;
+            }
+            return available;
+        }
 
-            ConsumeMaterials(recipe);
-            built.Add(recipe.DenUpgrade);
-            ApplyBuiltUpgrades();
+        public bool HasMaterialsFor(DenUpgradeType upgrade)
+        {
+            foreach (UpgradeData recipe in recipes)
+            {
+                if (recipe != null && recipe.DenUpgrade == upgrade)
+                    return HasMaterials(recipe);
+            }
+
+            return false;
+        }
+
+        private bool HasMaterials(UpgradeData recipe)
+        {
+            foreach (var requirement in GetRequiredMaterials(recipe))
+                if (requirement.Key == null || CountAvailable(requirement.Key) <
+                    requirement.Value - GetContributed(recipe.DenUpgrade, requirement.Key)) return false;
             return true;
         }
 
-        // Pocet kusov dostupnych na stavbu: najprv v sklade, potom v papuli.
+        internal bool TryContribute(UpgradeData recipe)
+        {
+            if (!CanStartBuild(recipe)) return false;
+            return TryConsumeMaterials(recipe);
+        }
+
+        // count building materials in both storage and the mouth
         public int CountAvailable(ItemData material)
         {
             return CountIn(den.GetStorage(), material) + (inventory != null ? CountIn(inventory.GetContainer(), material) : 0);
         }
 
-        public DenUpgradesSaveData CaptureState() => new DenUpgradesSaveData
+        public DenUpgradesSaveData CaptureState()
         {
-            softBed = IsBuilt(DenUpgradeType.SoftBed),
-            expandedStorage = IsBuilt(DenUpgradeType.LargerStorage),
-            cooledStorage = IsBuilt(DenUpgradeType.CooledStorage)
-        };
+            var data = new DenUpgradesSaveData
+            {
+                softBed = IsBuilt(DenUpgradeType.SoftBed),
+                expandedStorage = IsBuilt(DenUpgradeType.LargerStorage),
+                cooledStorage = IsBuilt(DenUpgradeType.CooledStorage),
+                contributions = new List<DenContributionSaveData>()
+            };
+            foreach (var entry in contributions)
+                data.contributions.Add(new DenContributionSaveData
+                { upgrade = entry.Key.upgrade, materialId = entry.Key.materialId, amount = entry.Value });
+            return data;
+        }
 
         public void RestoreState(DenUpgradesSaveData data)
         {
@@ -75,39 +110,75 @@ namespace StayClose.Game.Den
             if (data.softBed) built.Add(DenUpgradeType.SoftBed);
             if (data.expandedStorage) built.Add(DenUpgradeType.LargerStorage);
             if (data.cooledStorage) built.Add(DenUpgradeType.CooledStorage);
+            contributions.Clear();
+            if (data.contributions != null)
+                foreach (UpgradeData recipe in recipes)
+                {
+                    if (recipe == null || IsBuilt(recipe.DenUpgrade)) continue;
+                    foreach (var requirement in GetRequiredMaterials(recipe))
+                    {
+                        if (requirement.Key == null || requirement.Value > int.MaxValue) continue;
+                        var entry = data.contributions.Find(value => value != null && value.upgrade == recipe.DenUpgrade
+                            && value.materialId == requirement.Key.Id);
+                        if (entry != null && entry.amount > 0)
+                            contributions[(recipe.DenUpgrade, requirement.Key.Id)] = Mathf.Min(entry.amount, (int)requirement.Value);
+                    }
+                }
             ApplyBuiltUpgrades();
         }
 
-        private bool IsKnownRecipe(UpgradeData recipe)
-        {
-            return recipe != null && recipe.IsDenUpgrade && System.Array.IndexOf(recipes, recipe) >= 0;
-        }
+        private bool CanStartBuild(UpgradeData recipe) =>
+            recipe != null && recipe.IsDenUpgrade && System.Array.IndexOf(recipes, recipe) >= 0
+            && !IsBuilt(recipe.DenUpgrade) && den.CanOpenMenu();
 
-        private bool HasRequiredMaterials(UpgradeData recipe)
+        internal static IEnumerable<KeyValuePair<ItemData, long>> GetRequiredMaterials(UpgradeData recipe)
         {
+            var required = new Dictionary<ItemData, long>();
             foreach (ItemCost cost in recipe.Materials)
             {
-                if (cost.Item == null || CountAvailable(cost.Item) < cost.Amount)
-                    return false;
+                ItemData item = cost.Item;
+                if (item == null)
+                {
+                    yield return new(null, cost.Amount);
+                    continue;
+                }
+                required.TryGetValue(item, out long amount);
+                required[item] = amount + cost.Amount;
             }
-
-            return true;
+            foreach (var requirement in required) yield return requirement;
         }
 
-        private void ConsumeMaterials(UpgradeData recipe)
+        private bool TryConsumeMaterials(UpgradeData recipe)
         {
+            ItemContainer storage = den.GetStorage();
+            ItemContainer mouth = inventory != null ? inventory.GetContainer() : null;
             var fromStorage = new List<ItemInstance>();
-            var fromInventory = new List<ItemInstance>();
-            foreach (ItemCost cost in recipe.Materials)
+            var fromMouth = new List<ItemInstance>();
+            var updated = new Dictionary<ItemData, int>();
+            bool complete = true;
+            foreach (var requirement in GetRequiredMaterials(recipe))
             {
-                int missing = Collect(den.GetStorage(), cost.Item, cost.Amount, fromStorage);
-                if (missing > 0 && inventory != null)
-                    Collect(inventory.GetContainer(), cost.Item, missing, fromInventory);
+                if (requirement.Key == null || requirement.Value > int.MaxValue) return false;
+                int remaining = (int)requirement.Value - GetContributed(recipe.DenUpgrade, requirement.Key);
+                int missing = Collect(storage, requirement.Key, remaining, fromStorage);
+                if (mouth != null) missing = Collect(mouth, requirement.Key, missing, fromMouth);
+                updated[requirement.Key] = (int)requirement.Value - missing;
+                complete &= missing == 0;
             }
-
-            den.GetStorage().TryRemoveRange(fromStorage);
-            if (inventory != null)
-                inventory.GetContainer().TryRemoveRange(fromInventory);
+            if (fromStorage.Count == 0 && fromMouth.Count == 0) return false;
+            if (!storage.TryRemoveTogether(fromStorage, mouth, fromMouth)) return false;
+            foreach (var entry in updated)
+            {
+                var key = (recipe.DenUpgrade, entry.Key.Id);
+                if (complete) contributions.Remove(key);
+                else if (entry.Value > 0) contributions[key] = entry.Value;
+            }
+            if (complete)
+            {
+                built.Add(recipe.DenUpgrade);
+                ApplyBuiltUpgrades();
+            }
+            return true;
         }
 
         private void ApplyBuiltUpgrades()
@@ -136,7 +207,7 @@ namespace StayClose.Game.Den
                 if (amount == 0)
                     break;
 
-                if (item.GetDefinition() == material && !selection.Contains(item))
+                if (item.GetDefinition() == material)
                 {
                     selection.Add(item);
                     amount--;

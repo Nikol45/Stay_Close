@@ -189,7 +189,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "De\u0148 {de\u0148}"
+  m_Text: "T\u00fd\u017ede\u0148"
 --- !u!222 &21588676
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -1611,6 +1611,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 9509100000001}
   - component: {fileID: 709320653}
   - component: {fileID: 709320652}
   - component: {fileID: 709320654}
@@ -1635,6 +1636,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.UI.MenuController
   mode: 0
+  checkpointSlot: {fileID: 1956037003}
   menuRoot: {fileID: 458783214}
   eventSystem: {fileID: 1593184127}
   homePanel: {fileID: 257549833}
@@ -1672,7 +1674,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Core.GameController
   mainMenuScene: MainMenu
-  worldScene: World
+  worldScene: SharedWorld
   inventoryPanel: {fileID: 0}
 --- !u!114 &709320655
 MonoBehaviour:
@@ -4468,7 +4470,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.UI.MenuBackdrop
   m_Material: {fileID: 0}
-  m_Color: {r: 0.055, g: 0.075, b: 0.065, a: 1}
+  m_Color: {r: 0, g: 0, b: 0, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -6330,6 +6332,26 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &9509100000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 709320651}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3c109801c9d4b4ba27ed336e2ee902c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.UI.MenuSavePreview
+  scenePath: Assets/_StayClose/Scenes/SharedWorld.unity
+  canvas: {fileID: 458783218}
+  defaultPreview: {fileID: 2800000, guid: a3cad2ac448e4ef4a74f6f49cb1dde0c, type: 3}
+  stormPreview: {fileID: 2800000, guid: e8443f1d3ba244c7a0adf4b1684eb168, type: 3}
+  fallbackBackdrop:
+  - {fileID: 7600000000000}
+  - {fileID: 7600000000005}
+  - {fileID: 7600000000009}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -45,13 +45,13 @@ namespace StayClose.Game.UI
                 return;
             }
 
-            // Get component from player
+            // get component from player
             playerInteraction = playerScent.GetComponent<PlayerInteraction>();
             
             activePrompts.Add(this);
         }
 
-        // Check cooldown message visibility
+        // check cooldown message visibility
         public static bool IsShowingFor(PlayerScent source)
         {
             if (source == null || source.CooldownHintRemaining <= 0f)
@@ -81,7 +81,7 @@ namespace StayClose.Game.UI
             if (promptText == null)
                 return;
 
-            // Sleep, drinking, and other available interactions own this screen position.
+            // sleep, drinking, and other available interactions own this screen position
             float remaining = playerScent != null && !HasInteractionPrompt()
                 ? playerScent.CooldownHintRemaining : 0f;
             

@@ -50,7 +50,7 @@ namespace StayClose.Game.UI
         public void Initialize(PlayerStats player, GameInput gameInput)
         {
             if (HasCompleteUI() || player == null || gameInput == null) return;
-            // Po rekompilacii moze root prezit, ale readonly polia riadkov sa vytvoria nanovo.
+            // the root can survive recompilation while readonly row arrays are recreated
             Unsubscribe();
             if (root != null) Destroy(root.gameObject);
             root = null;
@@ -154,7 +154,7 @@ namespace StayClose.Game.UI
         {
             if (!HasCompleteUI())
             {
-                // HUD alebo jeho font este pri prvom pokuse nemusel byt pripraveny.
+                // the HUD or its font may still be unavailable on the first attempt
                 if (stats == null)
                     SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out stats, false);
                 if (input == null)

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
+using StayClose.Game.Core;
 
 namespace StayClose.Game.Animals
 {
@@ -55,6 +56,7 @@ namespace StayClose.Game.Animals
         private bool shoreHopping;
         private float hopElapsed;
         private float hopDuration;
+        private float landingPause;
         private float hopHeight;
         private Vector3 hopStart;
         private Vector3 hopEnd;
@@ -68,10 +70,16 @@ namespace StayClose.Game.Animals
             get { return shoreHopping; }
         }
 
+        internal float CurrentHopSpeed => shoreHopping
+            ? Mathf.Sqrt(FlatDistanceSquared(hopStart, hopEnd)) / hopDuration
+            : 0f;
+
         public bool IsEscaping
         {
             get { return state != EscapeState.Shore; }
         }
+
+        internal bool CanBeCaughtOnShore => state == EscapeState.Shore || state == EscapeState.ApproachingWater;
 
         public bool IsSubmerged
         {
@@ -91,7 +99,7 @@ namespace StayClose.Game.Animals
         public void TickShore(PreyData data, Vector3 home, float modelYawOffset)
         {
             if (!isActiveAndEnabled || IsEscaping || data == null ||
-                data.escapeMode != PreyEscapeMode.Water || Time.deltaTime <= 0f)
+                data.EscapeMode != PreyEscapeMode.Water || Time.deltaTime <= 0f)
                 return;
             
             FindComponents();
@@ -102,19 +110,19 @@ namespace StayClose.Game.Animals
             yawOffset = modelYawOffset;
             
             UpdateRayHeight();
-            RefreshWaterAreas(false);
+            RefreshWaterAreas();
 
             if (shoreHopping)
             {
-                if (AdvanceLandHop())
-                    idleTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
+                if (AdvanceLandHop(Time.deltaTime))
+                    idleTimer = landingPause;
                 return;
             }
             
             if (!idleInitialized)
             {
                 idleInitialized = true;
-                idleTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
+                idleTimer = Random.Range(data.MinPauseDuration, data.MaxPauseDuration);
                 
                 StopAgent();
                 
@@ -128,27 +136,29 @@ namespace StayClose.Game.Animals
 
             for (int attempt = 0; attempt < 8; attempt++)
             {
-                Vector2 offset = Random.insideUnitCircle * data.wanderRadius;
+                Vector2 offset = Random.insideUnitCircle * data.WanderRadius;
                 Vector3 wanted = home + new Vector3(offset.x, 0f, offset.y);
                 
-                if (TryStartLandHop(wanted, data.frogCalmHopDistance, data.frogCalmHopDuration,
-                    data.frogCalmHopHeight, true, home, data.wanderRadius, null, null, false))
+                float pause = Random.Range(data.MinPauseDuration, data.MaxPauseDuration);
+                if (TryStartLandHop(wanted, data.FrogCalmHopDistance, data.WanderingSpeed,
+                    pause / (data.FrogCalmHopDuration + pause),
+                    data.FrogCalmHopHeight, true, home, data.WanderRadius, null, null, false))
                     
                     return;
             }
             
             StopAgent();
-            idleTimer = Random.Range(data.minPauseDuration, data.maxPauseDuration);
+            idleTimer = Random.Range(data.MinPauseDuration, data.MaxPauseDuration);
         }
 
         public bool TryBeginEscape(PreyData data, Transform player, Transform cub, float modelYawOffset)
         {
-            if (!isActiveAndEnabled || IsEscaping || data == null || data.escapeMode != PreyEscapeMode.Water)
+            if (!isActiveAndEnabled || IsEscaping || data == null || data.EscapeMode != PreyEscapeMode.Water)
                 return false;
             
             FindComponents();
             
-            if (prey == null || !prey.CanBeCaught() || prey.IsPounceLocked || !IsAgentReady())
+            if (prey == null || !prey.CanBeCaught() || !IsAgentReady())
                 return false;
 
             UpdateRayHeight();
@@ -162,18 +172,20 @@ namespace StayClose.Game.Animals
             
             hopPauseTimer = 0f;
             
-            if (!shoreHopping)
+            if (shoreHopping)
+                RunCurrentHop(data.RunSpeed);
+            else
                 StartEscapeAction(data, player, cub);
             return true;
         }
 
-        // PreyController drives this method so pounce locks and normal AI share one update order.
+        // preyController drives this method so pounce locks and normal AI share one update order
         public void TickEscape(PreyData data, Transform player, Transform cub)
         {
             if (!IsEscaping || Time.deltaTime <= 0f)
                 return;
 
-            if (data == null || data.escapeMode != PreyEscapeMode.Water)
+            if (data == null || data.EscapeMode != PreyEscapeMode.Water)
             {
                 CancelEscape();
                 return;
@@ -181,7 +193,7 @@ namespace StayClose.Game.Animals
 
             if (state == EscapeState.ApproachingWater)
             {
-                RefreshWaterAreas(false);
+                RefreshWaterAreas();
                 planTimer = Mathf.Max(0f, planTimer - Time.deltaTime);
                 
                 if (!IsAgentReady())
@@ -189,10 +201,29 @@ namespace StayClose.Game.Animals
                     CancelLandHop();
                     return;
                 }
+
+                if (!planValid)
+                {
+                    bool wasWalking = prey.IsEscapeWalking;
+                    if (prey.UpdateOpenEscapePace(!shoreHopping))
+                    {
+                        CancelEscape();
+                        return;
+                    }
+
+                    if (wasWalking && !prey.IsEscapeWalking)
+                    {
+                        hopPauseTimer = 0f;
+                        if (shoreHopping)
+                            RunCurrentHop(data.RunSpeed);
+                    }
+                }
+
                 if (shoreHopping)
                 {
-                    if (AdvanceLandHop())
-                        hopPauseTimer = Mathf.Max(0f, data.frogFleeHopPause);
+                    float hopDelta = prey.IsEscapeWalking ? Time.deltaTime : EscapeJumpDelta(data);
+                    if (AdvanceLandHop(hopDelta))
+                        hopPauseTimer = prey.IsEscapeWalking ? landingPause : data.FrogFleeHopPause;
                     return;
                 }
                 
@@ -215,7 +246,7 @@ namespace StayClose.Game.Animals
                 returnRetryTimer = 0.5f;
                 
                 if (!IsAgentReady() || !IsReturnSafe(data, player, cub) ||
-                    !IsArcClear(waterPosition, shorePosition, data.waterJumpHeight, waterPoint))
+                    !IsArcClear(waterPosition, shorePosition, data.WaterJumpHeight, waterPoint))
                     return;
 
                 ShowOriginalRenderers();
@@ -234,7 +265,7 @@ namespace StayClose.Game.Animals
                 return;
             }
 
-            jumpElapsed += Time.deltaTime;
+            jumpElapsed += state == EscapeState.JumpingToWater ? EscapeJumpDelta(data) : Time.deltaTime;
             
             float progress = Mathf.Clamp01(jumpElapsed / jumpDuration);
             transform.position = ArcPoint(jumpStart, jumpEnd, progress, jumpHeight);
@@ -243,14 +274,14 @@ namespace StayClose.Game.Animals
                 return;
 
             if (state == EscapeState.JumpingToWater)
-                Submerge(Mathf.Max(0.1f, data.waterHideDuration));
+                Submerge(Mathf.Max(0.1f, data.WaterHideDuration));
             else
                 CancelEscape();
         }
 
         private void FindComponents()
         {
-            // NavMeshPath uses Unity's native API and must not be created in a field initializer.
+            // navMeshPath uses Unity's native API and must not be created in a field initializer
             if (landPath == null)
                 landPath = new NavMeshPath();
             if (approachPath == null)
@@ -268,20 +299,16 @@ namespace StayClose.Game.Animals
             rayHeight = body != null && body.enabled ? Mathf.Max(0.05f, body.bounds.extents.y * 0.5f) : 0.05f;
         }
 
-        private void RefreshWaterAreas(bool force)
+        private void RefreshWaterAreas()
         {
-            if (!force)
-            {
-                waterLookupTimer -= Time.unscaledDeltaTime;
-                if (waterLookupTimer > 0f)
-                    return;
-            }
-            
-            waterLookupTimer = 1f;
-            
+            if (Time.unscaledTime < waterLookupTimer) return;
+            waterLookupTimer = Time.unscaledTime + 1f;
+
             try
             {
-                waterObjects = GameObject.FindGameObjectsWithTag("FrogWater");
+                GameObject[] found = SceneReferences.FindTaggedThisFrame("FrogWater");
+                if (found == waterObjects) return;
+                waterObjects = found;
                 waterTagMissing = false;
             }
             catch (UnityException)
@@ -290,7 +317,7 @@ namespace StayClose.Game.Animals
                 waterTagMissing = true;
             }
             
-            waterAreas = new FrogWaterArea[waterObjects.Length];
+            if (waterAreas.Length != waterObjects.Length) waterAreas = new FrogWaterArea[waterObjects.Length];
             
             for (int i = 0; i < waterObjects.Length; i++)
                 waterAreas[i] = waterObjects[i].GetComponent<FrogWaterArea>();
@@ -298,7 +325,7 @@ namespace StayClose.Game.Animals
 
         private bool FindWaterPlan(PreyData data)
         {
-            RefreshWaterAreas(true);
+            RefreshWaterAreas();
             
             planValid = false;
             waterPoint = null;
@@ -315,26 +342,27 @@ namespace StayClose.Game.Animals
                 return false;
 
             float bestScore = Mathf.Infinity;
-            float shoreOffset = Mathf.Max(data.waterShoreOffset, agent.radius + 0.05f);
-            float maximumJump = Mathf.Max(0.5f, data.waterJumpDistance);
+            float shoreOffset = Mathf.Max(data.WaterShoreOffset, agent.radius + 0.05f);
+            float maximumJump = Mathf.Max(0.5f, data.WaterJumpDistance);
             
-            foreach (GameObject point in waterObjects)
+            for (int areaIndex = 0; areaIndex < waterObjects.Length; areaIndex++)
             {
+                GameObject point = waterObjects[areaIndex];
                 if (point == null || !point.activeInHierarchy)
                     continue;
                 
-                FrogWaterArea area = point.GetComponent<FrogWaterArea>();
+                FrogWaterArea area = waterAreas[areaIndex];
                 
                 if (area == null)
                 {
-                    // Existing point markers still work; a water area enables automatic nearest-bank selection.
+                    // existing point markers still work; a water area enables automatic nearest-bank selection
                     Vector3 difference = point.transform.position - transform.position;
                     
                     float score = difference.magnitude;
                     
                     if (difference.x * difference.x + difference.z * difference.z < 0.04f ||
                         score > maximumJump || score >= bestScore ||
-                        !IsArcClear(transform.position, point.transform.position, data.waterJumpHeight, point.transform))
+                        !IsArcClear(transform.position, point.transform.position, data.WaterJumpHeight, point.transform))
                         continue;
                     
                     bestScore = score;
@@ -358,17 +386,19 @@ namespace StayClose.Game.Animals
                     
                     if (!NavMesh.SamplePosition(shoreCandidates[i], out bank, 0.5f, QueryFilter()) ||
                         !IsDryPoint(bank.position) || !agent.CalculatePath(bank.position, approachPath) ||
-                        approachPath.status != NavMeshPathStatus.PathComplete || approachPath.corners.Length == 0 ||
-                        !IsDryPath(approachPath.corners))
+                        approachPath.status != NavMeshPathStatus.PathComplete)
                         continue;
                     
+                    Vector3[] corners = approachPath.corners;
+                    if (corners.Length == 0 || !IsDryPath(corners)) continue;
+
                     Vector3 bankRoot = transform.position + bank.position - currentNav.position;
                     
                     if ((waterCandidates[i] - bankRoot).sqrMagnitude > maximumJump * maximumJump ||
-                        !IsArcClear(bankRoot, waterCandidates[i], data.waterJumpHeight, point.transform))
+                        !IsArcClear(bankRoot, waterCandidates[i], data.WaterJumpHeight, point.transform))
                         continue;
                     
-                    float score = PathLength(approachPath.corners);
+                    float score = PathLength(corners);
                     
                     if (score >= bestScore)
                         continue;
@@ -403,11 +433,12 @@ namespace StayClose.Game.Animals
             {
                 if (!areaPlan || FlatDistanceSquared(transform.position, approachPosition) <= 0.04f)
                 {
-                    float range = Mathf.Max(0.5f, data.waterJumpDistance);
+                    float range = Mathf.Max(0.5f, data.WaterJumpDistance);
                     
                     if ((waterPosition - transform.position).sqrMagnitude <= range * range &&
-                        IsArcClear(transform.position, waterPosition, data.waterJumpHeight, waterPoint))
+                        IsArcClear(transform.position, waterPosition, data.WaterJumpHeight, waterPoint))
                     {
+                        prey.ResumeRunToWater();
                         CaptureState();
                         StopAgent();
                         
@@ -422,9 +453,12 @@ namespace StayClose.Game.Animals
                     }
                     planValid = false;
                 }
-                else if (TryStartLandHop(approachPosition, data.frogFleeHopDistance, data.frogFleeHopDuration,
-                    data.frogFleeHopHeight, false, Vector3.zero, 0f, player, cub, false))
+                else if (TryStartLandHop(approachPosition, data.FrogFleeHopDistance, data.RunSpeed, 0f,
+                    data.FrogFleeHopHeight, false, Vector3.zero, 0f, player, cub, false))
+                {
+                    prey.ResumeRunToWater();
                     return;
+                }
                 else
                     planValid = false;
             }
@@ -436,6 +470,11 @@ namespace StayClose.Game.Animals
                 threat = cub;
             if (IsActive(threat))
             {
+                bool walking = prey.IsEscapeWalking;
+                float distance = walking ? data.FrogCalmHopDistance : data.FrogFleeHopDistance;
+                float speed = walking ? data.WalkSpeed : data.RunSpeed;
+                float height = walking ? data.FrogCalmHopHeight : data.FrogFleeHopHeight;
+                float pauseShare = walking ? data.FrogFleeHopPause / (data.FrogCalmHopDuration + data.FrogFleeHopPause) : 0f;
                 Vector3 away = transform.position - threat.position;
                 
                 away.y = 0f;
@@ -445,9 +484,9 @@ namespace StayClose.Game.Animals
                 away.Normalize();
                 foreach (float angle in FallbackAngles)
                 {
-                    Vector3 wanted = transform.position + Quaternion.Euler(0f, angle, 0f) * away * data.frogFleeHopDistance;
-                    if (TryStartLandHop(wanted, data.frogFleeHopDistance, data.frogFleeHopDuration,
-                        data.frogFleeHopHeight, false, Vector3.zero, 0f, player, cub, true))
+                    Vector3 wanted = transform.position + Quaternion.Euler(0f, angle, 0f) * away * distance;
+                    if (TryStartLandHop(wanted, distance, speed, pauseShare,
+                        height, false, Vector3.zero, 0f, player, cub, true))
                         
                         return;
                 }
@@ -457,7 +496,7 @@ namespace StayClose.Game.Animals
             hopPauseTimer = 0.25f;
         }
 
-        private bool TryStartLandHop(Vector3 wanted, float distance, float duration, float height,
+        private bool TryStartLandHop(Vector3 wanted, float distance, float speed, float pauseShare, float height,
             bool constrainHome, Vector3 home, float homeRadius, Transform player, Transform cub, bool awayOnly)
         {
             NavMeshHit start;
@@ -465,11 +504,12 @@ namespace StayClose.Game.Animals
             
             if (!NavMesh.SamplePosition(transform.position, out start, 1.5f, QueryFilter()) ||
                 !NavMesh.SamplePosition(wanted, out target, 0.5f, QueryFilter()) ||
-                !agent.CalculatePath(target.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete ||
-                landPath.corners.Length < 2)
+                !agent.CalculatePath(target.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete)
                 return false;
             
-            Vector3 firstLeg = landPath.corners[1] - start.position;
+            Vector3[] corners = landPath.corners;
+            if (corners.Length < 2) return false;
+            Vector3 firstLeg = corners[1] - start.position;
             
             float length = firstLeg.magnitude;
             
@@ -481,8 +521,11 @@ namespace StayClose.Game.Animals
             
             if (!NavMesh.SamplePosition(step, out landing, 0.25f, QueryFilter()) ||
                 !agent.CalculatePath(landing.position, landPath) || landPath.status != NavMeshPathStatus.PathComplete ||
-                landPath.corners.Length < 2 || PathLength(landPath.corners) > Mathf.Max(0.1f, distance) + 0.15f ||
-                !IsDryPath(landPath.corners) || !IsDrySegment(start.position, landing.position))
+                !IsDrySegment(start.position, landing.position))
+                return false;
+
+            corners = landPath.corners;
+            if (corners.Length < 2 || PathLength(corners) > Mathf.Max(0.1f, distance) + 0.15f || !IsDryPath(corners))
                 return false;
             
             Vector3 rootGoal = transform.position + landing.position - start.position;
@@ -503,7 +546,9 @@ namespace StayClose.Game.Animals
             hopUpdatedPosition = agent.updatePosition;
             hopWasStopped = agent.isStopped;
             hopElapsed = 0f;
-            hopDuration = Mathf.Max(0.05f, duration);
+            float cycleDuration = Mathf.Sqrt(FlatDistanceSquared(hopStart, hopEnd)) / Mathf.Max(0.01f, speed);
+            landingPause = cycleDuration * pauseShare;
+            hopDuration = cycleDuration - landingPause;
             hopHeight = Mathf.Max(0f, height);
             
             StopAgent();
@@ -516,9 +561,21 @@ namespace StayClose.Game.Animals
             return true;
         }
 
-        private bool AdvanceLandHop()
+        private void RunCurrentHop(float speed)
         {
-            hopElapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(hopElapsed / hopDuration);
+            hopDuration = Mathf.Sqrt(FlatDistanceSquared(hopStart, hopEnd)) / Mathf.Max(0.01f, speed);
+            hopElapsed = progress * hopDuration;
+        }
+
+        private float EscapeJumpDelta(PreyData data)
+        {
+            return Time.deltaTime * prey.EscapeRunSpeed / Mathf.Max(0.01f, data.RunSpeed);
+        }
+
+        private bool AdvanceLandHop(float delta)
+        {
+            hopElapsed += delta;
             
             float progress = Mathf.Clamp01(hopElapsed / hopDuration);
             
@@ -665,7 +722,7 @@ namespace StayClose.Game.Animals
                         
                         Transform hit = jumpHits[i].collider.transform;
                         
-                        // Ignore this frog and the water object's own collider hierarchy.
+                        // ignore this frog and the water object's own collider hierarchy
                         if (hit.IsChildOf(transform) || (targetWater != null &&
                             (hit.IsChildOf(targetWater) || targetWater.IsChildOf(hit))))
                             continue;
@@ -705,8 +762,10 @@ namespace StayClose.Game.Animals
             jumpStart = start;
             jumpEnd = end;
             jumpElapsed = 0f;
-            jumpDuration = Mathf.Max(0.05f, data.waterJumpDuration);
-            jumpHeight = Mathf.Max(0f, data.waterJumpHeight);
+            jumpDuration = state == EscapeState.JumpingToWater
+                ? Mathf.Max(0.01f, Mathf.Sqrt(FlatDistanceSquared(start, end)) / Mathf.Max(0.01f, data.RunSpeed))
+                : Mathf.Max(0.05f, data.WaterJumpDuration);
+            jumpHeight = Mathf.Max(0f, data.WaterJumpHeight);
             
             transform.position = start;
             
@@ -739,7 +798,7 @@ namespace StayClose.Game.Animals
             if (player == null || !player.gameObject.activeInHierarchy)
                 return false;
             
-            float radius = Mathf.Max(0.1f, data.waterReturnSafetyRadius);
+            float radius = Mathf.Max(0.1f, data.WaterReturnSafetyRadius);
             
             return !IsThreatNear(player, radius * radius) && !IsThreatNear(cub, radius * radius);
         }

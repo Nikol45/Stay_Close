@@ -7,10 +7,6 @@ namespace StayClose.Game.Core
 {
     public class GameInput : MonoBehaviour
     {
-        // The camera looks freely. Right click aims; left click cancels charging.
-        private const int PounceMouseButton = 1;
-        private const int PounceCancelMouseButton = 0;
-
         [SerializeField] private InputActionAsset inputActions;
 
         private InputActionAsset activeActions;
@@ -18,38 +14,72 @@ namespace StayClose.Game.Core
         private InputAction inventoryAction;
         private bool gameplayEnabled = true;
         private bool cameraEnabled = true;
+        private bool traversalActive;
 
-        public bool GameplayEnabled => isActiveAndEnabled && gameplayEnabled;
+        public bool GameplayEnabled => isActiveAndEnabled && gameplayEnabled && !traversalActive;
         public bool CameraEnabled => isActiveAndEnabled && cameraEnabled;
+        public bool TraversalEnabled => isActiveAndEnabled && gameplayEnabled && traversalActive;
+
+        private static bool Held(Key key) => Keyboard.current?[key].isPressed == true;
+        private static bool Pressed(Key key) => Keyboard.current?[key].wasPressedThisFrame == true;
 
         public static Vector2 ReadMovement()
         {
-            return Vector2.ClampMagnitude(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), 1f);
+            int horizontal = (Held(Key.D) || Held(Key.RightArrow) ? 1 : 0) - (Held(Key.A) || Held(Key.LeftArrow) ? 1 : 0);
+            int vertical = (Held(Key.W) || Held(Key.UpArrow) ? 1 : 0) - (Held(Key.S) || Held(Key.DownArrow) ? 1 : 0);
+            Vector2 stick = Gamepad.current?.leftStick.ReadUnprocessedValue() ?? Vector2.zero;
+            if (Mathf.Abs(stick.x) < 0.19f) stick.x = 0f;
+            if (Mathf.Abs(stick.y) < 0.19f) stick.y = 0f;
+            return Vector2.ClampMagnitude(new Vector2(horizontal != 0 ? horizontal : stick.x,
+                vertical != 0 ? vertical : stick.y), 1f);
         }
 
-        public static Vector2 ReadCameraLook()
-        {
-            return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
-        }
-
-        public static float ReadInventoryScroll() => Input.GetAxis("Mouse ScrollWheel");
+        public static Vector2 ReadCameraLook() => (Mouse.current?.delta.ReadValue() ?? Vector2.zero) * 0.1f;
+        public static float ReadInventoryScroll() => (Mouse.current?.scroll.ReadValue().y ?? 0f) * 0.1f;
         public static float ReadPounceDistanceScroll() => ReadInventoryScroll();
-        public static bool WasJumpPressed() => Input.GetKeyDown(KeyCode.Space);
-        public static bool IsJumpHeld() => Input.GetKey(KeyCode.Space);
-        public static bool WasToggleViewPressed() => Input.GetKeyDown(KeyCode.V);
-        public static bool WasInteractPressed() => Input.GetKeyDown(KeyCode.E);
-        public static bool IsEatModifierHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-        public static bool WasEatPressed() => Input.GetKeyDown(KeyCode.F);
-        public static bool WasDropPressed() => Input.GetKeyDown(KeyCode.G);
-        public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + index));
-        public static bool WasScentPressed() => Input.GetKeyDown(KeyCode.C);
-        public static bool IsMenuActivationHeld() => Input.anyKey
-            || (Gamepad.current != null && Gamepad.current.buttonSouth.isPressed);
-        public static bool IsSprintHeld() => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-        public static bool IsCrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-        public static bool WasPouncePressed() => Input.GetMouseButtonDown(PounceMouseButton);
-        public static bool WasPounceReleased() => Input.GetMouseButtonUp(PounceMouseButton);
-        public static bool WasPounceCancelPressed() => Input.GetMouseButtonDown(PounceCancelMouseButton);
+
+        internal static bool TryReadPointerPosition(out Vector2 position)
+        {
+            Mouse mouse = Mouse.current;
+            position = mouse?.position.ReadValue() ?? Vector2.zero;
+            return mouse != null;
+        }
+
+        public static bool WasJumpPressed() => Pressed(Key.Space);
+        public static bool IsJumpHeld() => Held(Key.Space);
+        public static bool IsTraversalForwardHeld() => Held(Key.W);
+        public static int ReadTraversalBalanceDirection() => (Held(Key.D) ? 1 : 0) - (Held(Key.A) ? 1 : 0);
+        public static bool AreBothTraversalBalanceKeysHeld() => Held(Key.A) && Held(Key.D);
+        public static int ReadTraversalBalanceTap()
+        {
+            if (AreBothTraversalBalanceKeysHeld()) return 0;
+            return (Pressed(Key.D) ? 1 : 0) - (Pressed(Key.A) ? 1 : 0);
+        }
+
+        public static bool WasToggleViewPressed() => Pressed(Key.V);
+        public static bool WasInteractPressed() => Pressed(Key.E);
+        public static bool IsInteractHeld() => Held(Key.E);
+        public static bool IsEatModifierHeld() => Held(Key.LeftAlt) || Held(Key.RightAlt);
+        public static bool WasEatPressed() => Pressed(Key.F);
+        public static bool WasDropPressed() => Pressed(Key.G);
+        public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Pressed((Key)((int)Key.Digit1 + index));
+        public static bool WasScentPressed() => Pressed(Key.C);
+        public static bool WasFollowPressed() => Pressed(Key.R);
+        public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
+        internal static bool WasEscapePressed() => Pressed(Key.Escape);
+        internal static bool IsEscapeHeld() => Held(Key.Escape);
+        internal static bool WasDebugConsolePressed() => Pressed(Key.NumpadDivide)
+            || Pressed(Key.Slash)
+            || Keyboard.current?.FindKeyOnCurrentKeyboardLayout("/")?.wasPressedThisFrame == true;
+        public static bool IsMenuActivationHeld() => Keyboard.current?.anyKey.isPressed == true
+            || Mouse.current?.leftButton.isPressed == true || Mouse.current?.rightButton.isPressed == true
+            || Mouse.current?.middleButton.isPressed == true || Mouse.current?.forwardButton.isPressed == true
+            || Mouse.current?.backButton.isPressed == true || Gamepad.current?.buttonSouth.isPressed == true;
+        public static bool IsSprintHeld() => Held(Key.LeftShift) || Held(Key.RightShift);
+        public static bool IsCrouchHeld() => Held(Key.LeftCtrl) || Held(Key.RightCtrl);
+        public static bool WasPouncePressed() => Mouse.current?.rightButton.wasPressedThisFrame == true;
+        public static bool WasPounceReleased() => Mouse.current?.rightButton.wasReleasedThisFrame == true;
+        public static bool WasPounceCancelPressed() => Mouse.current?.leftButton.wasPressedThisFrame == true;
 
         private void Awake()
         {
@@ -97,5 +127,6 @@ namespace StayClose.Game.Core
 
         public void SetGameplayEnabled(bool enabled) { gameplayEnabled = enabled; }
         public void SetCameraEnabled(bool enabled) { cameraEnabled = enabled; }
+        public void SetTraversalActive(bool active) { traversalActive = active; }
     }
 }

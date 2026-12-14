@@ -15,7 +15,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
         public string icon;
     }
 
-    // A patch distinguishes "unchanged" from "clear" for each independent property.
+    // A patch distinguishes "unchanged" from "clear" for each independent property
     internal struct AppearancePatch
     {
         public bool changeColor;
@@ -85,7 +85,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             foreach (var target in targets)
             {
                 error = CannotEdit(target);
-                if (error != null) return false; // All or nothing, including multi-scene selections.
+                if (error != null) return false; // all or nothing, including multi-scene selections
             }
             var objects = new UnityEngine.Object[targets.Count];
             for (var i = 0; i < targets.Count; i++) objects[i] = targets[i];
@@ -128,7 +128,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
             return index;
         }
 
-        // Called on structural events, never from a row's repaint. Only styled objects are resolved.
+        // resolve styled objects after structural changes so row repaints stay cheap
         internal void Rebuild()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -147,7 +147,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
                 if (currentIds[i].identifierType != 2 || currentIds[i].targetObjectId == 0 || currentIds[i].assetGUID == default(GUID)) continue;
                 var key = currentIds[i].ToString();
                 if (key == live[i].id) continue;
-                // Keep metadata attached when an existing object moves between loaded scenes or Save As changes GUID.
+                // keep metadata attached when an existing object moves between loaded scenes or Save As changes GUID
                 var entry = index[live[i].id];
                 index.Remove(live[i].id);
                 entry.objectId = key;
@@ -178,7 +178,7 @@ namespace StayClose.EditorTools.HierarchyAppearance
 
         internal int RemoveMissing()
         {
-            // Unloaded scenes are not "missing". Never discard their entries.
+            // keep entries for unloaded scenes because their objects may still exist
             var removable = new List<AppearanceEntry>();
             foreach (var entry in entries)
             {
