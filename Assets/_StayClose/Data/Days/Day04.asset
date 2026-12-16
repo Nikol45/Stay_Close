@@ -28,7 +28,7 @@ MonoBehaviour:
     goal: 0
   - id: Day4_CollectMaterials
     title: "Pozbieraj materi\u00e1l"
-    description: "Na v\u00e4\u010d\u0161\u00ed sklad potrebuje\u0161 4 vetvi\u010dky a 5 trsov suchej tr\u00e1vy. Pozbieraj ich (E) a dones do brloha."
+    description: "Na v\u00e4\u010d\u0161\u00ed sklad potrebuje\u0161 8 vetvi\u010diek a 4 kusy suchej tr\u00e1vy. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom, such\u00fa tr\u00e1vu na kvetnatej l\u00fake na severoz\u00e1pade. Pozbieraj ich (E) a dones do brloha."
     goal: 7
     denUpgrade: 2
   - id: Day4_UpgradeDen
@@ -36,3 +36,7 @@ MonoBehaviour:
     description: "Otvor Z\u00e1soby v brlohu a pridaj materi\u00e1l k vylep\u0161eniu V\u00e4\u010d\u0161\u00ed sklad."
     goal: 8
     denUpgrade: 2
+  - id: Day4_TakeTerraceLoot
+    title: "Vezmi koris\u0165 z terasy"
+    description: "Pr\u00ed\u010f k po\u013eovn\u00edkovmu domu a stla\u010d E pri koristi na\u013eavo na terase."
+    goal: 0

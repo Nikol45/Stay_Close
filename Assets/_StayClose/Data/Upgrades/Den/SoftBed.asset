@@ -17,8 +17,8 @@ MonoBehaviour:
   denUpgrade: 1
   materials:
   - item: {fileID: 11400000, guid: 5d1b7553a9a75af3bd609ed37ec15c43, type: 2}
-    amount: 15
-  - item: {fileID: 11400000, guid: 8b800d03ee2d54719e1081975d6e5079, type: 2}
-    amount: 5
+    amount: 12
+  - item: {fileID: 11400000, guid: fc86e71f1b265f778ac893256baae97f, type: 2}
+    amount: 2
   playerUpgrade: 0
   pointCost: 1

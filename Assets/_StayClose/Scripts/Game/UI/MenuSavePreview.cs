@@ -11,8 +11,10 @@ namespace StayClose.Game.UI
         [SerializeField] private Canvas canvas;
         [SerializeField] private Texture2D defaultPreview;
         [SerializeField] private Texture2D stormPreview;
+        [SerializeField] private Texture2D bridgePreview;
         [SerializeField] private GameObject[] fallbackBackdrop;
         private RawImage image;
+        private AspectRatioFitter fitter;
 
         private void Start()
         {
@@ -21,26 +23,54 @@ namespace StayClose.Game.UI
             image.transform.SetParent(canvas.transform, false);
             image.transform.SetAsFirstSibling();
             image.raycastTarget = false;
-            image.GetComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            image.texture = defaultPreview;
-            image.enabled = defaultPreview != null;
-            if (defaultPreview != null)
-                image.GetComponent<AspectRatioFitter>().aspectRatio = (float)defaultPreview.width / defaultPreview.height;
+            fitter = image.GetComponent<AspectRatioFitter>();
             foreach (GameObject backdrop in fallbackBackdrop)
                 if (backdrop != null) backdrop.SetActive(false);
             ShowPreview(false);
         }
 
+        private void LateUpdate()
+        {
+            // pri zmene veľkosti okna drž fotku zarovnanú s hernou kamerou
+            if (image != null && image.texture != null) FitImage();
+        }
+
         internal void ShowPreview(bool checkpoint)
         {
             if (image == null) return;
-            bool storm = checkpoint && TryGetCheckpoint(out SaveData data)
-                && data.progress != null && data.progress.currentDay == 10
+            SaveData data = null;
+            bool hasCheckpoint = checkpoint && TryGetCheckpoint(out data);
+            // checkpoint na kmeni (vstup alebo stred) nemá plynulý prechod, iba fotku do kruhu
+            bool bridge = hasCheckpoint && (data.ravineCheckpoint == RavineCheckpoint.Entrance
+                || data.ravineCheckpoint == RavineCheckpoint.Midpoint);
+            bool storm = hasCheckpoint && data.progress != null && data.progress.currentDay == 10
                 && data.story?.completedEvents?.Contains("StormNight") == true;
-            image.texture = storm && stormPreview != null ? stormPreview : defaultPreview;
+            image.texture = bridge && bridgePreview != null ? bridgePreview
+                : storm && stormPreview != null ? stormPreview : defaultPreview;
             image.enabled = image.texture != null;
-            if (image.texture != null)
-                image.GetComponent<AspectRatioFitter>().aspectRatio = (float)image.texture.width / image.texture.height;
+            if (image.texture != null) FitImage();
+        }
+
+        // Herná kamera má pevný zvislý uhol, širšia obrazovka ukáže viac do strán.
+        // Fotka preto vždy vyplní výšku a je vycentrovaná, ako stred širšieho záberu kamery.
+        private void FitImage()
+        {
+            float photoAspect = (float)image.texture.width / image.texture.height;
+            Rect screen = ((RectTransform)canvas.transform).rect;
+            bool fillHeight = screen.height > 0f && screen.width / screen.height <= photoAspect;
+            var mode = fillHeight ? AspectRatioFitter.AspectMode.HeightControlsWidth
+                : AspectRatioFitter.AspectMode.EnvelopeParent;
+            if (fitter.aspectMode == mode && Mathf.Approximately(fitter.aspectRatio, photoAspect)) return;
+
+            fitter.aspectMode = mode;
+            fitter.aspectRatio = photoAspect;
+            if (!fillHeight) return;
+            var rect = image.rectTransform;
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x, 0f);
         }
 
         internal bool TryGetCheckpoint(out SaveData data) =>

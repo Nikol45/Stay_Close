@@ -38,6 +38,7 @@ namespace StayClose.Game.Hunter
         [SerializeField] private NavMeshAgent actor;
         [SerializeField] private Transform coopPoint;
         [SerializeField] private Transform[] patrolPoints;
+        [SerializeField] private Transform dayFourTerracePose;
 
         [Header("Assets")]
         [SerializeField] private PreyController chickenPrefab;
@@ -137,6 +138,9 @@ namespace StayClose.Game.Hunter
         public bool IsSleeping => state == State.Sleeping;
 
         private bool IsPresent => story == null || story.CurrentDay >= presentFromDay;
+        private bool OnTerraceDay => dayFourTerracePose != null && dayProgression != null
+            && dayProgression.GetCurrentDay() == 4;
+        private bool onTerrace;
 
         public bool IsSnoring => IsSleeping && snoreTime < snoreDuration;
 
@@ -213,7 +217,22 @@ namespace StayClose.Game.Hunter
 
         private void RefreshPresence()
         {
-            actor.gameObject.SetActive(IsPresent);
+            bool useTerrace = OnTerraceDay;
+            if (useTerrace && !onTerrace)
+            {
+                ChangeState(State.Sitting);
+                actor.enabled = false;
+                actor.transform.SetPositionAndRotation(
+                    dayFourTerracePose.position + Vector3.up * actor.baseOffset, dayFourTerracePose.rotation);
+            }
+            else if (!useTerrace && onTerrace)
+            {
+                actor.transform.position = home;
+                actor.enabled = true;
+            }
+
+            onTerrace = useTerrace;
+            actor.gameObject.SetActive(IsPresent || useTerrace);
 
             foreach (PreyController chicken in chickens)
             {
@@ -224,14 +243,16 @@ namespace StayClose.Game.Hunter
 
         private void StartNewDay(int day)
         {
-            MoveToSpawnPoint();
+            RefreshPresence();
+            if (!onTerrace)
+                MoveToSpawnPoint();
             lastKnownPosition = coopPoint.position;
             suspicion = 0f;
             noiseTime = 0f;
             pendingThefts = 0;
             lootCheckPending = false;
             lootStolen = false;
-            ChangeState(State.Patrol);
+            ChangeState(onTerrace ? State.Sitting : State.Patrol);
         }
 
         public static HunterController Find(Object context)
@@ -286,17 +307,20 @@ namespace StayClose.Game.Hunter
             if (data == null)
                 return;
 
+            RefreshPresence();
             for (int i = 0; i < chickens.Length; i++)
                 RestoreChicken(i, data.missingChickens != null && data.missingChickens.Contains(i));
 
-            PlaceActor(data.position, data.rotation);
+            if (!onTerrace)
+                PlaceActor(data.position, data.rotation);
             lastKnownPosition = data.lastKnownPosition;
             pendingThefts = Mathf.Max(0, data.pendingThefts);
             lootStolen = data.lootStolen;
             suspicion = 0f;
             noiseTime = 0f;
 
-            ChangeState(System.Enum.TryParse(data.state, out State savedState) ? savedState : State.Patrol);
+            State restoredState = System.Enum.TryParse(data.state, out State savedState) ? savedState : State.Patrol;
+            ChangeState(onTerrace ? State.Sitting : restoredState);
             patrolIndex = Mathf.Max(0, data.patrolIndex);
             restTime = data.restTime;
         }
@@ -414,6 +438,12 @@ namespace StayClose.Game.Hunter
             bool canDetect = hunterInTerritory && IsInTerritory(player.transform.position, detectionRadius);
             bool close = false;
             bool visible = canDetect && CanSeePlayer(out close);
+            if (visible && suspicion <= 0f && state != State.ChaseShoot
+                && playerMovement != null && playerMovement.IsHiddenInGrass())
+            {
+                visible = false;
+                close = false;
+            }
             FootstepDetection footsteps = canDetect && playerMovement != null
                 ? playerMovement.GetFootstepDetection(actor.transform.position, sightRange, closeSightRange)
                 : FootstepDetection.None;
@@ -424,6 +454,8 @@ namespace StayClose.Game.Hunter
                 float detectionTime = close ? CloseDetectionTime : sightConfirmationTime;
                 if (visible && !close && !heard && playerMovement != null && playerMovement.IsCrouching())
                     detectionTime *= sneakDetectionTimeMultiplier;
+                if (playerMovement != null)
+                    detectionTime *= playerMovement.GetCoverDetectionMultiplier();
 
                 suspicion = footsteps == FootstepDetection.Immediate || detectionTime <= 0f
                     ? 1f

@@ -46,6 +46,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9129350013864867454}
   - component: {fileID: 6657935234391137520}
+  - component: {fileID: 3654136555790040460}
   m_Layer: 5
   m_Name: HuntChargeBar
   m_TagString: HuntChargeBar
@@ -275,3 +276,15 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!225 &3654136555790040460
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3654136555790040459}
+  m_Enabled: 1
+  m_Alpha: 0
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0

@@ -112,10 +112,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 2
+  m_Radius: 0.35
+  m_Height: 1.8
   m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: -0.1, z: 0}
 --- !u!195 &2750250843180613329
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -125,7 +125,7 @@ NavMeshAgent:
   m_GameObject: {fileID: 7898155855007628673}
   m_Enabled: 1
   m_AgentTypeID: 0
-  m_Radius: 0.5
+  m_Radius: 0.35
   m_Speed: 3.5
   m_Acceleration: 8
   avoidancePriority: 50
@@ -134,7 +134,7 @@ NavMeshAgent:
   m_AutoTraverseOffMeshLink: 1
   m_AutoBraking: 1
   m_AutoRepath: 1
-  m_Height: 2
+  m_Height: 1.8
   m_BaseOffset: 1
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
@@ -146,6 +146,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8953319690772035766}
     m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: a8b4e2204614386448d640631aaaf046, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.9868
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: a8b4e2204614386448d640631aaaf046, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.9868
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: a8b4e2204614386448d640631aaaf046, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.9868
+      objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: a8b4e2204614386448d640631aaaf046, type: 3}
       propertyPath: m_LocalPosition.y
       value: -1

@@ -148,6 +148,7 @@ namespace StayClose.Game.Presentation
             if (!TryStartAction()) return false;
             IsSleeping = true;
             ShowSleepingPose(animator);
+            playerController.SetRestFrozen(true);
             return true;
         }
 
@@ -281,7 +282,10 @@ namespace StayClose.Game.Presentation
                 nursing = false;
             }
             if (playerController != null)
+            {
+                playerController.SetRestFrozen(false);
                 playerController.SetMovementLocked(false);
+            }
         }
 
         public void CancelAction()
@@ -290,11 +294,14 @@ namespace StayClose.Game.Presentation
                 return;
 
             StopAllCoroutines();
-            animator.ResetTrigger("Sniff");
-            animator.ResetTrigger("LayDown");
-            animator.ResetTrigger("GetUp");
-            if (animator.isActiveAndEnabled)
+            // pri reloade skriptov alebo vypínaní scény animator nemusí mať controller
+            if (animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
+            {
+                animator.ResetTrigger("Sniff");
+                animator.ResetTrigger("LayDown");
+                animator.ResetTrigger("GetUp");
                 animator.Play("FoxIdle_60");
+            }
 
             EndAction();
         }

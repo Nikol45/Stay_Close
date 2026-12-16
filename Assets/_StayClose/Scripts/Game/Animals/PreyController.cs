@@ -1130,6 +1130,11 @@ namespace StayClose.Game.Animals
         private Transform UpdateDetection()
         {
             bool seesPlayer = CanSeeTarget(player, out bool playerClose);
+            if (seesPlayer && suspicion <= 0f && playerMovement != null && playerMovement.IsHiddenInGrass())
+            {
+                seesPlayer = false;
+                playerClose = false;
+            }
             bool seesCub = CanSeeTarget(cub, out bool cubClose);
             FootstepDetection footsteps = playerMovement != null
                 ? playerMovement.GetFootstepDetection(transform.position, data.DetectionDistance, data.CloseSightRange)
@@ -1144,6 +1149,8 @@ namespace StayClose.Game.Animals
                 if (seesPlayer && !seesCub && !close && !hearsPlayer
                     && playerMovement != null && playerMovement.IsCrouching())
                     seconds *= data.CrouchDetectionTimeMultiplier;
+                if ((seesPlayer || hearsPlayer) && !seesCub && playerMovement != null)
+                    seconds *= playerMovement.GetCoverDetectionMultiplier();
 
                 suspicion = footsteps == FootstepDetection.Immediate || seconds <= 0f
                     ? 1f

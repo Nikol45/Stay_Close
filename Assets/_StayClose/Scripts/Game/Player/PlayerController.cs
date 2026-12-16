@@ -124,6 +124,7 @@ namespace StayClose.Game.Player
         private BoxCollider bodyCollider;
         private PlayerHunt playerHunt;
         private PlayerStats playerStats;
+        private TallGrassCover grassCover;
         private GameInput gameInput;
         private PlayerCamera playerCamera;
         private Transform movementReference;
@@ -148,6 +149,8 @@ namespace StayClose.Game.Player
         private bool guidedMovement;
         private bool gravityBeforeGuided;
         private bool kinematicBeforeGuided;
+        private bool restFrozen;
+        private bool kinematicBeforeRest;
         private float guidedSpeed;
         private bool guidedAligning;
         private CollisionDetectionMode collisionModeBeforeGuided;
@@ -278,7 +281,7 @@ namespace StayClose.Game.Player
 
         private void FixedUpdate() {
             // The sequence is the sole writer of the kinematic body until it releases control.
-            if (guidedMovement || IsRavineFalling) return;
+            if (guidedMovement || IsRavineFalling || restFrozen) return;
             if (isFlying && (!creativeMode || movementLocked || IsDead()))
                 SetFlying(false);
 
@@ -534,6 +537,20 @@ namespace StayClose.Game.Player
             return new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude;
         }
 
+        // spiaca matka sa nehýbe, inak by ju fyzika po štarte dosadila o pár milimetrov
+        internal void SetRestFrozen(bool frozen) {
+            if (restFrozen == frozen || (frozen && guidedMovement)) return;
+            restFrozen = frozen;
+            if (frozen) {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                kinematicBeforeRest = rb.isKinematic;
+                rb.isKinematic = true;
+            }
+            else
+                rb.isKinematic = kinematicBeforeRest;
+        }
+
         public void SetMovementLocked(bool locked) {
             if (locked) turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             movementLocked = locked;
@@ -543,7 +560,7 @@ namespace StayClose.Game.Player
                 if (isPouncing)
                     FinishPounce();
                 currentInput = Vector2.zero;
-                if (!guidedMovement) StopHorizontalMovement();
+                if (!guidedMovement && !restFrozen) StopHorizontalMovement();
             }
         }
 
@@ -822,6 +839,18 @@ namespace StayClose.Game.Player
 
         public bool IsCrouching() {
             return !movementLocked && !IsInWater && GameInput.IsCrouchHeld();
+        }
+
+        // vysoká tráva predĺži čas, kým AI líšku odhalí
+        internal float GetCoverDetectionMultiplier() {
+            if (grassCover == null) TryGetComponent(out grassCover);
+            return grassCover != null && isGrounded ? grassCover.DetectionTimeMultiplier : 1f;
+        }
+
+        // skrčená líška vo vysokej tráve, ktorú AI ešte nezačala podozrievať, je neviditeľná
+        internal bool IsHiddenInGrass() {
+            if (grassCover == null) TryGetComponent(out grassCover);
+            return grassCover != null && isGrounded && IsCrouching() && grassCover.IsInGrass;
         }
 
         public bool TryJump() {
@@ -1112,8 +1141,10 @@ namespace StayClose.Game.Player
             rb.position = position;
             rb.rotation = rotation;
             transform.SetPositionAndRotation(position, rotation);
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
+            if (!rb.isKinematic) {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
             currentInput = Vector2.zero;
             TeleportVersion++;
             isGrounded = false;

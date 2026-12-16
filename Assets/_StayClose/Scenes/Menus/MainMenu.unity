@@ -6348,6 +6348,7 @@ MonoBehaviour:
   canvas: {fileID: 458783218}
   defaultPreview: {fileID: 2800000, guid: a3cad2ac448e4ef4a74f6f49cb1dde0c, type: 3}
   stormPreview: {fileID: 2800000, guid: e8443f1d3ba244c7a0adf4b1684eb168, type: 3}
+  bridgePreview: {fileID: 2800000, guid: 5bb28f9ece7b4ab58c3e8f4b131071ff, type: 3}
   fallbackBackdrop:
   - {fileID: 7600000000000}
   - {fileID: 7600000000005}

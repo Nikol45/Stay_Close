@@ -29,6 +29,12 @@ namespace StayClose.Game.Story
         [Tooltip("Svetový bod po stmavnutí. Výšku určí terén.")]
         [SerializeField] private Vector3 stormArrivalPoint;
 
+        [Header("Strom pred pádom")]
+        [Tooltip("Stojí, kým kmeň cez rokľu nie je viditeľný.")]
+        [SerializeField] private GameObject standingTree;
+        [Tooltip("Zobrazí sa spolu so spadnutým kmeňom.")]
+        [SerializeField] private GameObject fallenTreeStump;
+
         [Header("Spolocne systemy, prazdne referencie sa vyhladaju pri starte")]
         [SerializeField] private PlayerController mother;
         [SerializeField] private CubStats cubStats;
@@ -179,6 +185,8 @@ namespace StayClose.Game.Story
 
             foreach (Renderer renderer in logRenderers) renderer.enabled = logVisible;
             foreach (Collider collider in logColliders) collider.enabled = logVisible;
+            if (standingTree != null) standingTree.SetActive(!logVisible);
+            if (fallenTreeStump != null) fallenTreeStump.SetActive(logVisible);
             Physics.SyncTransforms();
             storyLogVisible = logVisible;
         }
@@ -406,6 +414,12 @@ namespace StayClose.Game.Story
                 : phase is "midpoint" or "drop" ? RavineCheckpoint.Midpoint : RavineCheckpoint.Takeoff;
             ResumeCheckpoint(point, null, null);
             if (!IsActive) { debugCrossing = false; return false; }
+            if (phase == "start")
+            {
+                // vstup na kmeň z konzoly sa správa ako bežný vstup a prepíše checkpoint z brlohu
+                debugCrossing = false;
+                SaveCheckpoint(RavineCheckpoint.Entrance);
+            }
             if (phase == "drop") BeginLogDrop();
             if (phase == "ending")
             {

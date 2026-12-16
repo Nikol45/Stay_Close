@@ -147,10 +147,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 2
+  m_Radius: 0.4
+  m_Height: 1.8
   m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: -0.1, z: 0}
 --- !u!114 &6188622783228033168
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -241,15 +241,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: b1886db8c533fc847b63a349a3f7ce96, type: 3}
       propertyPath: m_LocalScale.x
-      value: 170
+      value: 120
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b1886db8c533fc847b63a349a3f7ce96, type: 3}
       propertyPath: m_LocalScale.y
-      value: 170
+      value: 120
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b1886db8c533fc847b63a349a3f7ce96, type: 3}
       propertyPath: m_LocalScale.z
-      value: 170
+      value: 120
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b1886db8c533fc847b63a349a3f7ce96, type: 3}
       propertyPath: m_LocalPosition.x

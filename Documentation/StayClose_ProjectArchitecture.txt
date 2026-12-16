@@ -118,7 +118,7 @@ Brloh a spánok
 - Spánok obom postavám odoberie 25 sýtosti a 30 hydratácie, obnoví po 30 HP a matke doplní odpočinok. Účinky prebiehajú postupne a iba raz.
 - Spánok zastaví hodiny a jeho priebeh zastaví pauza. Dokončenie posunie čas do ďalšieho rána, započíta kazenie a vytvorí checkpoint.
 - Za preskočené hodiny sa potreby druhýkrát nesimulujú. Prerušený spánok neposunie deň ani nevytvorí checkpoint, čiastkové účinky zostanú.
-- Na mäkké lôžko, väčší sklad a chladenie sa dá prispievať postupne, prednostne zo skladu a potom z papule. Príspevky sa ukladajú a účinok sa zapne po dokončení receptu.
+- Na mäkké lôžko, väčší sklad a chladenie sa dá prispievať postupne, prednostne zo skladu a potom z papule. Príspevky sa ukladajú a účinok sa zapne po dokončení receptu. Recepty: väčší sklad 8 vetvičiek a 4 suché trávy, chladený sklad 12 plochých kameňov, mäkké lôžko 12 suchých tráv a 2 vetvičky.
 
 Ukladanie a zlyhanie
 - SaveData v3 uchováva scénu, deň a čas, obe postavy, odpočinok a vyčerpanie matky, sloty a kusy, vybraný slot, loot a vylepšenia skladu.
@@ -148,17 +148,18 @@ Plánované alebo čiastočne zapojené mechaniky.
 - Rast sprístupní mláďaťu cestu k vode a spoločnú výpravu. Samostatná cesta potrebuje známu bezpečnú vodu aj trasu, inak mláďa privolá pomoc. Zaseknuté mláďa sa presunie na bezpečný bod iba mimo obrazu.
 - Odlákanie používa hráčom vybraný kryt. Mláďa zavolá a schová sa; overuje sa štádium, potreby, cooldown a či poľovník už nemieri na matku.
 - Vylepšenia matky: Tichý krok, Dlhší skok a Vytrvalosť. Body podľa dní sa prideľujú iba raz, načítanie nesmie násobiť účinky.
-- Korisť ubúda podľa dní, v závere sa voľná nevytvára. Ulovené jedince ani odobraté mäso sa neobnovia smrťou či načítaním.
+- Korisť ubúda podľa dní, v závere sa voľná nevytvára. Zajace žijú hlavne na lúke, žaby hlavne pri veľkom jazere a v prvom týždni aj pri jazierku, myši po celom lese. Ulovené jedince ani odobraté mäso sa neobnovia smrťou či načítaním.
 - Myš uniká do diery a pri výbere trasy uprednostňuje odstup 2 m od matky a mláďaťa. Bez bezpečnej cesty k nore skúsi uniknúť po otvorenom teréne a až potom pripustí prebeh cez ich dosah. Žaba uniká do vody a dá sa chytiť až do odrazu do vody. Zajac uniká mimo dosahu. Pri otvorenom úniku korisť v bezpečí po dobehu prejde do chôdze a potom späť k potulovaniu, pri ďalšom vyplašení hneď beží. Sliepky pri pozorovaní kotkodákajú; útok vyvolá silný poplach aj pri neúspechu. Po zabezpečení chlieva neposkytujú potravu.
-- Korisť aj poľovník zbierajú podozrenie pri priamom výhľade a zblízka odhalia matku rýchlejšie. Kroky plnia rovnaké podozrenie ako výhľad. Chôdzu počuť v blízkom dosahu, beh do polovice medzi oboma dosahmi a zblízka ho AI odhalí hneď. Zakrádanie je tiché a poľovník strieľa po potvrdení výhľadu. Poľovník reaguje aj na poplach a Odlákanie. Pamätá poslednú stopu a iba skrýšu, do ktorej vstup videl. Poplach a Odlákanie sa nespracujú druhýkrát ako bežný hluk.
-- Poľovník prenasleduje matku do 35 m od chatky, potom krátko preverí poslednú stopu v revíri a vráti sa k hliadke. Na nové prenasledovanie ju musí znova zachytiť do 30 m.
+- Korisť aj poľovník zbierajú podozrenie pri priamom výhľade a zblízka odhalia matku rýchlejšie. Kroky plnia rovnaké podozrenie ako výhľad. Chôdzu počuť v blízkom dosahu, beh do polovice medzi oboma dosahmi a zblízka ho AI odhalí hneď. Zakrádanie je tiché a poľovník strieľa po potvrdení výhľadu. V loveckej tráve (HuntingGrass) trvá odhalenie matky dvakrát dlhšie; pri zakrádaní v nej ju AI nevidí, ak ju nezačala podozrievať ešte predtým. Poľovník reaguje aj na poplach a Odlákanie. Pamätá poslednú stopu a iba skrýšu, do ktorej vstup videl. Poplach a Odlákanie sa nespracujú druhýkrát ako bežný hluk.
+- Poľovník prenasleduje matku do 35 m od domu, potom krátko preverí poslednú stopu v revíri a vráti sa k hliadke. Na nové prenasledovanie ju musí znova zachytiť do 30 m.
 - Kruh nad hlavou AI ukazuje podozrenie červeným oblúkom na žltom podklade. Korisť má pri úniku plný červený kruh, ktorý ubúda po návrate k potulovaniu a pri ukrytí zmizne. Nepotvrdené podozrenie bez podnetu postupne klesá.
 - Pri spustení behu korisť aj poľovník počas prvej sekundy logaritmicky zrýchľujú z aktuálnej rýchlosti na cieľovú.
 - Visiacu korisť možno ťahať podržaním E do 2 m vodorovne, keď je úlovok na zvislej osi zameriavača. Ťahanie pokračuje aj mimo chrápania, ale môže privolať poľovníka. Každé dokončené ťahanie dá jednu z dvoch porcií do papule alebo na zem a uloženie zachová postup aj zostávajúce porcie.
+- Na 4. deň stojí poľovník napravo na terase svojho domu a líška získa korisť pre úlohu naľavo. Vnútro domu je neprístupné. Sliepky sú v oplotenom dvore pri dome a nevyjdú otvorom v plote; od 10. dňa dvor zhora aj v otvore uzavrie sieť.
 - Pasce majú pevné miesta a aktivujú sa podľa dňa. Vyslobodenie stojí zdravie, čas a hluk; mláďa možno upozorniť na nebezpečie.
 - Deň mení úlohy, rast, korisť, pasce, sliepky, poľovníka a atmosféru. Obnova nesmie opakovať pridelenie bodov ani jednorazové udalosti.
 - Udalosť nového dňa sa pripraví pred ranným checkpointom, prehrá až po ňom. Uloženie rozlišuje čakajúcu a odohranú udalosť.
-- Po ukradnutí prvej poľovníkovej porcie sa matka môže ukryť v brlohu, aj keď porcia zostala na zemi. V noci 10. dňa ju zobudí pád stromu a mláďa ju začne automaticky nasledovať. Počas búrky je čuch vypnutý a hráčka nájde kmeň bez vodiacej stopy.
+- Po ukradnutí prvej poľovníkovej porcie sa matka môže ukryť v brlohu, aj keď porcia zostala na zemi. V noci 10. dňa ju zobudí pád stromu a mláďa ju začne automaticky nasledovať. Dovtedy stojí na vstupnom brehu vysoký strom, ktorý sa v tej noci zmení na kmeň cez roklinu a peň. Počas búrky je čuch vypnutý a hráčka nájde kmeň bez vodiacej stopy.
 - Po ukradnutí druhej porcie a zmiznutí poľovníkovho kruhu detekcie musí matka prejsť 10 m od miesta, kde unikla. Obraz stmavne a matka sa presunie na cestu späť k brlohu.
 - Po vzdialení 10 m od brlohu obraz stmavne pri zachovanom ovládaní. Obe líšky sa presunú pod kopec a po návrate obrazu pokračuje hráčka sama.
 - Finále: po zábere poľovníka na vstupnom brehu sa matka vyhýba opakovaným výstrelom až po miesto odrazu tak, že pri výstrele drží kurzor mimo vyznačeného pásma. Odrazový checkpoint zachová zdravie a stav kmeňa po poklese. Posledný výstrel počas presného skoku cez Medzerník zasiahne matku a spustí krvavý efekt do zatvorenia očí.
@@ -168,7 +169,10 @@ Tvorba prostredia
 
 - Test_Yana má dočasný Creative Mode: dvojitý Space prepína let, Space/Ctrl výšku, Shift zrýchľuje. Matke neubúdajú štatistiky ani pri chôdzi, svet a mláďa fungujú bežne. Na Player.prefab je režim vypnutý.
 - Stromy sa maľujú prefabmi z Prefabs/Environment/Trees s kapsulou kmeňa; Terrain musí mať Enable Tree Colliders.
+- Položené kmene a pne používajú statické MeshCollider komponenty z importu modelu.
 - RockModelPostprocessor pri importe modelov z Art/Models/Environment/Rocks vytvorí kolízie v bezpečnej mierke bez zmeny vzhľadu, aj pre nové modely.
+- Mierka sveta je 1 jednotka na 1 m. Nízka vegetácia môže použiť terénne detaily so vzdialenostným limitom. Trojrozmerné terénne detaily používajú GPU instancing. Textúrované rastliny v terénnych detailoch používajú spoločný model z dvoch kolmých plôch. Plošná výsadba papradí a trstiny sa upravuje cez Paint Details.
+- Materiál sa cez ResourceSpawnPoint rozmiestni raz a neobnovuje sa: vetvičky v lese za brlohom, ploché kamene po dvoch pri skalách, suchá tráva na kvetnatej lúke. Každého materiálu je aspoň o 10 kusov viac, než vyžadujú všetky recepty.
 
 Overovanie
 

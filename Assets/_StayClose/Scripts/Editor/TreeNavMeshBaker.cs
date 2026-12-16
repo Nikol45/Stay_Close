@@ -7,7 +7,7 @@ namespace StayClose.Editor
 {
     public static class TreeNavMeshBaker
     {
-        private const string MenuPath = "Tools/Stay Close/Bake NavMesh With Trees";
+        private const string MenuPath = "Tools/Bake NavMesh With Trees";
         private const float TrunkCheckDistance = 0.3f;
 
         [MenuItem(MenuPath)]

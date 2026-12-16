@@ -1,0 +1,25 @@
+fileFormatVersion: 2
+guid: 6a2e9c4b7d1f4a3e8b5c0d9e1f2a3b74
+ModelImporter:
+  serializedVersion: 24300
+  internalIDToNameTable:
+  - first:
+      43: -2432090755550338912
+    second: default
+  externalObjects: []
+  materials:
+    materialImportMode: 0
+  meshes:
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useFileUnits: 0
+    isReadable: 0
+  tangentSpace:
+    normalSmoothAngle: 0
+    normalImportMode: 1
+    tangentImportMode: 3
+  importAnimation: 0
+  userData:
+  assetBundleName:
+  assetBundleVariant:

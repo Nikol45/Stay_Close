@@ -52,9 +52,11 @@ namespace StayClose.Game.UI
 
         private IEnumerator LoadAndReveal(string sceneName)
         {
-            SceneManager.sceneLoaded += ShowLiveScene;
             yield return SceneManager.LoadSceneAsync(sceneName);
+            // fotka zakrýva scénu, kým skripty nenastavia úvodný stav (inak na snímok preblikne pôvodná póza matky)
             yield return null;
+            yield return null;
+            if (screenshot != null) screenshot.enabled = false;
             IsReady = true;
 
             float elapsed = 0f;
@@ -66,12 +68,6 @@ namespace StayClose.Game.UI
                 SetProgress(Mathf.SmoothStep(0f, 1f, elapsed / FallbackDuration));
             }
             Destroy(menuCanvas.gameObject);
-        }
-
-        private void ShowLiveScene(Scene scene, LoadSceneMode mode)
-        {
-            SceneManager.sceneLoaded -= ShowLiveScene;
-            if (screenshot != null) screenshot.enabled = false;
         }
 
         protected override void OnPopulateMesh(VertexHelper vertices)
@@ -111,7 +107,6 @@ namespace StayClose.Game.UI
 
         protected override void OnDestroy()
         {
-            SceneManager.sceneLoaded -= ShowLiveScene;
             if (activeReveal == this) activeReveal = null;
             base.OnDestroy();
         }
