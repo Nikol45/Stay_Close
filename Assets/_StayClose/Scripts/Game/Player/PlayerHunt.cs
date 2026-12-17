@@ -46,8 +46,9 @@ namespace StayClose.Game.Player
         private BoxCollider playerCollider;
         private GameInput gameInput;
         private PounceIndicator indicator;
+        private const float PounceReach = 1.2f;
+
         private PreyController currentTarget;
-        private PreyController pounceTarget;
         private readonly RaycastHit[] contactHits = new RaycastHit[32];
         private readonly Collider[] preyHits = new Collider[32];
         private readonly System.Collections.Generic.HashSet<PreyController> seenPrey = new();
@@ -168,8 +169,7 @@ namespace StayClose.Game.Player
             if (Time.time >= nextPreviewTime)
                 RefreshPreview();
 
-            // hold a full charge. Releasing the right mouse button starts the pounce
-            if (GameInput.WasPounceReleased())
+            if (GameInput.WasPounceReleased() || IsFullyCharged)
                 TryPounce();
         }
 
@@ -203,16 +203,17 @@ namespace StayClose.Game.Player
         public bool IsAiming() => isAiming;
         public bool UsesPounceScroll => isAiming || lastAimFrame == Time.frameCount;
 
+        private bool IsFullyCharged => chargeTimer >= maxChargeTime;
+
         private void UpdateChargeTimer()
         {
-            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime,
-                Mathf.Max(0.01f, maxChargeTime) * GetMaximumChargeProgress());
+            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, maxChargeTime);
             UpdateChargeBar();
         }
 
         private float GetPounceStrength()
         {
-            return Mathf.Lerp(minPounceStrength, 1f, GetChargeProgress());
+            return Mathf.Lerp(minPounceStrength, 1f, GetPoweredCharge());
         }
 
         private float GetAssistRadius()
@@ -281,7 +282,7 @@ namespace StayClose.Game.Player
                     out PreyController prey, out Vector3 near))
                     continue;
                 
-                if (!prey.CanLockForPounce || !seenPrey.Add(prey)) continue;
+                if (!seenPrey.Add(prey)) continue;
 
                 Vector2 offset = new Vector2(near.x - center.x, near.z - center.z);
 
@@ -336,7 +337,7 @@ namespace StayClose.Game.Player
                 return false;
             }
 
-            float chargedStamina = GetChargeProgress() * playerStats.GetBaseMaximumStamina();
+            float chargedStamina = GetPoweredCharge() * playerStats.GetBaseMaximumStamina();
             if (chargedStamina <= 0f)
             {
                 SetAiming(false);
@@ -355,24 +356,21 @@ namespace StayClose.Game.Player
             // ask the movement controller exactly once, then resolve only an accepted jump
             bool result = playerController.TryPounce(lockedLanding);
             
-            // reserve the confirmed catch while the prey keeps moving
-            if (result && target != null && target.TryLockForPounce(playerController))
-                pounceTarget = target;
             SetAiming(false);
 
             if (!result)
                 lockedLanding.IsClear = false;
             
             if (indicator != null)
-                indicator.Show(playerController, lockedBase, lockedLanding, radius, result ? pounceTarget : null, 0.2f);
+                indicator.Show(playerController, lockedBase, lockedLanding, radius, result ? target : null, 0.2f);
             
             if (!result)
                 return false;
 
             playerStats.SpendPounceStamina(chargedStamina);
 
-            PlayerController.PouncePlan lootGround = lockedLanding.HasGround ? lockedLanding : lockedBase;
-            StartCoroutine(ResolvePounce(radius, lootGround, playerController.TeleportVersion));
+            Vector3 circle = lockedBase.HasGround ? lockedBase.GroundPoint : lockedLanding.GroundPoint;
+            StartCoroutine(ResolvePounce(circle, radius, playerController.TeleportVersion));
 
             return true;
         }
@@ -382,7 +380,9 @@ namespace StayClose.Game.Player
             return playerStats != null && playerStats.CanChargePounce();
         }
 
-        private float GetMaximumChargeProgress()
+        private float GetPoweredCharge() => Mathf.Min(GetChargeProgress(), GetAvailableStaminaShare());
+
+        private float GetAvailableStaminaShare()
         {
             if (playerStats == null) return 0f;
             float available = Mathf.Min(playerStats.GetStamina(), playerStats.GetMaximumStamina());
@@ -391,7 +391,7 @@ namespace StayClose.Game.Player
 
         public float GetChargeProgress()
         {
-            return Mathf.Min(Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, maxChargeTime)), GetMaximumChargeProgress());
+            return Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, maxChargeTime));
         }
 
         public void SetPounceRangeMultiplier(float multiplier)
@@ -402,35 +402,18 @@ namespace StayClose.Game.Player
         public PreyController GetTarget() => currentTarget;
         public float GetDetectionLevel() => detectionLevel;
 
-        private IEnumerator ResolvePounce(float radius, PlayerController.PouncePlan lootGround, uint teleportVersion)
+        private IEnumerator ResolvePounce(Vector3 circle, float radius, uint teleportVersion)
         {
             yield return new WaitUntil(() => playerController == null || !playerController.IsPouncing()
                 || playerController.IsPounceRecovering);
 
             if (playerController == null || !playerController.isActiveAndEnabled || playerController.IsMovementLocked
                 || playerController.IsFlying || playerController.TeleportVersion != teleportVersion)
-            {
-                ReleasePounceTarget();
                 yield break;
-            }
 
-            if (pounceTarget != null)
-            {
-                // a confirmed target can finish its escape before the fox lands
-                pounceTarget.TryCatchConfirmed(playerController, lootGround.GroundPoint, lootGround.GroundNormal);
-                ReleasePounceTarget();
-            }
-            else
-            {
-                FindContactPrey(radius)?.TryCatch();
-            }
-        }
-
-        private void ReleasePounceTarget()
-        {
-            if (pounceTarget != null)
-                pounceTarget.ReleasePounceLock();
-            pounceTarget = null;
+            Vector3 landing = Vector3.ProjectOnPlane(circle - transform.position, Vector3.up);
+            if (landing.magnitude <= radius + PounceReach)
+                FindContactPrey(circle, radius)?.TryCatch();
         }
 
         // use the same circle rules while charging and when landing
@@ -453,8 +436,7 @@ namespace StayClose.Game.Player
             prey = hit != null ? hit.GetComponentInParent<PreyController>() : null;
             near = default;
             
-            if (prey == null || !prey.CompareTag("Prey") || !prey.CanBeCaught()
-                || (prey.IsPounceLocked && prey != pounceTarget))
+            if (prey == null || !prey.CompareTag("Prey") || !prey.CanBeCaught())
                 return false;
 
             Collider body = prey.GetBodyCollider();
@@ -469,12 +451,8 @@ namespace StayClose.Game.Player
                 && Mathf.Abs(body.bounds.min.y - center.y) <= 0.6f;
         }
 
-        private PreyController FindContactPrey(float radius)
+        private PreyController FindContactPrey(Vector3 center, float radius)
         {
-            if (!playerController.TryGetPounceGround(transform.position, out RaycastHit ground))
-                return null;
-
-            Vector3 center = ground.point;
             Collider[] hits = GetPreyInCircle(center, radius, out int count);
             
             PreyController nearest = null;
@@ -628,7 +606,6 @@ namespace StayClose.Game.Player
         {
             StopAllCoroutines();
             
-            ReleasePounceTarget();
             SetAiming(false);
             
             ClearTargetHighlight();

@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using StayClose.Game.Data;
 using StayClose.Game.Player;
+using StayClose.Game.Presentation;
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
@@ -120,22 +121,17 @@ namespace StayClose.Game.Animals
             get { return isHiding || (frogController != null && frogController.IsSubmerged); }
         }
 
-        private bool isPounceLocked;
-        private PlayerController pounceHunter;
-
-        public bool IsPounceLocked
-        {
-            get { return isPounceLocked; }
-        }
-
         private string playerIssue;
         private string cubIssue;
         private string burrowIssue;
+
+        private AgentGrounding grounding;
 
         private void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
             navigationAcceleration = agent.acceleration;
+            grounding = new AgentGrounding(agent);
             agent.updateRotation = false;
             body = GetComponent<Collider>();
             frogController = GetComponent<FrogController>();
@@ -148,7 +144,6 @@ namespace StayClose.Game.Animals
 
         private void OnEnable()
         {
-            ReleasePounceLock();
             if (frogController != null)
                 frogController.CancelEscape();
             RestoreEmergencePosition();
@@ -169,6 +164,7 @@ namespace StayClose.Game.Animals
 
         private void LateUpdate()
         {
+            grounding.Fit();
             UpdateDetectionIndicator();
 
             if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
@@ -206,28 +202,8 @@ namespace StayClose.Game.Animals
             transform.rotation = Quaternion.RotateTowards(transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
         }
 
-        internal bool CanLockForPounce => CanBeCaught() && !isPounceLocked && IsAgentReady();
-
-        public bool TryLockForPounce(PlayerController hunter)
-        {
-            if (!CanLockForPounce || hunter == null || !hunter.isActiveAndEnabled || !hunter.IsPouncing())
-                return false;
-
-            isPounceLocked = true;
-            pounceHunter = hunter;
-            return true;
-        }
-
-        public void ReleasePounceLock()
-        {
-            isPounceLocked = false;
-            pounceHunter = null;
-        }
-
         private void Update()
         {
-            if (isPounceLocked && (pounceHunter == null || !pounceHunter.isActiveAndEnabled))
-                ReleasePounceLock();
             if (data == null)
             {
                 Debug.LogError(name + ": Assign a Prey Data asset to this prefab.", this);
@@ -1261,6 +1237,14 @@ namespace StayClose.Game.Animals
             return isFleeing ? 1f : suspicion;
         }
 
+        internal void CalmDown()
+        {
+            isFleeing = false;
+            calmTimer = 0f;
+            ClearDetection();
+            BeginPause();
+        }
+
         public bool IsFleeing()
         {
             return isFleeing;
@@ -1283,14 +1267,11 @@ namespace StayClose.Game.Animals
 
         public void SetCatchBlocked(bool blocked) => catchBlocked = blocked;
 
-        public bool TryCatch() => CanBeCaught() && CollectCatch(null, Vector3.up);
-
-        internal bool TryCatchConfirmed(PlayerController hunter, Vector3? fallbackGround, Vector3 fallbackNormal) =>
-            isPounceLocked && pounceHunter == hunter && initialized && !caught && isActiveAndEnabled
-            && CollectCatch(fallbackGround, fallbackNormal);
-
-        private bool CollectCatch(Vector3? fallbackGround, Vector3 fallbackNormal)
+        public bool TryCatch()
         {
+            if (!CanBeCaught())
+                return false;
+
             if (data == null || data.LootItem == null)
             {
                 Debug.LogWarning(name + ": PreyData nema priradeny lootItem.", this);
@@ -1302,7 +1283,7 @@ namespace StayClose.Game.Animals
             if (inventory == null || !inventory.TryReceiveLoot(item))
             {
                 if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world)
-                    || !world.TrySpawnLoot(item, transform, out _, fallbackGround, fallbackNormal))
+                    || !world.TrySpawnLoot(item, transform, out _))
                 {
                     caught = false;
                     return false;
@@ -1370,7 +1351,6 @@ namespace StayClose.Game.Animals
         {
             if (detectionIndicator != null)
                 detectionIndicator.Hide();
-            ReleasePounceLock();
             
             if (frogController != null)
                 frogController.CancelEscape();

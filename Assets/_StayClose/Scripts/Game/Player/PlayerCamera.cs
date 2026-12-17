@@ -61,6 +61,7 @@ namespace StayClose.Game.Player
         [FormerlySerializedAs("movingCameraHeight")]
         [SerializeField, Min(0f)] private float closeCameraHeight = 0.6f;
         [SerializeField, Min(0f)] private float farHeightOffset = 0.1f;
+        [SerializeField, Min(0f)] private float logExtraDistance = 1.5f;
         [SerializeField, Min(0.1f)] private float centeredLookDownDistance = 1.15f;
         [SerializeField, Min(0f)] private float centeredLookDownHeight = 0.25f;
         [SerializeField, Range(0f, 88f)] private float closeFramingStartPitch = 16f;
@@ -92,6 +93,8 @@ namespace StayClose.Game.Player
         private ActorAnimation animationState;
         private float pitch;
         private float yaw;
+        private bool lookingBack;
+        private float logBlend;
         private float framingBlend;
         private float framingVelocity;
         private float centeredFramingBlend;
@@ -183,6 +186,7 @@ namespace StayClose.Game.Player
 
         public bool IsFirstPerson => firstPerson;
         public Quaternion PlanarRotation => Quaternion.Euler(0f, yaw, 0f);
+        private float ViewYaw => lookingBack ? yaw + 180f : yaw;
         private bool IsNursing => cubCare != null && cubCare.IsNursing;
 
         private void Awake()
@@ -221,6 +225,7 @@ namespace StayClose.Game.Player
             if (storyView || introView || target == null || Time.deltaTime <= 0f)
                 return;
 
+            lookingBack = false;
             bool nursing = IsNursing;
             if (nursing && firstPerson)
             {
@@ -250,6 +255,7 @@ namespace StayClose.Game.Player
                 Vector2 look = GameInput.ReadCameraLook();
                 UpdateVerticalLook(look.y);
                 yaw = Mathf.Repeat(yaw + look.x * horizontalSensitivity, 360f);
+                lookingBack = !firstPerson && GameInput.IsLookBackHeld();
             }
 
             if (firstPerson && animationState != null && animationState.IsSleeping)
@@ -328,10 +334,12 @@ namespace StayClose.Game.Player
             float frameFocus = Mathf.Lerp(focusHeight, closeFocusHeight, framingBlend);
             float frameAhead = Mathf.Lerp(lookAhead, closeLookAhead, framingBlend);
             float frameHeight = Mathf.Lerp(cameraHeight, closeCameraHeight, framingBlend);
-            float frameDistance = Mathf.Lerp(distance, closeDistance, framingBlend);
-            Quaternion viewRotation = Quaternion.Euler(pitch, yaw, 0f);
+            bool onLog = followedPlayer != null && followedPlayer.IsGuidedMovement;
+            logBlend = Mathf.MoveTowards(logBlend, onLog ? 1f : 0f, deltaTime);
+            float frameDistance = Mathf.Lerp(distance, closeDistance, framingBlend) + logExtraDistance * Mathf.SmoothStep(0f, 1f, logBlend);
+            Quaternion viewRotation = Quaternion.Euler(pitch, ViewYaw, 0f);
             Vector3 pivot = target.position + Vector3.up * frameFocus;
-            Vector3 lookPoint = pivot + PlanarRotation * Vector3.forward * frameAhead;
+            Vector3 lookPoint = pivot + Quaternion.Euler(0f, ViewYaw, 0f) * Vector3.forward * frameAhead;
             float orbitDistance = new Vector2(frameDistance + frameAhead, frameHeight - frameFocus).magnitude;
             Vector3 desiredPosition = lookPoint - viewRotation * Vector3.forward * orbitDistance;
             desiredPosition.y += farHeightOffset * (1f - framingBlend);
@@ -370,7 +378,7 @@ namespace StayClose.Game.Player
             if (groundTilt == null || (followedPlayer != null && (followedPlayer.IsGuidedMovement || followedPlayer.IsRavineFalling)))
                 return Quaternion.identity;
 
-            Quaternion planarRotation = PlanarRotation;
+            Quaternion planarRotation = Quaternion.Euler(0f, ViewYaw, 0f);
             Vector3 up = groundTilt.WorldTilt * Vector3.up;
             float pitchTangent = Vector3.Dot(up, planarRotation * Vector3.forward) / Mathf.Max(up.y, 0.01f);
             float grade = Mathf.Abs(pitchTangent) * 100f;

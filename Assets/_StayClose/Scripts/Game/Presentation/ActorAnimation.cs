@@ -33,19 +33,24 @@ namespace StayClose.Game.Presentation
         private bool wakingUp;
         private bool nursing;
         private bool playingPounce;
+        private float leapProgress;
         private const string PounceState = "FoxPounce";
+        private const string WalkActionState = "FoxWalk_40";
+        private const string RunActionState = "FoxRun_17";
 
         internal const string NursingLayDownState = "FoxNursingLayDown";
         internal const string NursingMotherState = "FoxNursingMother";
         internal const string NursingCubState = "FoxNursingCub";
         internal const string GetUpState = "FoxGetUp_80";
         internal const string IdleState = "FoxIdle_60";
+        internal const string LayDownState = "FoxLayDown_108";
 
         internal Vector3 NursingCubOffset => nursingCubOffset;
         internal bool IsLyingForNursing => nursing && (HasFinishedNursingLayDown(animator)
             || animator.GetCurrentAnimatorStateInfo(0).IsName(NursingMotherState));
         public bool IsBusy { get; private set; }
         public bool IsSleeping { get; private set; }
+        internal bool IsSniffing { get; private set; }
         public bool IsResting => IsSleeping && animator != null
             && animator.GetCurrentAnimatorStateInfo(0).IsName("FoxSleep_80")
             && !animator.IsInTransition(0);
@@ -87,23 +92,27 @@ namespace StayClose.Game.Presentation
             animator.SetBool("Walk", moving && !sprinting);
             animator.SetBool("Run", moving && sprinting);
             animator.SetFloat("Stealth", stealth ? 1f : 0f, 0.08f, Time.deltaTime);
-            UpdatePounceAnimation(!IsBusy && playerController.IsPouncing());
+            UpdateLeapAnimation(sprinting);
         }
 
-        private void UpdatePounceAnimation(bool pouncing)
+        private void UpdateLeapAnimation(bool sprinting)
         {
-            if (pouncing)
+            bool pouncing = playerController.IsPouncing();
+            bool leaping = !IsBusy && (pouncing || playerController.IsJumping);
+            if (leaping)
             {
-                animator.SetFloat("PounceProgress", playerController.PounceAnimationProgress);
+                float progress = pouncing ? playerController.PounceAnimationProgress : playerController.JumpAnimationProgress;
+                leapProgress = playingPounce ? Mathf.Max(leapProgress, progress) : progress;
+                animator.SetFloat("PounceProgress", leapProgress);
                 if (!playingPounce)
                     BlendToAction(animator, PounceState, 0.06f);
             }
             else if (playingPounce && !IsBusy)
             {
-                BlendToAction(animator, IdleState, 0.18f);
+                BlendToAction(animator, !moving ? IdleState : sprinting ? RunActionState : WalkActionState, 0.18f);
             }
 
-            playingPounce = pouncing;
+            playingPounce = leaping;
         }
 
         private void LateUpdate()
@@ -129,6 +138,7 @@ namespace StayClose.Game.Presentation
             if (!TryStartAction())
                 return;
 
+            IsSniffing = true;
             animator.SetTrigger("Sniff");
             StartCoroutine(FinishAction("FoxSniffing_100"));
         }
@@ -275,6 +285,7 @@ namespace StayClose.Game.Presentation
         {
             IsBusy = false;
             IsSleeping = false;
+            IsSniffing = false;
             wakingUp = false;
             if (nursing)
             {

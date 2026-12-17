@@ -74,7 +74,7 @@ namespace StayClose.Game.Presentation
             Quaternion targetTilt = player.IsJumping ? tilt : Quaternion.identity;
             float targetHeight = 0f;
             bool fitTerrain = player.isActiveAndEnabled && !player.IsJumping && !player.IsFlying
-                && !player.IsPouncing() && (!actorAnimation || !actorAnimation.IsBusy);
+                && !player.IsPouncing() && (!actorAnimation || !actorAnimation.IsBusy || actorAnimation.IsSniffing);
             TerrainCollider terrain = fitTerrain ? player.GroundTerrain : null;
             Collider support = fitTerrain && player.IsGuidedMovement ? player.GuidedSupport : terrain;
             if (support && player.IsGuidedMovement)

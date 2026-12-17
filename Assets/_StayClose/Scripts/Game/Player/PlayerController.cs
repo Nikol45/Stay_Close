@@ -33,8 +33,8 @@ namespace StayClose.Game.Player
         [SerializeField]
         private float jumpForce = 3.535534f;
         [SerializeField, Min(0f)]
-        private float turnSpeed = 150f;
-        [SerializeField, Min(1f)] private float sprintTurnSpeed = 100f;
+        private float turnSpeed = 300f;
+        [SerializeField, Min(1f)] private float sprintTurnSpeed = 160f;
         [SerializeField, Min(0f)]
         private float carefulTurnSpeed = 180f;
         [SerializeField, Range(0f, 1f)]
@@ -82,7 +82,7 @@ namespace StayClose.Game.Player
         private LayerMask groundMask = ~0;
 
         [Header("Stamina")]
-        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 12f;
+        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 8.5f;
         [SerializeField, Min(0f)] private float jumpStaminaCost = 7.5f;
 
         [Header("Swimming")]
@@ -137,9 +137,9 @@ namespace StayClose.Game.Player
         private PouncePhase pouncePhase;
         // In the imported in-place clip all paws are planted through frame 16.
         private const float PounceClipFrameRate = 24f;
-        private const float PounceTakeoffFrame = 16f;
-        private const float PounceContactFrame = 28f;
-        private const float PounceLastFrame = 38f;
+        internal const float PounceTakeoffFrame = 16f;
+        internal const float PounceContactFrame = 28f;
+        internal const float PounceLastFrame = 38f;
         private bool gravityBeforePounce;
         private CollisionDetectionMode collisionModeBeforePounce;
         private Vector2 currentInput;
@@ -170,6 +170,15 @@ namespace StayClose.Game.Player
                     _ => Mathf.Min(PounceLastFrame, PounceContactFrame + pounceElapsed * PounceClipFrameRate)
                 };
                 return frame / PounceLastFrame;
+            }
+        }
+        internal float JumpAnimationProgress
+        {
+            get
+            {
+                float takeoffSpeed = jumpForce / rb.mass;
+                float flight = Mathf.InverseLerp(takeoffSpeed, -takeoffSpeed, rb.linearVelocity.y);
+                return Mathf.Lerp(PounceTakeoffFrame, PounceContactFrame, flight) / PounceLastFrame;
             }
         }
         internal bool IsPounceRecovering => isPouncing && pouncePhase == PouncePhase.Recovery;
@@ -456,11 +465,15 @@ namespace StayClose.Game.Player
             if (uphillBlocked && gap > 0.025f)
                 return;
 
+            bool landing = IsJumping;
+            if (landing && gap > Mathf.Max(0.015f, -rb.linearVelocity.y * Time.fixedDeltaTime))
+                return;
+
             isGrounded = true;
-            if (gap <= 0.015f)
-                IsJumping = false;
+            IsJumping = false;
             lastGroundedTime = Time.time;
-            groundSeatSpeed = gap > 0.003f ? Mathf.Min(groundStickSpeed, gap / Time.fixedDeltaTime) : 0f;
+            float seatLimit = landing ? float.PositiveInfinity : groundStickSpeed;
+            groundSeatSpeed = gap > 0.003f ? Mathf.Min(seatLimit, gap / Time.fixedDeltaTime) : 0f;
             UpdateGroundVelocity(support, previousSupport);
             if (support.collider is TerrainCollider terrain)
             {
@@ -685,17 +698,23 @@ namespace StayClose.Game.Player
             Vector3 facing = faceView ? viewRotation * Vector3.forward : backingUp ? -direction : direction;
             float alignment = 1f;
             turnStepSpeed = TurnAngle = TurnVelocity = 0f;
-            if (!IsJumping && facing.sqrMagnitude > 0.0001f)
+            bool steeringJump = IsJumping && !faceView && facing.sqrMagnitude > 0.0001f;
+            if ((!IsJumping || steeringJump) && facing.sqrMagnitude > 0.0001f)
             {
                 float turnRate = aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed;
                 Quaternion rotation = TurnTowards(facing, backingUp && !faceView ? turnRate * 0.75f : turnRate);
                 alignment = Mathf.Clamp01(Vector3.Dot(rotation * Vector3.forward, facing.normalized));
-                if (!faceView && isGrounded && !isSwimming)
+                if (steeringJump)
+                {
+                    direction = rotation * (backingUp ? Vector3.back : Vector3.forward) * movement.magnitude;
+                    alignment = 1f;
+                }
+                else if (!faceView && isGrounded && !isSwimming)
                 {
                     // Travel in the body's direction, braking before a tight turn.
                     direction = rotation * (backingUp ? Vector3.back : Vector3.forward) * movement.magnitude;
-                    if (!backingUp && Mathf.Abs(TurnAngle) > 45f && new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude < 0.2f)
-                        turnStepSpeed = 0.12f;
+                    if (!backingUp && Mathf.Abs(TurnAngle) > 20f && new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude < 0.2f)
+                        turnStepSpeed = 0.4f;
                 }
             }
 
@@ -712,7 +731,7 @@ namespace StayClose.Game.Player
             Vector3 targetVelocity = new Vector3(desired.x, 0f, desired.z);
             bool slowing = targetVelocity.sqrMagnitude < current.sqrMagnitude || Vector3.Dot(current, targetVelocity) < 0f;
             float groundResponse = slowing ? braking : acceleration;
-            float response = onGround || isSwimming ? groundResponse : airAcceleration;
+            float response = onGround || isSwimming || steeringJump ? groundResponse : airAcceleration;
             Vector3 horizontal = Vector3.MoveTowards(current, targetVelocity, response * Time.fixedDeltaTime);
             if (uphillBlocked)
             {
@@ -801,7 +820,7 @@ namespace StayClose.Game.Player
         private bool HasLocomotionInput => !movementLocked && !isPouncing && !isFlying && !IsDead()
             && currentInput.sqrMagnitude > 0.01f && (gameInput == null || gameInput.GameplayEnabled);
 
-        private bool IsBackingUp(Vector2 input) => isGrounded && !isSwimming && input.y < -0.01f;
+        private bool IsBackingUp(Vector2 input) => (isGrounded || IsJumping) && !isSwimming && input.y < -0.01f;
 
         private bool WantsSprint() => HasLocomotionInput && !IsCrouching() && !IsBackingUp(currentInput)
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()

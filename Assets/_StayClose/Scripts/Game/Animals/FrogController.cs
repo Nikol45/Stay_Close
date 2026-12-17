@@ -44,6 +44,10 @@ namespace StayClose.Game.Animals
         private static readonly float[] FallbackAngles = { 0f, 45f, -45f, 90f, -90f };
         private GameObject[] waterObjects = new GameObject[0];
         private FrogWaterArea[] waterAreas = new FrogWaterArea[0];
+        private int[] nearestAreas = new int[0];
+        private float[] areaDistances = new float[0];
+        private const int MaxPlannedAreas = 12;
+        private const float BankSearchRadius = 0.5f;
         private float waterLookupTimer;
         private bool waterTagMissing;
         private bool planValid;
@@ -323,9 +327,29 @@ namespace StayClose.Game.Animals
                 waterAreas[i] = waterObjects[i].GetComponent<FrogWaterArea>();
         }
 
+        private void SortWaterAreasByDistance()
+        {
+            if (nearestAreas.Length != waterObjects.Length)
+            {
+                nearestAreas = new int[waterObjects.Length];
+                areaDistances = new float[waterObjects.Length];
+            }
+
+            for (int i = 0; i < waterObjects.Length; i++)
+            {
+                nearestAreas[i] = i;
+                areaDistances[i] = waterObjects[i] == null || !waterObjects[i].activeInHierarchy ? float.PositiveInfinity
+                    : waterAreas[i] != null ? (waterAreas[i].ClosestPoint(transform.position) - transform.position).sqrMagnitude
+                    : FlatDistanceSquared(waterObjects[i].transform.position, transform.position);
+            }
+
+            System.Array.Sort(areaDistances, nearestAreas);
+        }
+
         private bool FindWaterPlan(PreyData data)
         {
             RefreshWaterAreas();
+            SortWaterAreasByDistance();
             
             planValid = false;
             waterPoint = null;
@@ -345,8 +369,10 @@ namespace StayClose.Game.Animals
             float shoreOffset = Mathf.Max(data.WaterShoreOffset, agent.radius + 0.05f);
             float maximumJump = Mathf.Max(0.5f, data.WaterJumpDistance);
             
-            for (int areaIndex = 0; areaIndex < waterObjects.Length; areaIndex++)
+            int plannedAreas = Mathf.Min(waterObjects.Length, MaxPlannedAreas);
+            for (int order = 0; order < plannedAreas; order++)
             {
+                int areaIndex = nearestAreas[order];
                 GameObject point = waterObjects[areaIndex];
                 if (point == null || !point.activeInHierarchy)
                     continue;
@@ -382,9 +408,13 @@ namespace StayClose.Game.Animals
                 
                 for (int i = 0; i < count; i++)
                 {
+                    float shortestPath = Mathf.Sqrt(FlatDistanceSquared(transform.position, shoreCandidates[i])) - BankSearchRadius;
+                    if (shortestPath >= bestScore)
+                        continue;
+
                     NavMeshHit bank;
                     
-                    if (!NavMesh.SamplePosition(shoreCandidates[i], out bank, 0.5f, QueryFilter()) ||
+                    if (!NavMesh.SamplePosition(shoreCandidates[i], out bank, BankSearchRadius, QueryFilter()) ||
                         !IsDryPoint(bank.position) || !agent.CalculatePath(bank.position, approachPath) ||
                         approachPath.status != NavMeshPathStatus.PathComplete)
                         continue;

@@ -43,6 +43,18 @@ namespace StayClose.Game.Animals
             return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.z) <= half.z;
         }
 
+        public Vector3 ClosestPoint(Vector3 point)
+        {
+            Vector3 center = Volume.center;
+            Vector3 half = Volume.size * 0.5f;
+            Vector3 local = transform.InverseTransformPoint(point) - center;
+            local.x = Mathf.Clamp(local.x, -half.x, half.x);
+            local.z = Mathf.Clamp(local.z, -half.z, half.z);
+            Vector3 closest = transform.TransformPoint(local + center);
+            closest.y = point.y;
+            return closest;
+        }
+
         public bool IntersectsXZ(Vector3 start, Vector3 end)
         {
             if (!isActiveAndEnabled || Volume == null || !Volume.enabled)

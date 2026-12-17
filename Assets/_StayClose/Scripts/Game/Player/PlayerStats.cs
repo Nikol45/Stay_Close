@@ -4,7 +4,9 @@ using System;
 using UnityEngine;
 using System.Collections;
 using StayClose.Game.Core;
+using StayClose.Game.Hunter;
 using StayClose.Game.Save;
+using StayClose.Game.Story;
 using StayClose.Game.UI;
 using StayClose.Game.World;
 using StayClose.Game.Data;
@@ -45,8 +47,8 @@ namespace StayClose.Game.Player
         [SerializeField, Range(0.01f, 1f)] private float minimumMaximumStaminaMultiplier = 0.2f;
         [SerializeField, Min(0f)] private float restCostPerStaminaPoint = 0.02f;
         [Tooltip("Zaklad pre matku aj mlada, v bodoch za hernu hodinu.")]
-        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 6.666667f;
-        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 10f;
+        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 5f;
+        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 7.5f;
         [SerializeField, Min(0f)] private float healthDamagePerGameHour = 50f;
         [Tooltip("Pod touto hodnotou je potreba povazovana za nizku.")]
         [SerializeField, Min(0f)] private float lowStatThreshold = 20f;
@@ -119,6 +121,8 @@ namespace StayClose.Game.Player
         private bool ravineDeath, respawning;
         private float timeScaleBeforeRavineDeath;
 
+        private StormJourney storm;
+
         public event Action Drank;
 
         private void Awake()
@@ -134,10 +138,12 @@ namespace StayClose.Game.Player
 
         // base stamina capacity before applying the rest limit
         private float StaminaCapacity => absoluteMaxStamina * staminaCapacityMultiplier;
+        internal bool AreNeedsPaused => HunterLoot.IsTheftUnderway || (storm != null && storm.IsUnderway);
         private bool IsCreativeMode => movement != null && movement.IsCreativeMode;
 
         private void Start()
         {
+            storm = FindFirstObjectByType<StormJourney>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock) ||
                 !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression) ||
@@ -183,7 +189,7 @@ namespace StayClose.Game.Player
             if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
             float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;
-            if (gameHours > 0f)
+            if (gameHours > 0f && !AreNeedsPaused)
             {
                 UpdateNeeds(gameHours);
             }
@@ -309,7 +315,7 @@ namespace StayClose.Game.Player
             if (ravineDeath && !restored)
             {
                 if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, true,
-                    "Checkpoint sa nepodarilo načítať.");
+                    "Uloženie sa nepodarilo načítať.");
                 respawning = false;
                 yield break;
             }
@@ -409,7 +415,7 @@ namespace StayClose.Game.Player
 
         public void SpendDailyEnergy(float amount)
         {
-            if (IsCreativeMode || NeedsFrozen) return;
+            if (IsCreativeMode || NeedsFrozen || AreNeedsPaused) return;
             dailyEnergy = Mathf.Clamp(dailyEnergy - Mathf.Max(0f, amount), 0f, maximumDailyEnergy);
         }
 
@@ -419,6 +425,8 @@ namespace StayClose.Game.Player
             health = Mathf.Max(0, health - amount);
         }
 
+        internal bool CanSurviveSleep => satiety > GetSleepSatietyCost() && hydration > GetSleepHydrationCost();
+
         public void ApplySleep() => ApplySleep(1f, maximumDailyEnergy - dailyEnergy);
 
         // healthMultiplier increases healing during sleep, for example with soft bedding
@@ -427,7 +435,7 @@ namespace StayClose.Game.Player
             if (NeedsFrozen) return;
             if (!IsAlive()) return;
             portion = Mathf.Clamp01(portion);
-            health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * healthMultiplier) * portion);
+            RestoreSleepHealth(portion, healthMultiplier);
             if (!IsCreativeMode)
             {
                 satiety = Mathf.Max(0f, satiety - GetSleepSatietyCost() * portion);
@@ -435,6 +443,9 @@ namespace StayClose.Game.Player
             }
             dailyEnergy = Mathf.Min(maximumDailyEnergy, dailyEnergy + Mathf.Max(0f, restRestore) * portion);
         }
+
+        internal void RestoreSleepHealth(float portion, float multiplier) =>
+            health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * multiplier) * portion);
 
         public void RestoreAfterDeath()
         {
