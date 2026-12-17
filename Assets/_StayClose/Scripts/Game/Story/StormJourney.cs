@@ -24,11 +24,13 @@ namespace StayClose.Game.Story
         private const string ReturnedFromTheft = "HunterLootReturnTravel";
         private const float StormDepartureDistance = 10f;
         private const float TheftDepartureDistance = 10f;
+        private const float EveningDuration = 120f;
+        private const float EveningDarkness = 0.7f;
         private static readonly Vector3 TheftArrival = new Vector3(112.5f, 30.7f, 84.3f);
-        private const string ReturnToDen = "Day10_ReturnToDen";
-        private const string Shelter = "Day10_Shelter";
+        internal const string ReturnToDen = "Day10_ReturnToDen";
+        internal const string Shelter = "Day10_Shelter";
         private const string FindGorge = "Day10_ReachGorge";
-        private const string CrossLog = "Day10_CrossLog";
+        internal const string CrossLog = "Day10_CrossLog";
 
         [SerializeField] private AudioClip treeFall;
 
@@ -46,6 +48,7 @@ namespace StayClose.Game.Story
         private HunterController hunter;
         private AudioSource treeAudio;
         private float stormTime;
+        private float eveningTime;
         private bool cubJoined;
         private Coroutine approach;
         private bool arrivalMovementLocked;
@@ -56,9 +59,9 @@ namespace StayClose.Game.Story
 
         private bool IsFinalDay => story != null && story.CurrentDay == 10;
         private bool IsNight => story != null && story.IsEventCompleted(Sheltered);
-        internal bool CanShelter => IsFinalDay && HunterLoot.HasStolenPortion(story) && !IsNight;
+        internal bool CanShelter => IsFinalDay && HunterLoot.IsFullyStolen(story) && !IsNight;
 
-        internal bool BlocksScent => isActiveAndEnabled && IsFinalDay && (CanShelter || IsNight);
+        internal bool IsUnderway => isActiveAndEnabled && IsFinalDay && (CanShelter || IsNight);
 
         private bool CanTravelInStorm => IsFinalDay && IsNight && !den.IsSleeping && !game.HasFailed
             && !game.IsTraversalActive;
@@ -113,6 +116,12 @@ namespace StayClose.Game.Story
                 theftDeparture = null;
                 CancelApproach();
                 return;
+            }
+
+            if (story.IsEventCompleted(HunterLoot.FirstPortionEventId))
+            {
+                eveningTime += Time.deltaTime;
+                lighting.SetEvening(EveningDarkness * Mathf.SmoothStep(0f, 1f, eveningTime / EveningDuration));
             }
 
             if (CanShelter)
@@ -312,7 +321,7 @@ namespace StayClose.Game.Story
             progress.completedEvents.Remove(ReachedGorge);
             progress.completedObjectives.Remove(FindGorge);
             progress.completedObjectives.Remove(CrossLog);
-            if (!HunterLoot.HasStolenPortion(story))
+            if (!HunterLoot.IsFullyStolen(story))
                 progress.completedEvents.Add(HunterLoot.StolenEventId);
             if (!progress.completedObjectives.Contains(HunterLoot.StealObjectiveId))
                 progress.completedObjectives.Add(HunterLoot.StealObjectiveId);
@@ -354,6 +363,11 @@ namespace StayClose.Game.Story
         {
             cubJoined = false;
             bool night = IsNight;
+            if (!IsFinalDay || !story.IsEventCompleted(HunterLoot.FirstPortionEventId))
+            {
+                eveningTime = 0f;
+                lighting.SetEvening(0f);
+            }
             if (theftTravel ? night : !night) CancelApproach();
             bridge.SetStoryAccess(night, night && story.IsEventCompleted(ReachedGorge));
             if (night)

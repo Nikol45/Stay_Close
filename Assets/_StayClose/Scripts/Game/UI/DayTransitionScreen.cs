@@ -1,5 +1,6 @@
 // Obrazovka po spánku ukáže nový týždeň a výber schopnosti matky.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Data;
@@ -25,14 +26,15 @@ namespace StayClose.Game.UI
         {
             { 4, "Mláďa už prijíma pevnú potravu. Pri brlohu ubúda korisť\na z diaľky sa ozýva píla..." },
             { 7, "Mláďa podrástlo a pôjde s tebou aj na výpravy.\nPri chatke sa usadil poľovník a na cestách nastražil pasce." },
-            { 10, "Voľná korisť už úplne pozmizla a sliepky poľovníka sú zavreté v ohrade.\nNad lesom sa schyľuje k búrke." }
+            { 10, "Voľná korisť už úplne pomizla a ku sliepkam v poľovníkovej ohrade sa už nedá dostať kvôli opravenému plotu.\nSchyľuje sa k búrke." }
         };
 
         private static readonly Color ScreenColor = new Color(0.13f, 0.14f, 0.13f, 1f);
         private static readonly Color CardColor = new Color(0.2f, 0.22f, 0.2f, 1f);
         private readonly List<UpgradeCard> cards = new List<UpgradeCard>();
 
-        private RectTransform root, content, choice;
+        private RectTransform root, content, choice, opening;
+        private Text openingText;
         private Text title;
         private Text summary;
         private Text remainingUpgrades;
@@ -45,7 +47,7 @@ namespace StayClose.Game.UI
         private UpgradeData chosen;
         private float previousTimeScale = 1f;
 
-        public bool IsOpen => root != null && root.gameObject.activeSelf;
+        public bool IsOpen => root != null && (root.gameObject.activeSelf || opening.gameObject.activeSelf);
 
         private void Start()
         {
@@ -69,6 +71,31 @@ namespace StayClose.Game.UI
             remainingUpgrades.color = UIFactory.MutedTextColor;
             continueButton = UIFactory.Button(content, font, "Pokračovať", new Vector2(0, -210), new Vector2(240, 46), Continue, 20, UIFactory.PrimaryButtonColor);
             root.gameObject.SetActive(false);
+            BuildOpening(canvas, font);
+        }
+
+        private void BuildOpening(Canvas canvas, Font font)
+        {
+            opening = UIFactory.Box("OpeningStory", canvas.transform, Vector2.zero, new Vector2(0f, 460f), Color.white);
+            opening.anchorMin = new Vector2(0f, 1f);
+            opening.anchorMax = Vector2.one;
+            opening.pivot = new Vector2(0.5f, 1f);
+            opening.GetComponent<Image>().sprite = CreateTopVignette();
+            openingText = UIFactory.Label(opening, font, string.Empty, new Vector2(0, 95), new Vector2(1200, 170), 26);
+            Text prompt = UIFactory.Label(opening, font, "E - Pokračovať", new Vector2(0, -45), new Vector2(400, 36), 22, TextAnchor.MiddleCenter, FontStyle.Bold);
+            openingText.color = prompt.color = Color.white;
+            openingText.lineSpacing = 1.4f;
+            opening.gameObject.SetActive(false);
+        }
+
+        private static Sprite CreateTopVignette()
+        {
+            const int height = 128;
+            var texture = new Texture2D(1, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < height; y++)
+                texture.SetPixel(0, y, new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, y / (height * 0.55f))));
+            texture.Apply(false, true);
+            return Sprite.Create(texture, new Rect(0, 0, 1, height), new Vector2(0.5f, 0.5f));
         }
 
         private void BuildCards(Font font)
@@ -103,6 +130,22 @@ namespace StayClose.Game.UI
             return true;
         }
 
+        public void TryShowOpening(IReadOnlyList<string> sentences)
+        {
+            if (root == null || IsOpen || sentences == null || sentences.Count == 0) return;
+            openingText.text = string.Join("\n", sentences);
+            Show(opening);
+            Cursor.visible = false;
+            StartCoroutine(WaitForOpeningConfirmation());
+        }
+
+        private IEnumerator WaitForOpeningConfirmation()
+        {
+            yield return new WaitUntil(GameInput.WasInteractPressed);
+            yield return null;
+            Hide(opening);
+        }
+
         public bool TryShowStory(string heading, IReadOnlyList<string> pages, Action onFinished)
         {
             if (root == null || IsOpen || pages == null || pages.Count == 0) return false;
@@ -120,17 +163,24 @@ namespace StayClose.Game.UI
 
         private void Open()
         {
+            UIFactory.FitToCanvas(content, 40);
+            Show(root);
+        }
+
+        private void Close() => Hide(root);
+
+        private void Show(RectTransform screen)
+        {
             previousTimeScale = Time.timeScale;
             Time.timeScale = 0f;
-            root.gameObject.SetActive(true);
-            root.SetAsLastSibling();
-            UIFactory.FitToCanvas(content, 40);
+            screen.gameObject.SetActive(true);
+            screen.SetAsLastSibling();
             controller.RefreshInputState();
         }
 
-        private void Close()
+        private void Hide(RectTransform screen)
         {
-            root.gameObject.SetActive(false);
+            screen.gameObject.SetActive(false);
             Time.timeScale = previousTimeScale;
             controller.RefreshInputState();
         }
@@ -218,6 +268,7 @@ namespace StayClose.Game.UI
         private void OnDestroy()
         {
             if (root != null) Destroy(root.gameObject);
+            if (opening != null) Destroy(opening.gameObject);
         }
     }
 }

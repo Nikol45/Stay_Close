@@ -179,7 +179,7 @@ namespace StayClose.Game.UI
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
             string content = aiming ? "MB2|Lovecký skok\nMB1|Zrušiť\nKoliesko|Vzdialenosť"
-                : canUseItems ? "WASD|Pohyb\nMyš|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nMedzerník|Skok\nV|Pohľad\nTab|Inventár\nMB2|Lovecký skok\nC|Čuchanie"
+                : canUseItems ? "WASD|Pohyb\nMyš|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nMedzerník|Skok\nV|Pohľad\nTab|Inventár\nMB2|Lovecký skok\nX|Pohľad dozadu"
                 : string.Empty;
             SetContent(content, aiming);
             float fade = Time.deltaTime / Mathf.Max(0.01f, fadeDuration);

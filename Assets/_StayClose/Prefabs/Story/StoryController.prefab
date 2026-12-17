@@ -49,7 +49,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 2582f03177d141169a53e26aa67e259f, type: 2}
   - {fileID: 11400000, guid: 93818ca4f19b4d73890abb7667229351, type: 2}
   - {fileID: 11400000, guid: f1023391fb2b448299724b2096ecee87, type: 2}
-  openingTitle: Brloh
   openingPages:
   - "Pod kore\u0148mi star\u00e9ho duba sa v tichom brlohu narodilo ml\u00e1\u010fa."
   - "Je e\u0161te slab\u00e9 a bez teba nepre\u017eije. Potrebuje mlieko, teplo a bezpe\u010die."
@@ -61,6 +60,6 @@ MonoBehaviour:
   - "Matka s ml\u00e1\u010fa\u0165om prech\u00e1dzaj\u00fa po kmeni. Po\u013eovn\u00edk, ktor\u00fd ich stopoval od chatky, ich zbad\u00e1 a vystrel\u00ed."
   - "Zasiahnut\u00e1 matka e\u0161te dostane ml\u00e1\u010fa na druh\u00fa stranu. Tam v\u0161ak padne."
   - "Ml\u00e1\u010fa sa s \u0148ou rozl\u00fa\u010di a odch\u00e1dza do \u00fadolia k ostatn\u00fdm l\u00ed\u0161kam."
-  creditsTitle: "Bola si dobrou matkou"
+  creditsTitle: "Bola si dobrou matkou."
   creditsPages:
   - "Stay Close\n\n\u010eakujeme za hranie."

@@ -16,7 +16,7 @@ MonoBehaviour:
   tasks:
   - id: Day1_Nurse
     title: "Nakoj ml\u00e1\u010fa"
-    description: "Ml\u00e1\u010fa je hladn\u00e9. Pri \u0148om vyber akciu Nakoji\u0165."
+    description: "Ml\xE1\u010Fa je hladn\xE9. Zma\u010Dkni F bl\xEDzko pri ml\xE1\u010Fati, aby si ho nakojil."
     goal: 1
   - id: Day1_Scent
     title: "Pou\u017ei \u010duch"

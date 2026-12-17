@@ -34,19 +34,21 @@ namespace StayClose.Game.UI
             string[] movement = {
                 "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
                 "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
-                "Alt + E   Zjesť vybranú potravu", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok"
+                "Alt + E   Zjesť vybranú potravu", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok",
+                "Q   Odlákanie poľovníka mláďaťom"
             };
             string[] items = {
                 "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
                 "G   Položiť", "E pri vchode   Otvoriť brloh",
                 "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
-                "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone"
+                "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone",
+                "X / MB3 (držať)   Pohľad dozadu"
             };
             for (int i = 0; i < movement.Length; i++)
                 Label(movement[i], new Vector2(-195, 164 - i * 30), new Vector2(360, 30), 16);
             for (int i = 0; i < items.Length; i++)
                 Label(items[i], new Vector2(195, 164 - i * 30), new Vector2(360, 30), 16);
-            Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 = ľavé / pravé tlačidlo myši.",
+            Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 / MB3 = ľavé / pravé / stredné tlačidlo myši.",
                 new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
             Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);
             helpLabel = help.GetComponentInChildren<Text>();

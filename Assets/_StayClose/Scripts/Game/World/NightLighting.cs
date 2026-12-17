@@ -10,6 +10,9 @@ namespace StayClose.Game.World
     public class NightLighting : MonoBehaviour
     {
         private const string ExposureProperty = "_Exposure";
+        private const float DuskStart = 16f;
+        private const float DuskEnd = 20f;
+        private static readonly Quaternion MoonRotation = Quaternion.Euler(35f, -132f, 0f);
 
         [SerializeField, Min(0.1f)] private float fadeToNightDuration = 2.5f;
         [SerializeField, Min(0.1f)] private float fadeToDayDuration = 1.5f;
@@ -18,6 +21,7 @@ namespace StayClose.Game.World
         [SerializeField] private Material rainMaterial;
 
         private DenController den;
+        private GameClock clock;
         private Light sun;
         private float sunIntensity;
         private Color ambientLight;
@@ -40,6 +44,10 @@ namespace StayClose.Game.World
         private bool stormActive;
         private bool stormNight;
         private float stormAmount;
+        private float overcast;
+        private float night;
+        private float dusk;
+        private float evening;
 
         private void Start()
         {
@@ -49,6 +57,7 @@ namespace StayClose.Game.World
                 return;
             }
 
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
             sun = FindSun();
             if (sun != null)
             {
@@ -75,7 +84,7 @@ namespace StayClose.Game.World
             den.NightStarted += FadeToNight;
             den.NightEnded += FadeToDay;
             ready = true;
-            if (stormActive) ApplyStorm();
+            if (stormActive) ApplyWeather();
         }
 
         private void OnDestroy()
@@ -108,7 +117,7 @@ namespace StayClose.Game.World
 
         private void FadeToNight()
         {
-            if (!stormActive) StartFade(nightBrightness, fadeToNightDuration);
+            if (!stormActive) StartFade(Mathf.Lerp(nightBrightness, 1f, night), fadeToNightDuration);
         }
 
         private void FadeToDay()
@@ -124,14 +133,17 @@ namespace StayClose.Game.World
             stormActive = true;
             stormAmount = amount;
             stormNight = atNight;
+            brightness = 1f;
             if (!ready) return;
             if (fade != null)
             {
                 StopCoroutine(fade);
                 fade = null;
             }
-            ApplyStorm();
+            ApplyWeather();
         }
+
+        internal void SetEvening(float amount) => evening = amount;
 
         internal void ClearStorm()
         {
@@ -139,55 +151,76 @@ namespace StayClose.Game.World
             stormActive = false;
             if (!ready) return;
 
-            if (skyDome != null) skyDome.SetActive(false);
             if (rain != null) rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            if (sun != null)
-            {
-                sun.color = sunColor;
-                sun.transform.rotation = sunRotation;
-                sun.shadowStrength = shadowStrength;
-            }
-            RenderSettings.ambientMode = ambientMode;
-            RenderSettings.fogStartDistance = fogStart;
-            RenderSettings.fogEndDistance = fogEnd;
-            RenderSettings.reflectionIntensity = reflections;
-            Apply(1f);
+            ApplyWeather();
         }
 
-        private void ApplyStorm()
+        private void ApplyWeather()
         {
-            Color targetLight = stormNight ? new Color(0.66f, 0.75f, 0.9f) : new Color(0.85f, 0.9f, 1f);
-            Color targetAmbient = stormNight ? new Color(0.16f, 0.20f, 0.27f) : new Color(0.38f, 0.40f, 0.43f);
-            Color targetFog = stormNight ? new Color(0.045f, 0.058f, 0.082f) : new Color(0.38f, 0.42f, 0.46f);
+            overcast = stormActive && !stormNight ? stormAmount : 0f;
+            night = Mathf.Max(dusk, stormActive && stormNight ? stormAmount : 0f);
+
             if (sun != null)
             {
-                sun.intensity = Mathf.Lerp(sunIntensity, stormNight ? 0.23f : 0.48f, stormAmount);
-                sun.color = Color.Lerp(sunColor, targetLight, stormAmount);
-                sun.shadowStrength = Mathf.Lerp(shadowStrength, stormNight ? 0.55f : 0.12f, stormAmount);
-                sun.transform.rotation = stormNight ? Quaternion.Euler(35f, -132f, 0f) : sunRotation;
+                sun.intensity = Blend(sunIntensity, 0.48f, 0.23f) * brightness;
+                sun.color = Blend(sunColor, new Color(0.85f, 0.9f, 1f), new Color(0.66f, 0.75f, 0.9f));
+                sun.shadowStrength = Blend(shadowStrength, 0.12f, 0.55f);
+                sun.transform.rotation = Quaternion.Slerp(sunRotation, MoonRotation, night);
             }
 
-            if (stormAmount > 0f) RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = Color.Lerp(ambientLight, targetAmbient, stormAmount);
-            RenderSettings.fogColor = Color.Lerp(fogColor, targetFog, stormAmount);
-            RenderSettings.fogStartDistance = Mathf.Lerp(fogStart, stormNight ? 11f : 15f, stormAmount);
-            RenderSettings.fogEndDistance = Mathf.Lerp(fogEnd, stormNight ? 62f : 92f, stormAmount);
-            RenderSettings.reflectionIntensity = Mathf.Lerp(reflections, stormNight ? 0.14f : 0.3f, stormAmount);
+            RenderSettings.ambientMode = overcast > 0f || night > 0f ? AmbientMode.Flat : ambientMode;
+            RenderSettings.ambientLight = Blend(ambientLight, new Color(0.38f, 0.40f, 0.43f), new Color(0.16f, 0.20f, 0.27f)) * brightness;
+            RenderSettings.fogColor = Blend(fogColor, new Color(0.38f, 0.42f, 0.46f), new Color(0.045f, 0.058f, 0.082f)) * brightness;
+            RenderSettings.fogStartDistance = Blend(fogStart, 15f, 11f);
+            RenderSettings.fogEndDistance = Blend(fogEnd, 92f, 62f);
+            RenderSettings.reflectionIntensity = Blend(reflections, 0.3f, 0.14f);
 
-            if (stormSky == null || stormAmount <= 0f) return;
-            if (skyDome == null) CreateSkyDome();
-            skyDome.SetActive(true);
-            skyDomeMaterial.SetFloat("_Opacity", stormAmount);
-            skyDomeMaterial.SetFloat("_Night", stormNight ? 1f : 0f);
+            if (sky != null)
+                sky.SetFloat(ExposureProperty, skyExposure * brightness);
+            RefreshSkyDome();
+        }
+
+        private float Blend(float day, float stormDay, float atNight) =>
+            Mathf.Lerp(Mathf.Lerp(day, stormDay, overcast), atNight, night);
+
+        private Color Blend(Color day, Color stormDay, Color atNight) =>
+            Color.Lerp(Color.Lerp(day, stormDay, overcast), atNight, night);
+
+        private void RefreshSkyDome()
+        {
+            float opacity = Mathf.Max(overcast, night);
+            if (skyDome == null)
+            {
+                if (stormSky == null || opacity <= 0f) return;
+                CreateSkyDome();
+            }
+
+            skyDome.SetActive(opacity > 0f);
+            skyDomeMaterial.SetFloat("_Opacity", opacity);
+            skyDomeMaterial.SetFloat("_Night", night >= overcast ? 1f : 0f);
+        }
+
+        private void RefreshDusk()
+        {
+            float current = clock != null
+                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DuskStart, DuskEnd, clock.GetHoursSinceMorning())) : 0f;
+            current = Mathf.Max(current, evening);
+            if (Mathf.Approximately(current, dusk)) return;
+
+            dusk = current;
+            ApplyWeather();
         }
 
         private void LateUpdate()
         {
-            if (!ready || !stormActive || stormAmount <= 0f) return;
+            if (!ready) return;
+            RefreshDusk();
+
             Camera camera = Camera.main;
             if (camera == null) return;
-
             if (skyDome != null) skyDome.transform.position = camera.transform.position;
+            if (!stormActive || stormAmount <= 0f) return;
+
             float rainAmount = Mathf.InverseLerp(0.24f, 1f, stormAmount);
             if (rainAmount <= 0f || rainMaterial == null)
             {
@@ -273,15 +306,7 @@ namespace StayClose.Game.World
         private void Apply(float value)
         {
             brightness = value;
-
-            if (sun != null)
-                sun.intensity = sunIntensity * value;
-
-            RenderSettings.ambientLight = ambientLight * value;
-            RenderSettings.fogColor = fogColor * value;
-
-            if (sky != null)
-                sky.SetFloat(ExposureProperty, skyExposure * value);
+            ApplyWeather();
         }
     }
 }

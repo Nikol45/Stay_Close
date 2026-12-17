@@ -20,6 +20,9 @@ namespace StayClose.Game.World
         [SerializeField] private bool requiresDrinking;
         [SerializeField] private string requiredEventId;
 
+        internal string ObjectiveId => objectiveId;
+        internal Vector3 Centre => transform.TransformPoint(GetComponent<BoxCollider>().center);
+
         private BoxCollider zone;
         private StoryController story;
         private PlayerStats player;

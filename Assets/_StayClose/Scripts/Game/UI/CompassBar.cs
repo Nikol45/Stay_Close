@@ -1,0 +1,154 @@
+using System.Collections.Generic;
+using StayClose.Game.Core;
+using StayClose.Game.Cub;
+using StayClose.Game.Data;
+using StayClose.Game.Den;
+using StayClose.Game.Hunter;
+using StayClose.Game.Player;
+using StayClose.Game.Story;
+using StayClose.Game.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace StayClose.Game.UI
+{
+    public class CompassBar : MonoBehaviour
+    {
+        private const float Width = 460f;
+        private const float VisibleAngle = 180f;
+        private const float MarkerSize = 20f;
+        private const float EdgeMargin = 16f;
+
+        private static readonly (string Name, float Angle)[] Directions = { ("S", 0f), ("V", 90f), ("J", 180f), ("Z", 270f) };
+        private static readonly Color GoalColor = new Color(1f, 0.74f, 0.31f);
+
+        private static Sprite diamondSprite;
+
+        private readonly Dictionary<string, Vector3> triggerGoals = new Dictionary<string, Vector3>();
+        private Text[] directionLabels;
+        private RectTransform denMarker;
+        private RectTransform goalMarker;
+        private StoryController story;
+        private Transform mother;
+        private Transform coop;
+        private DenController den;
+        private CubController cub;
+        private HunterLoot loot;
+        private BridgeSequence bridge;
+
+        internal static void Create(Transform parent, Font font, StoryController story, PlayerStats mother)
+        {
+            if (diamondSprite == null) diamondSprite = CreateDiamondSprite();
+            RectTransform bar = UIFactory.Box("Compass", parent, new Vector2(0f, -40f), new Vector2(Width, 26f), new Color(0f, 0f, 0f, 0.4f), false);
+            bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f);
+            var compass = bar.gameObject.AddComponent<CompassBar>();
+            compass.story = story;
+            compass.mother = mother.transform;
+            compass.directionLabels = System.Array.ConvertAll(Directions,
+                direction => UIFactory.Label(bar, font, direction.Name, Vector2.zero, new Vector2(24f, 24f), 15));
+            compass.denMarker = CreateMarker(bar, font, "Brloh", Color.white, -24f);
+            compass.goalMarker = CreateMarker(bar, font, "Úloha", GoalColor, 23f);
+        }
+
+        private static RectTransform CreateMarker(RectTransform bar, Font font, string name, Color color, float labelHeight)
+        {
+            RectTransform marker = UIFactory.Box(name, bar, Vector2.zero, Vector2.zero, Color.clear, false);
+            RectTransform diamond = UIFactory.Box("Diamond", marker, Vector2.zero, Vector2.one * MarkerSize, color, false);
+            diamond.GetComponent<Image>().sprite = diamondSprite;
+            UIFactory.Label(marker, font, name, new Vector2(0f, labelHeight), new Vector2(80f, 20f), 13).color = color;
+            return marker;
+        }
+
+        private static Sprite CreateDiamondSprite()
+        {
+            const int size = 64;
+            const float radius = 30f;
+            const float borderWidth = 7f;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float distance = Mathf.Abs(x - 31.5f) + Mathf.Abs(y - 31.5f);
+                    float brightness = Mathf.Clamp01((radius - borderWidth - distance) * 0.5f + 0.5f);
+                    texture.SetPixel(x, y, new Color(brightness, brightness, brightness, Mathf.Clamp01((radius - distance) * 0.5f + 0.5f)));
+                }
+            }
+            texture.Apply(true, true);
+            return Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f);
+        }
+
+        private void Start()
+        {
+            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
+            SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
+            SceneReferences.TryFindUnique(SceneReferences.CoopTag, this, out coop, false);
+            loot = FindFirstObjectByType<HunterLoot>();
+            bridge = FindFirstObjectByType<BridgeSequence>();
+            foreach (StoryTrigger trigger in FindObjectsByType<StoryTrigger>(FindObjectsSortMode.None))
+            {
+                if (!string.IsNullOrEmpty(trigger.ObjectiveId))
+                    triggerGoals[trigger.ObjectiveId] = trigger.Centre;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            Camera view = Camera.main;
+            if (view == null || mother == null)
+                return;
+
+            float heading = view.transform.eulerAngles.y;
+            for (int i = 0; i < Directions.Length; i++)
+            {
+                float offset = GetOffset(Directions[i].Angle, heading);
+                directionLabels[i].enabled = Mathf.Abs(offset) < Width * 0.5f - EdgeMargin;
+                directionLabels[i].rectTransform.anchoredPosition = new Vector2(offset, 0f);
+            }
+
+            Vector3? goal = FindGoal();
+            PlaceMarker(goalMarker, goal, heading);
+            bool goalInDen = den != null && goal == den.EntrancePosition;
+            PlaceMarker(denMarker, den != null && !goalInDen ? den.EntrancePosition : null, heading);
+        }
+
+        private void PlaceMarker(RectTransform marker, Vector3? target, float heading)
+        {
+            marker.gameObject.SetActive(target.HasValue);
+            if (!target.HasValue)
+                return;
+
+            Vector3 way = target.Value - mother.position;
+            float limit = Width * 0.5f - EdgeMargin;
+            float offset = GetOffset(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, heading);
+            marker.anchoredPosition = new Vector2(Mathf.Clamp(offset, -limit, limit), 0f);
+        }
+
+        private static float GetOffset(float angle, float heading) =>
+            Mathf.DeltaAngle(heading, angle) / VisibleAngle * Width;
+
+        private Vector3? FindGoal()
+        {
+            Vector3? home = den != null ? den.EntrancePosition : null;
+            DayTask task = story.CurrentObjective;
+            if (task == null)
+                return story.CanSleep ? home : null;
+            if (triggerGoals.TryGetValue(task.Id, out Vector3 place))
+                return place;
+
+            return task.Id switch
+            {
+                HunterLoot.StealObjectiveId or HunterLoot.TerraceObjectiveId => loot != null ? loot.transform.position : null,
+                StormJourney.ReturnToDen or StormJourney.Shelter => home,
+                StormJourney.CrossLog => bridge != null && bridge.TrailEntry != null ? bridge.TrailEntry.position : null,
+                _ => task.Goal switch
+                {
+                    TaskGoal.Nurse or TaskGoal.CubFollow => cub != null ? cub.transform.position : null,
+                    TaskGoal.FeedCub or TaskGoal.BuildDenUpgrade => home,
+                    TaskGoal.StealChicken => coop != null ? coop.position : null,
+                    _ => null
+                }
+            };
+        }
+    }
+}

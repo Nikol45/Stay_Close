@@ -8,9 +8,11 @@ using StayClose.Game.Player;
 using StayClose.Game.Save;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
 using StayClose.Game.Cub;
+using StayClose.Game.Hunter;
 using StayClose.Game.Story;
 using UnityEngine.EventSystems;
 
@@ -62,6 +64,12 @@ namespace StayClose.Game.UI
         private CubCare cubCare;
         private Image nursingFill;
         private Text careText;
+        private Text careHint;
+        private Text carePercent;
+        private RectTransform actionIcons;
+        private StormJourney storm;
+        private SaveManager saveManager;
+        private bool overloaded;
         private GameObject nursingBar;
         private RectTransform messageLayer;
         public bool FailureMenuReady { get; private set; }
@@ -80,6 +88,8 @@ namespace StayClose.Game.UI
         private RectTransform statusTooltip;
         private Text statusTooltipText;
         private const float SubtitleDuration = 5f;
+        private static readonly Color BarColor = new Color(0.75f, 0.7f, 0.6f);
+        private static readonly Color WarningColor = new Color(0.9f, 0.1f, 0.08f);
         private StoryController story;
         private Text objectiveText;
         private Text subtitleText;
@@ -99,7 +109,16 @@ namespace StayClose.Game.UI
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
             if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
+            if (cubCare != null)
+            {
+                cubCare.Fed += ShowCubAte;
+                cubCare.Drank += ShowCubDrank;
+                cubCare.MessageShown += ShowSubtitle;
+            }
             CreateCareIndicator();
+            storm = FindFirstObjectByType<StormJourney>();
+            if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager, false))
+                saveManager.CheckpointCreatedOutsideDen += ShowSaved;
             if (cubNeeds != null) cubNeeds.SetActive(cubStats != null);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameInput, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
@@ -115,8 +134,10 @@ namespace StayClose.Game.UI
             {
                 CreateDeathScreen(font, screen);
                 CreateUpgradeIcons();
+                CreateActionIcons(font);
                 CreateStatusTooltip(font, screen);
                 CreateStoryTexts(font);
+                if (story != null) CompassBar.Create(messageLayer, font, story, playerStats);
                 if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
             }
             if (bloodVignette != null) UIFactory.Stretch(bloodVignette.rectTransform, GetComponentInParent<Canvas>().transform);
@@ -154,6 +175,7 @@ namespace StayClose.Game.UI
         {
             if (playerStats != null) RefreshPlayerStats();
             if (cubStats != null) RefreshCubStats();
+            if (actionIcons != null) actionIcons.gameObject.SetActive(storm == null || !storm.IsUnderway);
         }
 
         private void CreateAimCircle()
@@ -186,13 +208,7 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
-            if (cubCare != null && nursingBar != null)
-            {
-                bool nursing = cubCare.IsNursing;
-                nursingBar.SetActive(nursing);
-                nursingFill.rectTransform.anchorMax = new Vector2(cubCare.NursingProgress, 1f);
-                careText.text = nursing ? "Kojenie   E / pohyb: ukončiť" : cubCare.Message;
-            }
+            RefreshActionBar();
             RefreshStatusTooltip();
             if (!showAimCircle)
             {
@@ -227,6 +243,14 @@ namespace StayClose.Game.UI
 
         private void OnDestroy()
         {
+            if (cubCare != null)
+            {
+                cubCare.Fed -= ShowCubAte;
+                cubCare.Drank -= ShowCubDrank;
+                cubCare.MessageShown -= ShowSubtitle;
+            }
+            if (saveManager != null)
+                saveManager.CheckpointCreatedOutsideDen -= ShowSaved;
             if (story != null)
             {
                 story.ProgressChanged -= RefreshObjective;
@@ -245,6 +269,25 @@ namespace StayClose.Game.UI
                 Destroy(statusTooltip.gameObject);
         }
 
+        private void RefreshActionBar()
+        {
+            if (nursingBar == null)
+                return;
+
+            bool nursing = cubCare != null && cubCare.IsNursing;
+            Interactable target = interaction != null ? interaction.GetTarget() : null;
+            HunterLoot loot = nursing ? null
+                : HunterLoot.ActiveLoot.FirstOrDefault(candidate => candidate.ShowsProgress || (candidate == target && candidate.CanBePulled));
+            nursingBar.SetActive(nursing || loot != null);
+            float progress = nursing ? cubCare.NursingProgress : loot != null ? loot.PullShare : 0f;
+            nursingFill.rectTransform.anchorMax = new Vector2(progress, 1f);
+            nursingFill.color = loot != null && loot.IsHunterAboutToWake
+                ? Color.Lerp(BarColor, WarningColor, Mathf.PingPong(Time.time * 12f, 1f)) : BarColor;
+            careText.text = nursing ? "Kojenie" : loot != null ? loot.HunterStatus : string.Empty;
+            careHint.text = nursing ? "E / pohyb: ukončiť" : string.Empty;
+            carePercent.text = loot != null ? Mathf.FloorToInt(loot.PullShare * 100f) + " %" : string.Empty;
+        }
+
         private bool EnsureMessageLayer()
         {
             if (messageLayer == null)
@@ -259,7 +302,6 @@ namespace StayClose.Game.UI
             }
             // the root can survive recompilation while readonly row arrays are recreated
             if (nursingBar != null) PlaceMessage((RectTransform)nursingBar.transform, Vector2.zero);
-            if (careText != null) PlaceMessage(careText.rectTransform, new Vector2(0, 24));
             // odstranenie stareho varovania aj po rekompilacii pocas uz spustenej hry
             Transform oldWarning = messageLayer.Find("ExhaustionWarning");
             if (oldWarning == null) oldWarning = transform.Find("ExhaustionWarning");
@@ -308,23 +350,23 @@ namespace StayClose.Game.UI
             var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
             fill.transform.SetParent(rect, false);
             nursingFill = fill.GetComponent<Image>();
-            nursingFill.color = new Color(0.75f, 0.7f, 0.6f);
+            nursingFill.color = BarColor;
             nursingFill.raycastTarget = false;
             nursingFill.rectTransform.anchorMin = Vector2.zero;
             nursingFill.rectTransform.anchorMax = Vector2.one;
             nursingFill.rectTransform.offsetMin = nursingFill.rectTransform.offsetMax = Vector2.zero;
-            var label = new GameObject("CareMessage", typeof(RectTransform), typeof(Text));
-            label.transform.SetParent(messageLayer, false);
-            careText = label.GetComponent<Text>();
-            careText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            careText.fontSize = 16;
-            careText.alignment = TextAnchor.MiddleCenter;
-            careText.color = new Color(0.92f, 0.88f, 0.78f);
-            careText.raycastTarget = false;
-            careText.rectTransform.anchorMin = careText.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            careText.rectTransform.anchoredPosition = new Vector2(0, 24);
-            careText.rectTransform.sizeDelta = new Vector2(600, 36);
+            careText = CreateBarLabel(new Vector2(0, 24), new Vector2(600, 36), TextAnchor.MiddleCenter);
+            careHint = CreateBarLabel(new Vector2(0, -24), new Vector2(600, 36), TextAnchor.MiddleCenter);
+            carePercent = CreateBarLabel(new Vector2(165, 0), new Vector2(70, 36), TextAnchor.MiddleLeft);
             nursingBar.SetActive(false);
+        }
+
+        private Text CreateBarLabel(Vector2 position, Vector2 size, TextAnchor alignment)
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Text label = UIFactory.Label(nursingBar.transform, font, string.Empty, position, size, 16, alignment);
+            label.color = new Color(0.92f, 0.88f, 0.78f);
+            return label;
         }
 
         private void RefreshPlayerStats()
@@ -345,7 +387,7 @@ namespace StayClose.Game.UI
             if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; UpdateFillColor(hydrationRing, origHydration, hyPct); }
             if (energyRing != null) { energyRing.fillAmount = ePct; UpdateFillColor(energyRing, origEnergy, ePct); }
             if (overloadIcon != null)
-                overloadIcon.gameObject.SetActive(playerInventory.GetCarriedWeight() > playerInventory.CarryingCapacityKg);
+                RefreshOverload();
             RefreshUpgradeIcons();
 
             // handle low health screen fade
@@ -360,6 +402,15 @@ namespace StayClose.Game.UI
                 
                 SetBloodVignette(vignetteAlpha);
             }
+        }
+
+        private void RefreshOverload()
+        {
+            bool tooHeavy = playerInventory.GetCarriedWeight() > playerInventory.CarryingCapacityKg;
+            overloadIcon.gameObject.SetActive(tooHeavy);
+            if (tooHeavy && !overloaded)
+                ShowSubtitle("Líškin úlovok je príliš ťažký, tvoja stamina má nižšie maximum a míňa sa rýchlejšie.");
+            overloaded = tooHeavy;
         }
 
         private void RefreshCubStats()
@@ -437,11 +488,11 @@ namespace StayClose.Game.UI
         {
             deathScreen = UIFactory.Overlay("DeathScreen", canvas.transform, Color.black);
             deathTitle = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, 120), new Vector2(600, 56), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Text caption = UIFactory.Label(deathScreen, font, "stav pri checkpointe:", new Vector2(0, 52), new Vector2(420, 26), 16);
+            Text caption = UIFactory.Label(deathScreen, font, "posledné uloženie:", new Vector2(0, 52), new Vector2(420, 26), 16);
             caption.color = UIFactory.MutedTextColor;
             RectTransform checkpoint = UIFactory.Box("Checkpoint", deathScreen, new Vector2(0, 8), new Vector2(420, 56), UIFactory.ButtonColor, false);
             deathCheckpoint = UIFactory.Label(checkpoint, font, string.Empty, Vector2.zero, new Vector2(410, 54), 15);
-            restartButton = UIFactory.Button(deathScreen, font, "Začať od checkpointu", new Vector2(-135, -80), new Vector2(250, 44), Respawn, 18, UIFactory.PrimaryButtonColor);
+            restartButton = UIFactory.Button(deathScreen, font, "Načítať uloženie", new Vector2(-135, -80), new Vector2(250, 44), Respawn, 18, UIFactory.PrimaryButtonColor);
             menuButton = UIFactory.Button(deathScreen, font, "Hlavné menu", new Vector2(135, -80), new Vector2(250, 44), ReturnToMenu, 18);
             deathMessage = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, -150), new Vector2(800, 40), 18);
             deathMessage.color = UIFactory.MutedTextColor;
@@ -452,8 +503,8 @@ namespace StayClose.Game.UI
         {
             if (deathScreen == null) return;
             deadPlayer = stats;
-            ShowDeathScreen(ravine ? "You died" : "Matka zomrela",
-                checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Začiatok hry", message, true);
+            ShowDeathScreen("Matka zomrela",
+                checkpoint != null ? SaveEntryText.Describe(checkpoint) : "Začiatok hry", message, true);
             if (ravine) restartButton.interactable = checkpoint != null;
         }
 
@@ -500,7 +551,7 @@ namespace StayClose.Game.UI
         public IEnumerator ShowCubFailureMenu(SaveEntry checkpoint, string error)
         {
             if (deathScreen == null) yield break;
-            ShowDeathScreen("Mláďa neprežilo", checkpoint != null ? SaveEntryText.Describe(checkpoint, 0) : "Nie je dostupný platný checkpoint.",
+            ShowDeathScreen("Mláďa neprežilo", checkpoint != null ? SaveEntryText.Describe(checkpoint) : "Nie je dostupné platné uloženie.",
                 error, false);
             // drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie
             float readyAt = Time.unscaledTime + 0.2f;
@@ -553,6 +604,16 @@ namespace StayClose.Game.UI
             objectiveText.text = text;
         }
 
+        private void ShowCubAte() => ShowSubtitle("Mláďa sa najedlo zo zásob v brlohu");
+
+        private void ShowSaved()
+        {
+            bool subtitleVisible = subtitleText != null && subtitleText.gameObject.activeSelf;
+            ShowSubtitle(subtitleVisible ? subtitleText.text + "\nHra uložená" : "Hra uložená");
+        }
+
+        private void ShowCubDrank() => ShowSubtitle("Mláďa sa napilo");
+
         internal void ShowSubtitle(string text)
         {
             if (subtitleText == null) return;
@@ -586,6 +647,34 @@ namespace StayClose.Game.UI
                 statusTips.Add((icon, upgrade.DisplayName + "\n" + upgrade.Description));
             }
 
+        }
+
+        private void CreateActionIcons(Font font)
+        {
+            if (messageLayer == null
+                || !SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, this, out InventoryPanel inventory, false))
+                return;
+
+            actionIcons = UIFactory.Box("ActionIcons", messageLayer, Vector2.zero, Vector2.zero, Color.clear, false);
+            UIFactory.Stretch(actionIcons, messageLayer);
+            CubController cub = cubStats != null ? cubStats.GetComponent<CubController>() : null;
+            CubCallIcon callIcon = cub != null ? CubCallIcon.Create(actionIcons, font, inventory, cub) : null;
+            if (playerStats != null && playerStats.TryGetComponent(out PlayerScent scent))
+                AddActionIcon(ScentIcon.Create(actionIcons, font, inventory, scent, callIcon), 0, 0,
+                    "Čuchanie\nNa chvíľu odhalí pachy a stopy koristi v okolí.");
+            if (callIcon == null)
+                return;
+            AddActionIcon(callIcon, 0, 0,
+                $"Zavolať mláďa / nechať čakať\nMláďa príde, ak je bližšie ako {cub.FollowCallRange:0} m.");
+            if (cubStats.TryGetComponent(out CubDistraction distraction))
+                AddActionIcon(DistractionCooldownIcon.Create(actionIcons, font, inventory, distraction), 0, 1,
+                    "Odlákanie poľovníka\nMláďa si nájde úkryt a z neho vydá zvuk na rozptýlenie poľovníka.");
+        }
+
+        private void AddActionIcon(ActionIcon icon, int column, int row, string tip)
+        {
+            icon.Place(column, row);
+            statusTips.Add((icon.Frame, tip));
         }
 
         private void CreateStatusTooltip(Font font, Canvas canvas)
@@ -694,8 +783,10 @@ namespace StayClose.Game.UI
                     if (statusTooltipText.text != tip.Text) statusTooltipText.text = tip.Text;
                     statusTooltip.SetAsLastSibling();
                     tip.Rect.GetWorldCorners(tooltipCorners);
-                    statusTooltip.position = tooltipCorners[0];
-                    statusTooltip.anchoredPosition += new Vector2(0f, -8f);
+                    bool above = tooltipCorners[0].y < Screen.height * 0.5f;
+                    statusTooltip.pivot = new Vector2(0f, above ? 0f : 1f);
+                    statusTooltip.position = tooltipCorners[above ? 1 : 0];
+                    statusTooltip.anchoredPosition += new Vector2(0f, above ? 8f : -8f);
                     return;
                 }
             }

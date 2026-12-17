@@ -24,7 +24,7 @@ namespace StayClose.Game.Data
         CatchPrey = 2,
         FeedCub = 3,
         CubFollow = 4,
-        Sneak = 5,
+        StealChicken = 5,
         Scent = 6,
         CollectDenMaterials = 7,
         BuildDenUpgrade = 8
@@ -38,11 +38,13 @@ namespace StayClose.Game.Data
         [SerializeField, TextArea] private string description;
         [SerializeField] private TaskGoal goal;
         [SerializeField] private DenUpgradeType denUpgrade;
+        [SerializeField] private bool savesProgress;
 
         public string Id => id;
         public string Title => title;
         public string Description => description;
         public TaskGoal Goal => goal;
         public DenUpgradeType DenUpgrade => denUpgrade;
+        public bool SavesProgress => savesProgress;
     }
 }

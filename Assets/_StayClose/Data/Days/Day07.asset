@@ -16,9 +16,10 @@ MonoBehaviour:
   tasks:
   - id: Day7_FindCabin
     title: "N\u00e1jdi chatku po\u013eovn\u00edka"
-    description: "Chatka stoj\u00ed na severov\u00fdchode, severne od ve\u013ek\u00e9ho jazera. Cho\u010f od brloha na v\u00fdchod k jazeru a potom na sever. Pozor na pasce."
+    description: "V lese je \u010D\xEDm \u010Falej, t\xFDm menej potravy, mo\u017Eno po\u013Eovn\xEDk m\xE1 nejak\xFA potravu, ktor\xFA mu m\xF4\u017Ee\u0161 ukradn\xFA\u0165. D\xE1vaj pozor na pasce v okol\xED chatky!"
     goal: 0
+    savesProgress: 1
   - id: Day7_Sneak
-    title: "Zakr\u00e1daj sa pri ohrade"
-    description: "Pri ohrade so sliepkami (najviac 2 m od nej) dr\u017e Ctrl, aby \u0165a po\u013eovn\u00edk nepo\u010dul."
+    title: "Ukradni po\u013Eovn\xEDkovi sliepku"
+    description: "Sliepka znie l\xE1kavo... Sk\xFAs ulovi\u0165 jednu z po\u013Eovn\xEDkovej ohrady. D\xE1vaj pozor na po\u013Eovn\xEDka, dr\u017E CTRL, aby \u0165a nepo\u010Dul a pohybuj sa mimo jeho poh\u013Eadu."
     goal: 5

@@ -66,11 +66,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8337f996afe0d4a4997f5d9eaee89e07, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.DayProgression
-  playableDays:
-  - 1
-  - 4
-  - 7
-  - 10
+  playableDays: 0100000004000000070000000a000000
   currentDay: 1
 --- !u!114 &5126489338412263910
 MonoBehaviour:
@@ -84,8 +80,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3714e8a8b0519d64f80f7724c982666f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Save.SaveManager
-  loadCheckpointOnStart: 0
   gameConfig: {fileID: 11400000, guid: 1ade711ae78c1de45956223b16323ca4, type: 2}
+  loadCheckpointOnStart: 0
 --- !u!114 &8000000000000000001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -96,7 +92,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ce41ab08b7a200840a55be0107bc4525, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Inventory.FoodDecay
 --- !u!114 &8000000000000000002
 MonoBehaviour:
@@ -108,12 +104,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4dfafe66b0db27441a146a025867b21f, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.WorldController
   config: {fileID: 11400000, guid: 1ade711ae78c1de45956223b16323ca4, type: 2}
   groundLayers:
     serializedVersion: 2
-    m_Bits: 4294967039
+    m_Bits: 55
   dropDistance: 1
 --- !u!114 &7800000000002
 MonoBehaviour:
@@ -125,11 +121,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4ce5525e6916a9f4ab6080ff199e6c48, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.AudioController
   softGroundStep: {fileID: 8300000, guid: 873ee4202a8b401f9eeb90adbcdb149d, type: 3}
   footstepVolume: 0.12
-
 --- !u!114 &1068158021860791344
 MonoBehaviour:
   m_ObjectHideFlags: 0

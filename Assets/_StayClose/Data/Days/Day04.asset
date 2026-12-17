@@ -16,19 +16,19 @@ MonoBehaviour:
   tasks:
   - id: Day4_FeedCub
     title: "Nak\u0155m ml\u00e1\u010fa"
-    description: "Odlo\u017e koris\u0165 do spolo\u010dn\u00fdch z\u00e1sob. Hladn\u00e9 ml\u00e1\u010fa sa v brlohu naje samo."
+    description: "Odlo\u017E koris\u0165 do spolo\u010Dn\xFDch z\xE1sob. Hladn\xE9 ml\xE1\u010Fa sa v brlohu nak\u0155mi samo."
     goal: 3
   - id: Day4_CubFollow
     title: "Zavolaj ml\u00e1\u010fa"
-    description: "Stla\u010d R pri ml\u00e1\u010fati a bude \u0165a nasledova\u0165. \u010eal\u0161\u00edm R po\u010dk\u00e1 na mieste."
+    description: "Stla\u010D R pri ml\xE1\u010Fati a bude \u0165a nasledova\u0165. \u010Eal\u0161\xEDm zma\u010Dknut\xEDm R \u0165a po\u010Dk\xE1 na mieste."
     goal: 4
   - id: Day4_CubToPond
     title: "Prive\u010f ml\u00e1\u010fa k jazierku"
-    description: "Napi sa z jazierka, ke\u010f je ml\u00e1\u010fa pri tebe (do 2 m)."
+    description: "Napi sa z jazierka, ke\u010F je ml\xE1\u010Fa pri tebe."
     goal: 0
   - id: Day4_CollectMaterials
     title: "Pozbieraj materi\u00e1l"
-    description: "Na v\u00e4\u010d\u0161\u00ed sklad potrebuje\u0161 8 vetvi\u010diek a 4 kusy suchej tr\u00e1vy. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom, such\u00fa tr\u00e1vu na kvetnatej l\u00fake na severoz\u00e1pade. Pozbieraj ich (E) a dones do brloha."
+    description: "Na v\u00e4\u010d\u0161\u00ed sklad potrebuje\u0161 8 vetvi\u010diek a 4 kusy suchej tr\u00e1vy. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom, such\u00fa tr\u00e1vu na kvetnatej l\u00fake na severoz\u00e1pade. Pozbieraj ich (E) a dones do brloha. \u010cuch ti m\xF4\u017Ee pom\xF4c\u0165 n\xE1js\u0165 materi\xE1ly naokolo."
     goal: 7
     denUpgrade: 2
   - id: Day4_UpgradeDen

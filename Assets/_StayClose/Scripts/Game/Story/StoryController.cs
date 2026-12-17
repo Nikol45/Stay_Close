@@ -22,20 +22,20 @@ namespace StayClose.Game.Story
     {
         private const string OpeningEventId = "DenOpening";
         private const string FirstHuntEventId = "FirstSuccessfulHunt";
+        private const string ChickenStolenEventId = "ChickenStolen";
+        private const int ChickenTheftDay = 7;
 
         [SerializeField] private DayData[] days = new DayData[0];
-        [SerializeField, Min(0f)] private float sneakCoopRange = 2f;
         [SerializeField, TextArea] private string sleepMessage = "Všetky úlohy sú splnené. Môžeš sa ísť vyspať.";
 
         [Header("Opening")]
-        [SerializeField] private string openingTitle = "Brloh";
         [SerializeField, TextArea] private string[] openingPages = new string[0];
 
         [Header("Ending")]
         [SerializeField] private string endingEventId = "GorgeCrossing";
         [SerializeField] private string endingTitle = "4. týždeň";
         [SerializeField, TextArea] private string[] endingPages = new string[0];
-        [SerializeField] private string creditsTitle = "Bola si dobrou matkou";
+        [SerializeField] private string creditsTitle = "Bola si dobrou matkou.";
         [SerializeField, TextArea] private string[] creditsPages = new string[0];
 
         private readonly HashSet<string> completedEvents = new HashSet<string>();
@@ -50,8 +50,7 @@ namespace StayClose.Game.Story
         private CubController cub;
         private CubCare cubCare;
         private DenUpgrades denUpgrades;
-        private Bounds coopArea;
-        private bool hasCoop;
+        private SaveManager saveManager;
 
         public event Action ProgressChanged;
         public event Action<string> SubtitleRequested;
@@ -112,7 +111,7 @@ namespace StayClose.Game.Story
                 yield return new WaitWhile(() => den.IsSleeping);
 
             if (TryCompleteEvent(OpeningEventId) && storyScreen != null)
-                storyScreen.TryShowStory(openingTitle, openingPages, null);
+                storyScreen.TryShowOpening(openingPages);
         }
 
         private void FindTaskSources()
@@ -127,18 +126,7 @@ namespace StayClose.Game.Story
                 cubCare = cub.GetComponent<CubCare>();
 
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denUpgrades, false);
-
-            if (SceneReferences.TryFindUnique(SceneReferences.CoopTag, this, out Transform coop, false))
-            {
-                foreach (Collider fence in coop.GetComponentsInChildren<Collider>())
-                {
-                    if (!hasCoop)
-                        coopArea = fence.bounds;
-                    else
-                        coopArea.Encapsulate(fence.bounds);
-                    hasCoop = true;
-                }
-            }
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager, false);
 
             if (playerInventory != null)
                 playerInventory.HuntSucceeded += HandleSuccessfulHunt;
@@ -184,7 +172,7 @@ namespace StayClose.Game.Story
             if (task.Id == "Day1_FirstTripToPond")
                 return IsEventCompleted("FirstPondVisit");
             if (task.Id == HunterLoot.StealObjectiveId)
-                return HunterLoot.HasStolenPortion(this);
+                return HunterLoot.IsFullyStolen(this);
             if (task.Id == HunterLoot.TerraceObjectiveId)
                 return IsEventCompleted(HunterLoot.TerraceLootTaken);
 
@@ -192,23 +180,13 @@ namespace StayClose.Game.Story
             {
                 TaskGoal.CatchPrey => IsEventCompleted(FirstHuntEventId),
                 TaskGoal.CubFollow => cub != null && cub.IsFollowing,
-                TaskGoal.Sneak => playerMovement != null && playerMovement.IsCrouching() && IsNearCoop(),
+                TaskGoal.StealChicken => IsEventCompleted(ChickenStolenEventId),
                 TaskGoal.Scent => playerScent != null && playerScent.IsScentActive,
                 TaskGoal.CollectDenMaterials => denUpgrades != null
                     && (denUpgrades.HasMaterialsFor(task.DenUpgrade) || denUpgrades.IsBuilt(task.DenUpgrade)),
                 TaskGoal.BuildDenUpgrade => denUpgrades != null && denUpgrades.IsBuilt(task.DenUpgrade),
                 _ => false
             };
-        }
-
-        private bool IsNearCoop()
-        {
-            if (!hasCoop)
-                return true;
-
-            Vector3 position = playerMovement.transform.position;
-            position.y = coopArea.center.y;
-            return coopArea.SqrDistance(position) <= sneakCoopRange * sneakCoopRange;
         }
 
         private void HandleSuccessfulHunt()
@@ -218,6 +196,12 @@ namespace StayClose.Game.Story
 
             TryCompleteEvent(FirstHuntEventId);
             CompleteGoal(TaskGoal.CatchPrey);
+        }
+
+        internal void ReportChickenTheft()
+        {
+            if (CurrentDay == ChickenTheftDay)
+                TryCompleteEvent(ChickenStolenEventId);
         }
 
         private void HandleCubFed() => CompleteGoal(TaskGoal.FeedCub);
@@ -260,6 +244,8 @@ namespace StayClose.Game.Story
 
             ProgressChanged?.Invoke();
 
+            if (current.SavesProgress && saveManager != null)
+                saveManager.CreateCheckpointOutsideDen();
             if (CanSleep)
                 SubtitleRequested?.Invoke(sleepMessage);
         }
@@ -289,6 +275,7 @@ namespace StayClose.Game.Story
 
             if (onRavine)
                 StormJourney.RestoreRavineProgress(completedEvents, completedObjectives);
+            completedEvents.Add(OpeningEventId);
 
             if (hunterLoot != null)
                 hunterLoot.RestorePullProgress(data?.hunterLootPullProgress ?? 0f);

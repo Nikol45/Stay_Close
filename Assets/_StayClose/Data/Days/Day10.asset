@@ -16,7 +16,7 @@ MonoBehaviour:
   tasks:
   - id: Day10_StealLoot
     title: "Ukradni po\u013eovn\u00edkov \u00falovok"
-    description: "Pri chatke vis\u00ed ve\u013ek\u00fd \u00falovok. Po\u010dkaj, k\u00fdm bude po\u013eovn\u00edk chr\u00e1pa\u0165, a podr\u017e E, k\u00fdm neodtrhne\u0161 prv\u00fa porciu."
+    description: "Na rohu chatky vis\xED ve\u013Ek\xFD \xFAlovok. Ke\u010F po\u013Eovn\xEDk sp\xED, podr\u017E E, aby si \xFAlovok odtrhol zo \u0161pag\xE1tu, na ktorom vis\xED. Ke\u010F sa po\u013Eovn\xEDk zobud\xED, pusti E a po\u010Dkaj, k\xFDm znovu zasp\xED. Odnes obe porcie."
     goal: 0
   - id: Day10_ReturnToDen
     title: "Vr\u00e1\u0165 sa do brloha"
@@ -28,9 +28,9 @@ MonoBehaviour:
     goal: 0
   - id: Day10_ReachGorge
     title: "N\u00e1jdi spadnut\u00fd strom"
-    description: "D\u00f4jdi s ml\u00e1\u010fa\u0165om ku kme\u0148u."
+    description: "Zvuk padaj\xFAceho stromu \u0165a prebudil zo sp\xE1nku. D\xF4jdi s ml\xE1\u010Fa\u0165om ku zdroju zvuku, zisti, \u010Do sa stalo."
     goal: 0
   - id: Day10_CrossLog
     title: "Preve\u010f ml\u00e1\u010fa cez roklinu"
-    description: "Opatrne vst\u00fap na mokr\u00fd kme\u0148."
+    description: "Spadnut\xFD strom vytvoril most cez roklinu. V tejto \u010Dasti lesa u\u017E tak \u010Di tak neostala \u017Eiadna koris\u0165 na ulovenie, toto je na\u0161a \u0161anca objavi\u0165 nov\xE9 miesto s dostatkom potravy. Opatrne vst\xFAp na klzk\xFD kme\u0148."
     goal: 0

@@ -7,6 +7,8 @@ namespace StayClose.Game.Core
     [DefaultExecutionOrder(-100)]
     public class GameClock : MonoBehaviour
     {
+        private const float LastHourAwake = 23f;
+
         [SerializeField, Min(1f)]
         private float dayDurationSeconds = 600f;
 
@@ -61,6 +63,8 @@ namespace StayClose.Game.Core
             return timeOfDay;
         }
 
+        internal float GetHoursSinceMorning() => Mathf.Repeat(timeOfDay - morningHour, 24f);
+
         internal void SetTimeOfDay(float hour) => timeOfDay = Mathf.Repeat(hour, 24f);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal void DebugAdvance(float seconds) => AdvanceTime(seconds);
@@ -74,8 +78,8 @@ namespace StayClose.Game.Core
 
         public void AdvanceToMorning()
         {
-            float hours = Mathf.Repeat(morningHour - timeOfDay, 24f);
-            AdvanceTime((hours > 0.0001f ? hours : 24f) * 3600f);
+            elapsedTime += (24f - GetHoursSinceMorning()) * 3600f;
+            timeOfDay = morningHour;
             // exclude skipped time from the regular needs tick
             deltaTime = 0f;
         }
@@ -96,7 +100,8 @@ namespace StayClose.Game.Core
         {
             elapsedTime += gameSeconds;
 
-            timeOfDay = Mathf.Repeat(timeOfDay + gameSeconds / 3600f, 24f);
+            float hoursAwake = Mathf.Min(GetHoursSinceMorning() + gameSeconds / 3600f, LastHourAwake);
+            timeOfDay = Mathf.Repeat(morningHour + hoursAwake, 24f);
         }
     }
 }
