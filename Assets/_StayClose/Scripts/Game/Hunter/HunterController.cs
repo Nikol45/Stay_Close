@@ -36,6 +36,7 @@ namespace StayClose.Game.Hunter
 
         [Header("Objects Inside This Prefab")]
         [SerializeField] private NavMeshAgent actor;
+        [SerializeField] private Animator animator;
         [SerializeField] private Transform coopPoint;
         [SerializeField] private Transform[] patrolPoints;
         [SerializeField] private Transform dayFourTerracePose;
@@ -109,6 +110,8 @@ namespace StayClose.Game.Hunter
         private const float TravelStep = 20f;
         private const float RoutePointRadius = 2f;
         private const float TerritoryReacquireMargin = 5f;
+        private static readonly int SeatedParameter = Animator.StringToHash("Seated");
+        private static readonly int AimingParameter = Animator.StringToHash("Aiming");
         private State state;
         private float suspicion;
         private bool searchingForPlayer;
@@ -172,6 +175,9 @@ namespace StayClose.Game.Hunter
         private bool WalksInForest => !IsSettled && forestPoints != null && forestPoints.Length > 0;
 
         private float TerritoryRadius => WalksInForest ? forestRadius : territoryRadius;
+
+        private bool IsSeated => state is State.Sitting or State.Sleeping && sequenceState == null
+            && IsSettled && dayFourTerracePose != null && Near(dayFourTerracePose.position, 1f);
 
         private Vector3 Home => WalksInForest ? forestPoints[0].position : cabin;
 
@@ -450,6 +456,7 @@ namespace StayClose.Game.Hunter
             actor.enabled = false;
             actor.gameObject.SetActive(true);
             actor.transform.SetPositionAndRotation(groundPosition + Vector3.up * actor.baseOffset, rotation);
+            UpdatePose();
             return actor.gameObject;
         }
 
@@ -473,7 +480,25 @@ namespace StayClose.Game.Hunter
         internal void DebugSetPaused(bool paused) => debugPaused = paused;
 #endif
 
-        private void LateUpdate() => grounding?.Fit();
+        private void LateUpdate()
+        {
+            grounding?.Fit();
+            UpdatePose();
+        }
+
+        private void UpdatePose()
+        {
+            if (animator == null)
+                return;
+
+            bool seated = IsSeated;
+            animator.SetBool(SeatedParameter, seated);
+            animator.SetBool(AimingParameter, state == State.ChaseShoot || sequenceState != null);
+            if (seated)
+                animator.transform.SetPositionAndRotation(dayFourTerracePose.position, dayFourTerracePose.rotation);
+            else
+                animator.transform.SetLocalPositionAndRotation(Vector3.down, Quaternion.identity);
+        }
 
         private void Update()
         {
@@ -586,6 +611,9 @@ namespace StayClose.Game.Hunter
             {
                 case State.Sitting:
                 case State.Sleeping:
+                    if (IsSeated)
+                        FacePoint(actor.transform.position + dayFourTerracePose.forward, delta);
+
                     if (guardTime > 0f)
                     {
                         guardTime -= delta;

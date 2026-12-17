@@ -86,6 +86,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterController
   actor: {fileID: 8302134506375676996}
+  animator: {fileID: 2224592658557793846}
   tracerMaterial: {fileID: 2100000, guid: 5cb19683622c44328868ec37d881dc7d, type: 2}
   coopPoint: {fileID: 2129303462391539865}
   patrolPoints:
@@ -836,3 +837,8 @@ NavMeshObstacle:
   m_CarveOnlyStationary: 1
   m_Center: {x: 0, y: 0.55, z: 0}
   m_TimeToStationary: 0.5
+--- !u!95 &2224592658557793846 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5459091683170962595, guid: 781e228ba0750b34bba9d80a3b5a7ed1, type: 3}
+  m_PrefabInstance: {fileID: 6133271344448977557}
+  m_PrefabAsset: {fileID: 0}

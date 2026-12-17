@@ -28,6 +28,7 @@ namespace StayClose.Game.Animals
         [Header("Model")]
         [SerializeField]
         private float modelYawOffset = 180f;
+        [SerializeField] private Animator animator;
 
         [Header("Burrow")]
         [SerializeField, Min(0.1f)] private float burrowDangerRadius = 5f;
@@ -61,6 +62,8 @@ namespace StayClose.Game.Animals
         {
             get { return frogController != null && frogController.IsEscaping; }
         }
+
+        private static readonly int SpeedParameter = Animator.StringToHash("Speed");
 
         private static readonly float[] EscapeAngles =
         {
@@ -166,6 +169,8 @@ namespace StayClose.Game.Animals
         {
             grounding.Fit();
             UpdateDetectionIndicator();
+            if (animator != null)
+                animator.SetFloat(SpeedParameter, agent.velocity.magnitude);
 
             if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
@@ -1105,6 +1110,12 @@ namespace StayClose.Game.Animals
 
         private Transform UpdateDetection()
         {
+            if (catchBlocked)
+            {
+                ClearDetection();
+                return null;
+            }
+
             bool seesPlayer = CanSeeTarget(player, out bool playerClose);
             if (seesPlayer && suspicion <= 0f && playerMovement != null && playerMovement.IsHiddenInGrass())
             {
