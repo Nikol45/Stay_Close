@@ -36,6 +36,7 @@ namespace StayClose.Game.UI
             public Image[] border;
             public Button contribute;
             public Text arrow;
+            public Image progress;
             public Text complete;
             public Image[] materialIcons;
             public Text[] materialCounts;
@@ -50,8 +51,7 @@ namespace StayClose.Game.UI
         [SerializeField] private Button openSleepButton;
         [SerializeField] private Text sleepTitle;
         [SerializeField] private Text sleepEffects;
-        [SerializeField] private Text sleepDevIndicator;
-        [SerializeField] private Text sleepDevHint;
+        [SerializeField] private Text sleepProblems;
         [SerializeField] private Button confirmSleepButton;
 
         private DenController den;
@@ -107,10 +107,12 @@ namespace StayClose.Game.UI
             root.SetActive(false);
         }
 
+        public void CloseDen() => den.GetComponent<DenPanel>().Close();
+
         public void Back()
         {
             if (!IsOpen) return;
-            if (page == Page.Home) den.GetComponent<DenPanel>().Close();
+            if (page == Page.Home) CloseDen();
             else Show(Page.Home);
         }
 
@@ -123,13 +125,13 @@ namespace StayClose.Game.UI
 
         public void OpenSleep()
         {
-            if (IsOpen && den.IsSleepAvailable(true)) Show(Page.Sleep);
+            if (IsOpen) Show(Page.Sleep);
         }
 
         public void ConfirmSleep()
         {
-            if (!IsOpen || page != Page.Sleep || !den.IsSleepAvailable(true)) return;
-            den.GetComponent<DenPanel>().Close();
+            if (!IsOpen || page != Page.Sleep || !den.IsSleepAvailable(true) || den.GetSleepProblems().Length > 0) return;
+            CloseDen();
             den.TrySleep();
         }
 
@@ -167,6 +169,22 @@ namespace StayClose.Game.UI
             dragPreview.rectTransform.anchoredPosition = point;
         }
 
+        internal bool IsDragging => dragSource != null;
+
+        internal void PlaceOne(DenSupplySlot target)
+        {
+            if (!IsSuppliesOpen || !IsDragging || target == dragSource) return;
+            if (!den.TryMoveSupply(inventory, dragSource.InStorage, target.InStorage, target.Index, new[] { heldItems[0] }))
+            {
+                ShowSuppliesMessage("Predmety sa do tohto slotu nezmestia.");
+                return;
+            }
+
+            heldItems.RemoveAt(0);
+            if (heldItems.Count == 0) ClearDrag();
+            RefreshSupplies();
+        }
+
         internal void Drop(DenSupplySlot slot, DenSupplySlot target)
         {
             if (slot != dragSource) return;
@@ -199,20 +217,19 @@ namespace StayClose.Game.UI
                 if (Time.unscaledTime >= messageUntil && suppliesMessage.text.Length > 0) suppliesMessage.text = string.Empty;
                 RefreshSupplies();
                 RefreshUpgradeHover();
+                BlinkReadyUpgrades();
             }
             if (page == Page.Home || page == Page.Sleep)
             {
                 string action = den.CanShelter ? "Ukryť sa pred búrkou" : "Spánok";
                 SetLabel(openSleepButton, action);
-                openSleepButton.interactable = den.IsSleepAvailable(true);
                 if (page == Page.Sleep)
                 {
                     sleepTitle.text = action;
                     sleepEffects.text = den.GetSleepSuppliesSummary();
-                    sleepDevIndicator.gameObject.SetActive(!den.CanShelter);
-                    sleepDevHint.gameObject.SetActive(!den.CanShelter && GetHoverTarget() == sleepDevIndicator.transform);
+                    sleepProblems.text = den.GetSleepProblems();
                     SetLabel(confirmSleepButton, action);
-                    confirmSleepButton.interactable = openSleepButton.interactable;
+                    confirmSleepButton.interactable = den.IsSleepAvailable(true) && sleepProblems.text.Length == 0;
                 }
             }
         }
@@ -226,21 +243,7 @@ namespace StayClose.Game.UI
             if (next != Page.Supplies) ClearDrag();
             if (next != Page.Supplies) ShowUpgradeHover(-1);
             Refresh();
-
-            if (EventSystem.current == null) return;
-            GameObject visiblePage = next switch
-            {
-                Page.Supplies => supplies,
-                Page.Sleep => sleep,
-                _ => home
-            };
-            foreach (Button button in visiblePage.GetComponentsInChildren<Button>())
-            {
-                if (!button.IsInteractable()) continue;
-                EventSystem.current.SetSelectedGameObject(button.gameObject);
-                return;
-            }
-            EventSystem.current.SetSelectedGameObject(null);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         }
 
         internal bool ShowSuppliesMessage(string message)
@@ -307,7 +310,7 @@ namespace StayClose.Game.UI
             {
                 DenUpgradeType.SoftBed => "Matka si spánkom obnoví dvakrát viac zdravia.",
                 DenUpgradeType.LargerStorage => "Rozšíri zásoby zo 4 na 8 slotov.",
-                DenUpgradeType.CooledStorage => "Jedlo v zásobách sa kazí štyrikrát pomalšie.",
+                DenUpgradeType.CooledStorage => "Jedlo v zásobách vydrží dvakrát dlhšie a ostane aj po spánku.",
                 _ => recipe.Description
             };
             bool showCursor = recipe != null && upgradeCursor != null;
@@ -341,6 +344,9 @@ namespace StayClose.Game.UI
                 row.complete.gameObject.SetActive(built);
                 foreach (Image edge in row.border) edge.color = built ? UpgradeReady : UpgradeBorder;
 
+                float progress = built ? 1f : GetUpgradeProgress(denUpgrades, recipe);
+                row.progress.rectTransform.anchorMax = new Vector2(progress, 1f);
+
                 int materialIndex = 0;
                 if (!built)
                     foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
@@ -358,6 +364,31 @@ namespace StayClose.Game.UI
                     }
                 for (; materialIndex < row.materialIcons.Length; materialIndex++)
                     row.materialIcons[materialIndex].transform.parent.gameObject.SetActive(false);
+            }
+        }
+
+        private static float GetUpgradeProgress(DenUpgrades denUpgrades, UpgradeData recipe)
+        {
+            long contributed = 0;
+            long required = 0;
+            foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
+            {
+                contributed += Math.Min(requirement.Value, denUpgrades.GetContributed(recipe.DenUpgrade, requirement.Key));
+                required += requirement.Value;
+            }
+            return required > 0 ? (float)contributed / required : 0f;
+        }
+
+        private void BlinkReadyUpgrades()
+        {
+            DenUpgrades denUpgrades = den.Upgrades;
+            if (denUpgrades == null) return;
+            for (int i = 0; i < upgradeRows.Length && i < denUpgrades.Recipes.Count; i++)
+            {
+                bool complete = denUpgrades.HasMaterialsFor(denUpgrades.Recipes[i].DenUpgrade);
+                Color color = UpgradeReady;
+                if (complete) color.a = Mathf.Lerp(0.1f, 1f, Mathf.PingPong(Time.unscaledTime * 2.5f, 1f));
+                upgradeRows[i].arrow.color = color;
             }
         }
 

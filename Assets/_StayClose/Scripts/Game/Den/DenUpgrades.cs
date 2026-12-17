@@ -18,8 +18,8 @@ namespace StayClose.Game.Den
         [SerializeField] private UpgradeData[] recipes = new UpgradeData[0];
         [Tooltip("Nasobok liecenia pri odpocinku (spanku) v brlohu s makkym lozkom.")]
         [SerializeField, Min(1f)] private float softBedRestMultiplier = 2f;
-        [Tooltip("Nasobok kazenia v chladenom sklade. 0.25 = stvrtinova rychlost.")]
-        [SerializeField, Range(0f, 1f)] private float cooledDecayRate = 0.25f;
+        [Tooltip("Nasobok kazenia v chladenom sklade. 0.5 = polovicna rychlost.")]
+        [SerializeField, Range(0f, 1f)] private float cooledDecayRate = 0.5f;
 
         private readonly HashSet<DenUpgradeType> built = new();
         private readonly Dictionary<(DenUpgradeType upgrade, string materialId), int> contributions = new();

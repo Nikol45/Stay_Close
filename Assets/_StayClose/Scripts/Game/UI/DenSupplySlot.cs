@@ -45,7 +45,9 @@ namespace StayClose.Game.UI
 
         public void OnPointerClick(PointerEventData data)
         {
-            if (data.button == PointerEventData.InputButton.Right && GameInput.IsSprintHeld()) menu.QuickStore(this);
+            if (data.button != PointerEventData.InputButton.Right) return;
+            if (menu.IsDragging) menu.PlaceOne(this);
+            else if (GameInput.IsSprintHeld()) menu.QuickStore(this);
         }
 
         public void OnBeginDrag(PointerEventData data)

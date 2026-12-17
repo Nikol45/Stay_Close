@@ -55,10 +55,11 @@ namespace StayClose.Game.UI
             for (int i = 0; i < 4; i++) CreateSlot(i);
             Button close = Action(window, "×", Vector2.zero, panel.Close);
             close.GetComponent<RectTransform>().sizeDelta = new Vector2(40, 36);
-            Anchor(close.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(12, -10), new Vector2(0, 1));
+            Anchor(close.GetComponent<RectTransform>(), Vector2.one, new Vector2(-12, -10), Vector2.one);
             var closeLabel = close.GetComponentInChildren<Text>();
             closeLabel.rectTransform.sizeDelta = new Vector2(38, 34);
             closeLabel.fontSize = 28;
+            MenuButtonEffect.AddTo(close, closeLabel);
             message = Label("Error", window, new Vector2(0, -107), new Vector2(480, 32), "", 14);
             transferHint = Label("TransferHint", window, new Vector2(0, -107), new Vector2(480, 32), "", 13);
             dragPreview = (RectTransform)new GameObject("DraggedItem", typeof(RectTransform)).transform;

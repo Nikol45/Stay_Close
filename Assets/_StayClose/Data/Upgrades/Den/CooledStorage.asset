@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CooledStorage
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.UpgradeData
   displayName: "Chladen\u00fd sklad"
-  description: "Potrava v sklade sa kaz\u00ed \u0161tyrikr\u00e1t pomal\u0161ie."
+  description: "Potrava v sklade vydr\u017E\xED dvakr\xE1t dlh\u0161ie a ostane aj po sp\xE1nku."
   denUpgrade: 3
   materials:
   - item: {fileID: 11400000, guid: 8b800d03ee2d54719e1081975d6e5079, type: 2}

@@ -1,6 +1,7 @@
 using UnityEngine;
 using StayClose.Game.Interaction;
 using StayClose.Game.Core;
+using StayClose.Game.Data;
 using StayClose.Game.Player;
 using StayClose.Game.World;
 using StayClose.Game.Presentation;
@@ -21,6 +22,8 @@ namespace StayClose.Game.Den
         [SerializeField] private BoxCollider sleepZone;
         [SerializeField] private BoxCollider entranceTarget;
         [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
+        [Tooltip("Share of the next day that food lasts after a night in a cooled storage.")]
+        [SerializeField, Range(0f, 1f)] private float cooledFoodDuration = 1f / 3f;
         [SerializeField] private Transform checkpointWakePose;
         [SerializeField, Min(0.1f)] private float wakeCameraDuration = 1.6f;
         internal Transform CheckpointWakePose => checkpointWakePose;
@@ -33,9 +36,13 @@ namespace StayClose.Game.Den
         private StormJourney stormJourney;
         private GameHUD stormFadeHud;
         private GameHUD hud;
+        private StoryController story;
         private DenUpgrades upgrades;
         private float appliedDecayRate = -1f;
         public DenUpgrades Upgrades => upgrades != null ? upgrades : (upgrades = GetComponent<DenUpgrades>());
+        private float SleepHealthMultiplier => Upgrades != null ? Upgrades.RestRecoveryMultiplier : 1f;
+        private bool HasCooledStorage => Upgrades != null && Upgrades.IsBuilt(DenUpgradeType.CooledStorage);
+        private float StorageDecayRate => Upgrades != null ? Upgrades.DecayRate : 1f;
         internal bool StorageFeedingHintSeen { get; set; }
         internal bool CanShelter => stormJourney != null && stormJourney.CanShelter;
 
@@ -68,7 +75,7 @@ namespace StayClose.Game.Den
             while (pieces.Count > 0 && !target.CanAdd(pieces))
                 pieces.RemoveAt(pieces.Count - 1);
             if (pieces.Count == 0 || !source.TryTransferItemsTo(target, pieces)) return false;
-            if (pieces[0].IsFood()) AnnounceStorageFood();
+            if (pieces[0].IsFood()) ServeStoredFood();
             return true;
         }
 
@@ -80,13 +87,20 @@ namespace StayClose.Game.Den
             ItemContainer source = fromStorage ? GetStorage() : inventory.GetContainer();
             ItemContainer target = toStorage ? GetStorage() : inventory.GetContainer();
             if (!source.TryTransferItemsToSlot(target, targetSlot, pieces)) return false;
-            if (toStorage && !fromStorage && pieces[0].IsFood()) AnnounceStorageFood();
+            if (toStorage && !fromStorage && pieces[0].IsFood()) ServeStoredFood();
             return true;
         }
 
-        private void AnnounceStorageFood()
+        private void ServeStoredFood()
         {
-            if (StorageFeedingHintSeen || cub == null || !cub.TryGetComponent(out CubCare care) || !care.CanEatSolidFood)
+            if (cub == null || !cub.TryGetComponent(out CubCare care) || !care.CanEatSolidFood)
+                return;
+            if (story != null && story.CurrentObjective?.Goal == TaskGoal.FeedCub)
+            {
+                care.ServeFood();
+                return;
+            }
+            if (StorageFeedingHintSeen)
                 return;
             StorageFeedingHintSeen = true;
             const string message = "Mláďa sa môže najesť zo zásob.";
@@ -161,7 +175,8 @@ namespace StayClose.Game.Den
             dayTransition = GetComponent<DayTransitionScreen>();
             stormJourney = FindFirstObjectByType<StormJourney>();
             hud = FindFirstObjectByType<GameHUD>();
-            SetStorageDecayRate(Upgrades != null ? Upgrades.DecayRate : 1f);
+            SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
+            SetStorageDecayRate(StorageDecayRate);
 
             if (playerBody == null || playerBody.isTrigger)
             {
@@ -186,8 +201,8 @@ namespace StayClose.Game.Den
 
         internal string GetSleepSuppliesSummary()
         {
-            if (CanShelter) return "Líšky si ľahnú v brlohu, kým ich zobudí búrka.";
-            const string intro = "Na pár týždňov si oddýchneme v brlohu.";
+            if (CanShelter) return "Spiace líšky prečkajú búrku v brlohu.";
+            const string intro = "Na pár dní si oddýchneme v brlohu.";
             var amounts = new Dictionary<string, int>();
             foreach (ItemInstance item in GetStoredFood())
             {
@@ -195,12 +210,32 @@ namespace StayClose.Game.Den
                 amounts.TryGetValue(name, out int amount);
                 amounts[name] = amount + 1;
             }
-            if (amounts.Count == 0) return intro + "\nV zásobách nie je jedlo.";
+            string summary = intro;
+            if (inventory != null && inventory.GetContainer().GetItems().Exists(item => item.IsFood()))
+                summary += "\nJedlo v papuli sa cez noc minie.";
+            if (amounts.Count == 0) return summary;
 
             var portions = new List<string>();
             foreach (var portion in amounts)
                 portions.Add($"{portion.Key} ×{portion.Value}");
-            return intro + "\nZo zásob sa spotrebuje:\n" + string.Join(" · ", portions);
+            return summary + (HasCooledStorage ? "\nV chladenom sklade vydrží do ďalšieho dňa:\n" : "\nZo zásob sa cez noc minie:\n")
+                + string.Join(" · ", portions);
+        }
+
+        internal string GetSleepProblems()
+        {
+            if (CanShelter) return string.Empty;
+
+            var problems = new List<string>();
+            if (story != null && !story.CanSleep)
+                problems.Add("Nemôžeš ísť spať, kým nemáš všetky denné úlohy splnené.");
+            if (GetStoredFood().Count == 0)
+                problems.Add("Nemôžeš ísť spať, kým nemáš v zásobách žiadne jedlo.");
+            if (!playerStats.CanSurviveSleep)
+                problems.Add("Nemôžeš ísť spať, matka je príliš hladná alebo smädná.");
+            if (cubStats != null && !cubStats.CanSurviveSleep)
+                problems.Add("Nemôžeš ísť spať, mláďa je príliš hladné alebo smädné.");
+            return string.Join("\n", problems);
         }
 
         public override bool CanInteract(PlayerInteraction player)
@@ -278,7 +313,7 @@ namespace StayClose.Game.Den
 
         public bool TrySleep()
         {
-            if (!CanSleep())
+            if (!CanSleep() || GetSleepProblems().Length > 0)
                 return false;
 
             lastSleepFrame = Time.frameCount;
@@ -314,6 +349,9 @@ namespace StayClose.Game.Den
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
 
             clock.SetTimeOfDay(22f);
+            playerStats.RestoreSleepHealth(1f, SleepHealthMultiplier);
+            if (cubStats != null) cubStats.RestoreSleepHealth(1f);
+            PutCubToBed();
             stormJourney.WakeDuringStorm();
             yield return new WaitForSeconds(1.1f);
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
@@ -339,13 +377,12 @@ namespace StayClose.Game.Den
 
             float progress = 0f;
             float restRestore = Mathf.Max(0f, playerStats.GetMaximumRest() - playerStats.GetRest());
-            float healthMultiplier = Upgrades != null ? Upgrades.RestRecoveryMultiplier : 1f;
             while (progress < 1f)
             {
                 if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 float next = Mathf.Min(1f, progress + Time.deltaTime / Mathf.Max(0.1f, sleepStatsDuration));
                 float portion = next - progress;
-                playerStats.ApplySleep(portion, restRestore, healthMultiplier);
+                playerStats.ApplySleep(portion, restRestore, SleepHealthMultiplier);
                 if (cubStats != null) cubStats.ApplySleep(portion);
                 if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
                 progress = next;
@@ -385,11 +422,7 @@ namespace StayClose.Game.Den
             if (checkpoint && checkpointWakePose != null)
                 playerController.Teleport(checkpointWakePose.position, checkpointWakePose.rotation);
             if (!playerAnimation.EnterSleepingPose()) return;
-            if (cub != null)
-            {
-                cub.ReturnToHome();
-                cub.EnterSleepingPose();
-            }
+            PutCubToBed();
             isSleeping = true;
             clockWasRunning = clock.IsRunning();
             clock.SetRunning(false);
@@ -397,6 +430,13 @@ namespace StayClose.Game.Den
             if (cameraIntro && Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
                 camera.BeginIntro();
             StartCoroutine(CheckpointWakeRoutine(cameraIntro));
+        }
+
+        private void PutCubToBed()
+        {
+            if (cub == null) return;
+            cub.ReturnToHome();
+            cub.EnterSleepingPose();
         }
 
         private IEnumerator CheckpointWakeRoutine(bool cameraIntro)
@@ -416,23 +456,27 @@ namespace StayClose.Game.Den
         private void PassNight()
         {
             if (!CanContinueSleep()) return;
+            UseUpFood(inventory.GetContainer());
+            if (!HasCooledStorage)
+                UseUpFood(GetStorage());
+
+            SetStorageDecayRate(0f);
             clock.AdvanceToMorning();
             UpdateFreshness();
-            int previousDay = dayProgression.GetCurrentDay();
+            SetStorageDecayRate(StorageDecayRate);
+            foreach (ItemInstance food in GetStoredFood())
+                food.SetFreshness(cooledFoodDuration * StorageDecayRate);
             dayProgression.StartNextDay();
-            if (dayProgression.GetCurrentDay() - previousDay > 1)
-                ConsumeStoredFood();
+        }
+
+        private static void UseUpFood(ItemContainer container)
+        {
+            List<ItemInstance> food = container.GetItems().FindAll(item => item.IsFood());
+            if (food.Count > 0)
+                container.TryRemoveRange(food);
         }
 
         private List<ItemInstance> GetStoredFood() => GetStorage().GetItems().FindAll(item => item.IsFood() && !item.IsSpoiled());
-
-        // consume stored food during skipped weeks while keeping materials and upgrades
-        private void ConsumeStoredFood()
-        {
-            List<ItemInstance> food = GetStoredFood();
-            if (food.Count > 0)
-                GetStorage().TryRemoveRange(food);
-        }
 
         private bool CanContinueSleep() => isSleeping && !HasFailed && playerStats != null && playerStats.IsAlive()
             && (cubStats == null || cubStats.IsAlive());

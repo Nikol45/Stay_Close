@@ -375,7 +375,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e8dce509d4ba4ab4ae563bc8d221957c, type: 2}
   - {fileID: 11400000, guid: 2103fa0474b448748ea2420453cf0b90, type: 2}
   softBedRestMultiplier: 2
-  cooledDecayRate: 0.25
+  cooledDecayRate: 0.5
 --- !u!114 &8000000000000000004
 MonoBehaviour:
   m_ObjectHideFlags: 0
