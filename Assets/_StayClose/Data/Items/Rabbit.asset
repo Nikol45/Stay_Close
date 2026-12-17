@@ -17,7 +17,7 @@ MonoBehaviour:
   weight: 2.0
   maxStackSize: 1
   freshnessDuration: 86400
-  satietyRestore: 45
+  satietyRestore: 55
   hydrationRestore: 5
   staminaRestore: 25
   icon: {fileID: 21300000, guid: 982126d76a8b418d9fb26465203fc995, type: 3}

@@ -81,6 +81,7 @@ namespace StayClose.Game.Cub
         private readonly List<Vector3> returnWaypoints = new(3);
         private Transform returnIgnoredActor;
         private bool waitingToStand;
+        private bool hurryingHome;
         private bool guidedMovement;
         private bool wasKinematic;
         private RigidbodyConstraints originalConstraints;
@@ -89,6 +90,7 @@ namespace StayClose.Game.Cub
         private float drinkingUntil;
         private CubStage? grownStage;
         private readonly List<Vector3> waterRoute = new();
+        private readonly List<Vector3> homeRoute = new();
         private readonly List<Vector3> hideRoute = new();
         private NavMeshPath routePath;
         private WaterSource targetWater;
@@ -1128,6 +1130,17 @@ namespace StayClose.Game.Cub
 
         public void ReturnHome() => ReturnHome(null, null, false);
 
+        internal bool TryReturnHomeToEat()
+        {
+            if (!TryPlanRoute(homePosition, homeRoute))
+                return false;
+
+            homeRoute.Reverse();
+            ReturnHome(homeRoute, null, false);
+            hurryingHome = IsReturningHome;
+            return hurryingHome;
+        }
+
         internal void ReturnHome(IReadOnlyList<Vector3> approachPath, Transform ignoredActor, bool waitForGetUp)
         {
             StopFollowing();
@@ -1204,7 +1217,14 @@ namespace StayClose.Game.Cub
                 PlayWaitingPose(true);
                 return;
             }
-            if (!TryStepOnGround(goal, facing, returnIgnoredActor))
+            bool runHome = hurryingHome && (homePosition - body.position).sqrMagnitude > followRunDistance * followRunDistance;
+            float returnSpeed = hurryingHome ? GetMoveSpeed(runHome, false) : WalkSpeed;
+            if (TryStepOnGround(goal, facing, hurryingHome ? MotherBody : returnIgnoredActor, returnSpeed))
+            {
+                if (hurryingHome)
+                    AnimateMovement(runHome, returnSpeed, false);
+            }
+            else
             {
                 StopReturnHome();
                 PlayWaitingPose(true);
@@ -1216,6 +1236,7 @@ namespace StayClose.Game.Cub
             if (!IsReturningHome)
                 return;
             IsReturningHome = false;
+            hurryingHome = false;
             waitingToStand = false;
             returnIgnoredActor = null;
             returnWaypoints.Clear();

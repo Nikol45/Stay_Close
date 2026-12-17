@@ -22,6 +22,8 @@ namespace StayClose.Game.Cub
         [SerializeField, Range(0f, 1f)] private float independentDrinkingThreshold = 0.6f;
         [SerializeField, Range(0f, 1f)] private float waterSearchThreshold = 0.15f;
         [SerializeField, Min(1f)] private float waterSearchRetryDelay = 10f;
+        [Tooltip("Below this share of satiety the older cub goes back to the den on its own when there is food in the storage.")]
+        [SerializeField, Range(0f, 1f)] private float foodSearchThreshold = 0.15f;
         [SerializeField, Min(1f)] private float independentDrinkingRange = 8f;
         private CubController cub;
         private CubStats stats;
@@ -51,6 +53,7 @@ namespace StayClose.Game.Cub
         private float nextStorageCheck;
         private float nextWaterCheck;
         private float nextWaterSearch;
+        private float nextFoodSearch;
         private WaterSource[] waterSources;
         private StormJourney storm;
         public bool IsNursing { get; private set; }
@@ -227,6 +230,7 @@ namespace StayClose.Game.Cub
                     EatServedFood();
                 else
                     TryFeedFromStorage();
+                TryGoEatAlone();
                 if (cub.HasReachedWater)
                     Drink();
                 else
@@ -397,6 +401,17 @@ namespace StayClose.Game.Cub
             ItemInstance oldest = FindOldestFood(den.GetStorage());
             if (oldest != null && CanBenefitFrom(oldest.GetDefinition()))
                 TryEat(den.GetStorage(), oldest);
+        }
+
+        private void TryGoEatAlone()
+        {
+            if (cub.GetStage() != CubStage.Companion || !CanDrink() || cub.IsSwimming || clock == null || clock.GetDeltaTime() <= 0f
+                || stats.GetSatiety() >= stats.GetMaximumSatiety() * foodSearchThreshold || Time.time < nextFoodSearch
+                || den == null || den.IsCubInside() || FindOldestFood(den.GetStorage()) == null)
+                return;
+
+            nextFoodSearch = Time.time + waterSearchRetryDelay;
+            cub.TryReturnHomeToEat();
         }
 
         internal void ServeFood()

@@ -14,9 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   lootItem: {fileID: 11400000, guid: 5b246c250e7359c59e8abf3f2a9f427d, type: 2}
   wanderingSpeed: 0.5
-  walkSpeed: 1.2
+  walkSpeed: 1.8
   runSpeed: 8
   wanderRadius: 18
+  hopSpeed: 1.8
+  hopTime: {x: 0.4, y: 1.2}
+  hopRest: {x: 0.6, y: 2}
   minPauseDuration: 1.5
   maxPauseDuration: 3
   detectionDistance: 9

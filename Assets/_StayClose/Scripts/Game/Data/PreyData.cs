@@ -19,6 +19,12 @@ namespace StayClose.Game.Data
         [SerializeField, Min(0.1f)] private float runSpeed = 3f;
         [SerializeField, Min(0.5f)] private float wanderRadius = 4f;
 
+        [Header("Hopping")]
+        [Tooltip("The animal hops a few times, rests and hops again while it wanders. Zero means it walks.")]
+        [SerializeField, Min(0f)] private float hopSpeed;
+        [SerializeField] private Vector2 hopTime = new Vector2(0.4f, 1.2f);
+        [SerializeField] private Vector2 hopRest = new Vector2(0.6f, 2f);
+
         [Header("Pauses")]
         [SerializeField, Min(0.1f)] private float minPauseDuration = 1f;
         [SerializeField, Min(0.1f)] private float maxPauseDuration = 3f;
@@ -66,6 +72,10 @@ namespace StayClose.Game.Data
         internal float WanderingSpeed => wanderingSpeed;
         internal float WalkSpeed => walkSpeed;
         internal float RunSpeed => runSpeed;
+        internal bool Hops => hopSpeed > 0f;
+        internal float HopSpeed => hopSpeed;
+        internal Vector2 HopTime => hopTime;
+        internal Vector2 HopRest => hopRest;
         internal float WanderRadius => wanderRadius;
         internal float MinPauseDuration => minPauseDuration;
         internal float MaxPauseDuration => maxPauseDuration;

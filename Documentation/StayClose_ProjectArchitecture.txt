@@ -100,7 +100,7 @@ Mláďa
 - Sediace mláďa nakloní hlavu po 2 s pohľadu stojacej matky do 2 m, pri voľnom výhľade a v 90° zornom poli mláďaťa. Potom sa vráti do sedu. Cooldown je 60 s.
 - Pri kojení si matka ľahne na pravý bok a mláďa prichádza zľava hlavou k bruchu. Ak je ľavá trasa zablokovaná, použije sa zrkadlový variant sprava, pokiaľ je pravá trasa voľná. Matka má samostatné klipy, FoxNursingCub spája ľahnutie a slučku od 3:10 pri 24 fps. Vstávanie je spoločné.
 - Kojenie dopĺňa potreby po ľahnutí oboch podľa herného času. Platí sa iba za doplnené body. E, pohyb, strata dosahu, neplatný stav alebo nedostatok zdrojov kojenie prerušia. Doplnené body zostanú.
-- Hladné mláďa, ktoré už prijíma pevnú potravu, sa v brlohu samo nakŕmi jedným platným kusom zo spoločných zásob, prednostne najskôr sa kaziacim. Štádium mení porciu sýtosti a hydratácia je bez násobku.
+- Hladné mláďa, ktoré už prijíma pevnú potravu, sa v brlohu samo nakŕmi jedným platným kusom zo spoločných zásob, prednostne najskôr sa kaziacim. Štádium mení porciu sýtosti a hydratácia je bez násobku. Staršie mláďa pod 15 % sýtosti sa vráti do brloha najesť samo, ak je v zásobách jedlo.
 - Automatická výmena modelu, nasledovanie, samostatné pitie a príbehové správanie zostávajú ďalšou prácou.
 
 Inventár, sklad a kazenie
@@ -155,7 +155,7 @@ Plánované alebo čiastočne zapojené mechaniky.
 - Kruh nad hlavou AI ukazuje podozrenie červeným oblúkom na žltom podklade. Korisť má pri úniku plný červený kruh, ktorý ubúda po návrate k potulovaniu a pri ukrytí zmizne. Nepotvrdené podozrenie bez podnetu postupne klesá.
 - Pri spustení behu korisť aj poľovník počas prvej sekundy logaritmicky zrýchľujú z aktuálnej rýchlosti na cieľovú.
 - Visiacu korisť možno ťahať podržaním E do 2 m vodorovne, keď je úlovok na zvislej osi zameriavača. Ťahanie pokračuje aj mimo chrápania, ale môže privolať poľovníka. Každé dokončené ťahanie dá jednu z dvoch porcií do papule alebo na zem a uloženie zachová postup aj zostávajúce porcie.
-- Na 4. deň stojí poľovník napravo na terase svojho domu a líška získa korisť pre úlohu naľavo. Vnútro domu je neprístupné. Sliepky sú v oplotenom dvore pri dome a nevyjdú otvorom v plote; od 10. dňa dvor zhora aj v otvore uzavrie sieť.
+- Poľovník oddychuje v kresle na terase svojho domu. Vnútro domu je neprístupné. Na 10. deň si pri strážení koristi nevšimne zakrádajúcu sa líšku, kým korisť neťahá. Sliepky sú v oplotenom dvore pri dome a nevyjdú otvorom v plote; od 10. dňa dvor zhora aj v otvore uzavrie sieť.
 - Pasce majú pevné miesta a aktivujú sa podľa dňa. Vyslobodenie stojí zdravie, čas a hluk; mláďa možno upozorniť na nebezpečie.
 - Deň mení úlohy, rast, korisť, pasce, sliepky, poľovníka a atmosféru. Obnova nesmie opakovať pridelenie bodov ani jednorazové udalosti.
 - Udalosť nového dňa sa pripraví pred ranným checkpointom, prehrá až po ňom. Uloženie rozlišuje čakajúcu a odohranú udalosť.

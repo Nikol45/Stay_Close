@@ -36,7 +36,3 @@ MonoBehaviour:
     description: "Otvor Z\u00e1soby v brlohu a pridaj materi\u00e1l k vylep\u0161eniu V\u00e4\u010d\u0161\u00ed sklad."
     goal: 8
     denUpgrade: 2
-  - id: Day4_TakeTerraceLoot
-    title: "Vezmi koris\u0165 z terasy"
-    description: "Pr\u00ed\u010f k po\u013eovn\u00edkovmu domu a stla\u010d E pri koristi na\u013eavo na terase."
-    goal: 0

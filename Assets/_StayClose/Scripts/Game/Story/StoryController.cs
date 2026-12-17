@@ -173,8 +173,6 @@ namespace StayClose.Game.Story
                 return IsEventCompleted("FirstPondVisit");
             if (task.Id == HunterLoot.StealObjectiveId)
                 return HunterLoot.IsFullyStolen(this);
-            if (task.Id == HunterLoot.TerraceObjectiveId)
-                return IsEventCompleted(HunterLoot.TerraceLootTaken);
 
             return task.Goal switch
             {

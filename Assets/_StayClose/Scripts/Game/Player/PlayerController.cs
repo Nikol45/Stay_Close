@@ -665,6 +665,7 @@ namespace StayClose.Game.Player
         }
 
         private void StopHorizontalMovement() {
+            turnStepSpeed = TurnAngle = TurnVelocity = 0f;
             if (isGrounded && !isPouncing && !isFlying && !isSwimming) {
                 rb.linearVelocity = groundVelocity - Vector3.up * groundSeatSpeed;
                 rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);

@@ -64,6 +64,9 @@ namespace StayClose.Game.Animals
         }
 
         private static readonly int SpeedParameter = Animator.StringToHash("Speed");
+        private static readonly int MovingParameter = Animator.StringToHash("Moving");
+        private static readonly int IdleState = Animator.StringToHash("Idle");
+        private static readonly int RunState = Animator.StringToHash("Run");
 
         private static readonly float[] EscapeAngles =
         {
@@ -74,6 +77,7 @@ namespace StayClose.Game.Animals
         private Vector3 destination;
 
         private float pauseTimer;
+        private float hopTimer;
         private float fleeRepathTimer;
         private float referenceTimer;
         private GameObject[] burrowObjects;
@@ -86,6 +90,11 @@ namespace StayClose.Game.Animals
         private float EscapeSpeed => IsEscapeWalking ? data.WalkSpeed : EscapeRunSpeed;
         private const float CloseDetectionTime = 0.2f;
         private const float SuspicionDecayTime = 2f;
+        private const float MinAnimatedSpeed = 0.05f;
+        private const float MaxAnimatedSpeed = 3.5f;
+        private const float HopLength = 0.7f;
+        private const float LandingPhase = 0.95f;
+        private const float LandingBlend = 0.1f;
         private float suspicion;
         private float escapeIndicatorProgress;
         private bool sensesThreat;
@@ -169,13 +178,24 @@ namespace StayClose.Game.Animals
         {
             grounding.Fit();
             UpdateDetectionIndicator();
-            if (animator != null)
-                animator.SetFloat(SpeedParameter, agent.velocity.magnitude);
+            UpdateAnimation();
 
             if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
 
             FaceDirection(agent.velocity);
+        }
+
+        private void UpdateAnimation()
+        {
+            if (animator == null)
+                return;
+
+            float speed = agent.velocity.magnitude;
+            bool moving = speed > MinAnimatedSpeed;
+            animator.SetBool(MovingParameter, moving);
+            if (moving)
+                animator.SetFloat(SpeedParameter, Mathf.Clamp(speed, data.HopSpeed, MaxAnimatedSpeed));
         }
 
         private void UpdateDetectionIndicator()
@@ -283,6 +303,7 @@ namespace StayClose.Game.Animals
                 homePosition = transform.position;
 
                 agent.stoppingDistance = 0.15f;
+                agent.autoBraking = agent.autoBraking && !data.Hops;
 
                 isFleeing = false;
                 ClearDetection();
@@ -325,7 +346,9 @@ namespace StayClose.Game.Animals
 
             if (isWandering)
             {
-                if (HasArrived() || (!agent.pathPending && (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete)))
+                if (data.Hops)
+                    UpdateHopping();
+                else if (HasArrived() || (!agent.pathPending && (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete)))
                 {
                     BeginPause();
                 }
@@ -414,6 +437,51 @@ namespace StayClose.Game.Animals
             previous = message;
         }
 
+        private void UpdateHopping()
+        {
+            hopTimer -= Time.deltaTime;
+            if (agent.isStopped)
+            {
+                if (hopTimer > 0f)
+                    return;
+
+                agent.isStopped = false;
+                hopTimer = RandomIn(data.HopTime);
+                return;
+            }
+
+            bool arriving = !agent.pathPending && agent.remainingDistance < HopLength;
+            if ((hopTimer > 0f && !arriving) || !IsLanding())
+                return;
+
+            if (animator != null)
+            {
+                animator.SetFloat(SpeedParameter, 0f);
+                animator.CrossFadeInFixedTime(IdleState, LandingBlend);
+            }
+            agent.velocity = Vector3.zero;
+            if (arriving)
+            {
+                BeginPause();
+                return;
+            }
+
+            agent.isStopped = true;
+            hopTimer = RandomIn(data.HopRest);
+        }
+
+        private bool IsLanding()
+        {
+            if (animator == null || agent.velocity.magnitude <= MinAnimatedSpeed)
+                return HasArrived();
+
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            return state.shortNameHash == RunState
+                && state.normalizedTime % 1f + Time.deltaTime / state.length >= LandingPhase;
+        }
+
+        private static float RandomIn(Vector2 range) => Random.Range(range.x, range.y);
+
         private void BeginPause()
         {
             StopAgent();
@@ -432,9 +500,10 @@ namespace StayClose.Game.Animals
 
                 Vector3 candidate = homePosition + new Vector3(offset.x, 0f, offset.y);
 
-                if (TryMoveTo(candidate, data.WanderingSpeed, true))
+                if (TryMoveTo(candidate, data.Hops ? data.HopSpeed : data.WanderingSpeed, true))
                 {
                     isWandering = true;
+                    hopTimer = RandomIn(data.HopTime);
 
                     return;
                 }

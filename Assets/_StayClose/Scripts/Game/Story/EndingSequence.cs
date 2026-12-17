@@ -13,7 +13,6 @@ namespace StayClose.Game.Story
 {
     public class EndingSequence : MonoBehaviour
     {
-        internal const float InjuryVignette = 0.4f;
         private const int LastStepCount = 3;
         private static readonly Vector3 CubFaceHeight = Vector3.up * 0.27f;
 
@@ -161,7 +160,6 @@ namespace StayClose.Game.Story
                 yield return AnimateEyes(0.85f, 0f, 2.6f);
                 cubHead = null;
                 if (vision != null) Destroy(vision.gameObject);
-                hud?.SetBloodVignette(0f);
                 Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 var line = UIFactory.Label(overlay, font, "Bola si dobrou matkou.", Vector2.zero, new Vector2(540f, 60f), 32);
                 yield return new WaitForSeconds(2.8f);

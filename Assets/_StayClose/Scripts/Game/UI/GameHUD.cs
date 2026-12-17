@@ -44,6 +44,7 @@ namespace StayClose.Game.UI
         [Header("Cinematics")]
         [SerializeField] private Image fadeScreen;
         [SerializeField] private Image bloodVignette;
+        private bool bloodVignetteHidden;
 
         [Header("Interaction Aim")]
         [SerializeField] private bool showAimCircle;
@@ -277,7 +278,7 @@ namespace StayClose.Game.UI
             bool nursing = cubCare != null && cubCare.IsNursing;
             Interactable target = interaction != null ? interaction.GetTarget() : null;
             HunterLoot loot = nursing ? null
-                : HunterLoot.ActiveLoot.FirstOrDefault(candidate => candidate.ShowsProgress || (candidate == target && candidate.CanBePulled));
+                : HunterLoot.ActiveLoot.FirstOrDefault(candidate => candidate.ShowsProgress || candidate == target);
             nursingBar.SetActive(nursing || loot != null);
             float progress = nursing ? cubCare.NursingProgress : loot != null ? loot.PullShare : 0f;
             nursingFill.rectTransform.anchorMax = new Vector2(progress, 1f);
@@ -316,6 +317,12 @@ namespace StayClose.Game.UI
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = offset;
+        }
+
+        internal void HideBloodVignette(bool hidden)
+        {
+            bloodVignetteHidden = hidden;
+            SetBloodVignette(0f);
         }
 
         internal void SetBloodVignette(float alpha)
@@ -391,7 +398,7 @@ namespace StayClose.Game.UI
             RefreshUpgradeIcons();
 
             // handle low health screen fade
-            if (bloodVignette != null)
+            if (bloodVignette != null && !bloodVignetteHidden)
             {
                 float vignetteAlpha = 0f;
                 if (hPct <= 0.3f) 

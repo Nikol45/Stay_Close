@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.NightLighting
   fadeToNightDuration: 2.5
   fadeToDayDuration: 1.5
-  nightBrightness: 0.12
+  nightBrightness: 0.04
   stormSky: {fileID: 2100000, guid: 0f2e286a81db47a9b97628ab70bf7593, type: 2}
   rainMaterial: {fileID: 2100000, guid: 7d1fc5200c3c4585a8ed5ac167291095, type: 2}
 --- !u!114 &1278664249305628710

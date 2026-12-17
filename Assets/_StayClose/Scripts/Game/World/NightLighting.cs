@@ -16,7 +16,9 @@ namespace StayClose.Game.World
 
         [SerializeField, Min(0.1f)] private float fadeToNightDuration = 2.5f;
         [SerializeField, Min(0.1f)] private float fadeToDayDuration = 1.5f;
-        [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.12f;
+        [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.04f;
+        [Tooltip("Brightness while sleeping when it is already full night outside.")]
+        [SerializeField, Range(0f, 1f)] private float sleepNightBrightness = 0.6f;
         [SerializeField] private Material stormSky;
         [SerializeField] private Material rainMaterial;
 
@@ -24,7 +26,6 @@ namespace StayClose.Game.World
         private GameClock clock;
         private Light sun;
         private float sunIntensity;
-        private Color ambientLight;
         private Color fogColor;
         private Material sky;
         private float skyExposure;
@@ -33,7 +34,7 @@ namespace StayClose.Game.World
         private Color sunColor;
         private Quaternion sunRotation;
         private float shadowStrength;
-        private AmbientMode ambientMode;
+        private SphericalHarmonicsL2 dayAmbient;
         private float fogStart;
         private float fogEnd;
         private float reflections;
@@ -67,8 +68,7 @@ namespace StayClose.Game.World
                 shadowStrength = sun.shadowStrength;
             }
 
-            ambientLight = RenderSettings.ambientLight;
-            ambientMode = RenderSettings.ambientMode;
+            dayAmbient = RenderSettings.ambientProbe;
             fogColor = RenderSettings.fogColor;
             fogStart = RenderSettings.fogStartDistance;
             fogEnd = RenderSettings.fogEndDistance;
@@ -117,7 +117,7 @@ namespace StayClose.Game.World
 
         private void FadeToNight()
         {
-            if (!stormActive) StartFade(Mathf.Lerp(nightBrightness, 1f, night), fadeToNightDuration);
+            if (!stormActive) StartFade(Mathf.Lerp(nightBrightness, sleepNightBrightness, night * night * night), fadeToNightDuration);
         }
 
         private void FadeToDay()
@@ -168,8 +168,7 @@ namespace StayClose.Game.World
                 sun.transform.rotation = Quaternion.Slerp(sunRotation, MoonRotation, night);
             }
 
-            RenderSettings.ambientMode = overcast > 0f || night > 0f ? AmbientMode.Flat : ambientMode;
-            RenderSettings.ambientLight = Blend(ambientLight, new Color(0.38f, 0.40f, 0.43f), new Color(0.16f, 0.20f, 0.27f)) * brightness;
+            ApplyAmbient();
             RenderSettings.fogColor = Blend(fogColor, new Color(0.38f, 0.42f, 0.46f), new Color(0.045f, 0.058f, 0.082f)) * brightness;
             RenderSettings.fogStartDistance = Blend(fogStart, 15f, 11f);
             RenderSettings.fogEndDistance = Blend(fogEnd, 92f, 62f);
@@ -178,6 +177,16 @@ namespace StayClose.Game.World
             if (sky != null)
                 sky.SetFloat(ExposureProperty, skyExposure * brightness);
             RefreshSkyDome();
+        }
+
+        private void ApplyAmbient()
+        {
+            float day = (1f - overcast) * (1f - night);
+            var ambient = new SphericalHarmonicsL2();
+            ambient.AddAmbientLight(new Color(0.38f, 0.40f, 0.43f).linear * (overcast * (1f - night))
+                + new Color(0.16f, 0.20f, 0.27f).linear * night);
+            RenderSettings.ambientMode = AmbientMode.Custom;
+            RenderSettings.ambientProbe = (dayAmbient * day + ambient) * brightness;
         }
 
         private float Blend(float day, float stormDay, float atNight) =>

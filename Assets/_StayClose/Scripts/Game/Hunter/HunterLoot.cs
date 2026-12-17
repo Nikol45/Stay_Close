@@ -17,8 +17,6 @@ namespace StayClose.Game.Hunter
         public const string StolenEventId = "HunterLootStolen";
         internal const string FirstPortionEventId = "HunterLootFirstPortionStolen";
         internal const string StealObjectiveId = "Day10_StealLoot";
-        internal const string TerraceObjectiveId = "Day4_TakeTerraceLoot";
-        internal const string TerraceLootTaken = "Day4_TerraceLootTaken";
         internal const int TheftDay = 10;
         internal const float StealReach = 2f;
         private static readonly List<HunterLoot> activeLoot = new();
@@ -31,7 +29,6 @@ namespace StayClose.Game.Hunter
         [SerializeField, TextArea] private string stolenSubtitle = "Les je už prázdny. Je čas vrátiť sa do brloha.";
         [SerializeField] private GameObject hangingModel;
         [SerializeField] private CapsuleCollider carcassCollider;
-        [SerializeField] private Transform dayFourTerracePoint;
         [SerializeField, Min(0.1f)] private float pullDuration = 30f;
         [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
         [SerializeField, Min(0f)] private float progressLoss = 0.25f;
@@ -49,6 +46,8 @@ namespace StayClose.Game.Hunter
         private bool alertedDuringPull;
         private bool waitForRelease;
 
+        internal static bool IsBeingPulled => activeLoot.Exists(loot => loot.puller != null);
+
         internal static bool IsTheftUnderway => activeLoot.Exists(loot => loot.ShowsProgress);
 
         internal static bool IsFullyStolen(StoryController story) => story.IsEventCompleted(StolenEventId);
@@ -58,15 +57,11 @@ namespace StayClose.Game.Hunter
 
         private int RemainingPortions => story.IsEventCompleted(StolenEventId) ? 0
             : portions - (story.IsEventCompleted(FirstPortionEventId) ? 1 : 0);
-        private Pose originalPose;
-        private bool IsTerraceDay => dayFourTerracePoint != null && story != null && story.CurrentDay == 4;
-        private bool IsHanging => story != null && (IsTerraceDay
-            ? !story.IsEventCompleted(TerraceLootTaken)
-            : story.CurrentDay >= hangingFromDay && RemainingPortions > 0);
+        private bool IsHanging => story != null && story.CurrentDay >= hangingFromDay
+            && RemainingPortions > 0;
         internal float PullProgress => pullProgress;
         internal float PullShare => Mathf.Clamp01(pullProgress / pullDuration);
-        internal bool CanBePulled => IsHanging && !IsTerraceDay;
-        internal bool ShowsProgress => CanBePulled && (puller != null || pullProgress > 0f);
+        internal bool ShowsProgress => IsHanging && (puller != null || pullProgress > 0f);
         internal string HunterStatus => !IsHunterSleeping ? "Poľovník nespí"
             : IsHunterAboutToWake ? "Poľovník sa budí" : "Poľovník spí";
 
@@ -112,7 +107,6 @@ namespace StayClose.Game.Hunter
 
         private void Start()
         {
-            originalPose = new Pose(transform.position, transform.rotation);
             SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saves, false);
@@ -136,8 +130,6 @@ namespace StayClose.Game.Hunter
         {
             if (!IsHanging)
                 return string.Empty;
-            if (IsTerraceDay)
-                return "E - Vezmi korisť";
             if (waitForRelease)
                 return "Pusť E a podrž ho znova.";
 
@@ -146,31 +138,13 @@ namespace StayClose.Game.Hunter
 
         public override void Interact(PlayerInteraction player)
         {
-            if (!CanInteract(player))
-                return;
-
-            if (IsTerraceDay)
-            {
-                TakeTerraceLoot(player.GetInventory());
-                return;
-            }
-            if (waitForRelease)
+            if (waitForRelease || !CanInteract(player))
                 return;
 
             bool starting = puller == null && pullProgress <= 0f && CurrentPortion == 1;
             puller = player;
             if (starting && IsHunterSleeping)
                 SaveProgress();
-        }
-
-        private void TakeTerraceLoot(PlayerInventory inventory)
-        {
-            var item = new ItemInstance(lootItem);
-            if ((inventory == null || !inventory.TryReceiveLoot(item)) && !world.TrySpawnLoot(item, transform, out _))
-                return;
-
-            story.TryCompleteEvent(TerraceLootTaken);
-            story.CompleteObjective(TerraceObjectiveId);
         }
 
         private void SaveProgress()
@@ -260,13 +234,6 @@ namespace StayClose.Game.Hunter
 
         private void RefreshModel()
         {
-            if (dayFourTerracePoint != null)
-            {
-                Pose pose = IsTerraceDay
-                    ? new Pose(dayFourTerracePoint.position, dayFourTerracePoint.rotation)
-                    : originalPose;
-                transform.SetPositionAndRotation(pose.position, pose.rotation);
-            }
             if (hangingModel != null)
                 hangingModel.SetActive(IsHanging);
         }

@@ -39,7 +39,7 @@ namespace StayClose.Game.Hunter
         [SerializeField] private Animator animator;
         [SerializeField] private Transform coopPoint;
         [SerializeField] private Transform[] patrolPoints;
-        [SerializeField] private Transform dayFourTerracePose;
+        [SerializeField] private Transform seat;
 
         [Header("Assets")]
         [SerializeField] private PreyController chickenPrefab;
@@ -140,7 +140,6 @@ namespace StayClose.Game.Hunter
         private float age;
         private float restTime;
         private float restPhaseLength = RestPhaseLength;
-        private bool investigatingCall;
         private float lostTime;
         private float shotTimer;
         private float moveTimer;
@@ -166,10 +165,6 @@ namespace StayClose.Game.Hunter
 
         public bool IsSleeping => state == State.Sleeping;
 
-        private bool OnTerraceDay => dayFourTerracePose != null && dayProgression != null
-            && dayProgression.GetCurrentDay() == 4;
-        private bool onTerrace;
-        private bool leftTerrace;
         private bool IsSettled => dayProgression == null || dayProgression.GetCurrentDay() >= settledFromDay;
 
         private bool WalksInForest => !IsSettled && forestPoints != null && forestPoints.Length > 0;
@@ -177,7 +172,7 @@ namespace StayClose.Game.Hunter
         private float TerritoryRadius => WalksInForest ? forestRadius : territoryRadius;
 
         private bool IsSeated => state is State.Sitting or State.Sleeping && sequenceState == null
-            && IsSettled && dayFourTerracePose != null && Near(dayFourTerracePose.position, 1f);
+            && IsSettled && seat != null && Near(seat.position, 1f);
 
         private Vector3 Home => WalksInForest ? forestPoints[0].position : cabin;
 
@@ -186,11 +181,15 @@ namespace StayClose.Game.Hunter
         public bool IsSnoring => IsSleeping
             && (GuardsLoot ? age < restPhaseLength - WakeWarning : snoreTime < snoreDuration);
 
-        internal bool IsInvestigatingCall => investigatingCall;
+        internal bool IsAgitated => state is State.InvestigateCall or State.Search or State.ChaseShoot
+            or State.InvestigateFootsteps or State.InvestigateTrap or State.SearchTerritoryEdge
+            or State.StrongAlarm or State.PostTheftSearch or State.CheckingLoot;
 
         private float WakeWarning => HunterLoot.IsPartlyStolen(story) ? restlessWakeWarning : wakeWarning;
 
         private bool GuardsLoot => IsAlert && !HunterLoot.IsFullyStolen(story);
+
+        private bool OverlooksSneaking => IsAlert && state != State.ChaseShoot && !HunterLoot.IsBeingPulled;
 
         private Transform[] PatrolRoute => WalksInForest ? forestPoints : patrolPoints;
 
@@ -251,12 +250,8 @@ namespace StayClose.Game.Hunter
             if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false))
                 dayProgression.DayStarted += StartNewDay;
 
-            RefreshTerrace();
-            if (!onTerrace)
-            {
-                MoveToStart();
-                ResumeRoutine();
-            }
+            MoveToStart();
+            ResumeRoutine();
             StartCoroutine(ShowChickensAfterStart());
         }
 
@@ -275,25 +270,6 @@ namespace StayClose.Game.Hunter
             }
         }
 
-        private void RefreshTerrace()
-        {
-            bool useTerrace = OnTerraceDay && !leftTerrace;
-            if (useTerrace && !onTerrace)
-            {
-                ChangeState(State.Sitting);
-                actor.enabled = false;
-                actor.transform.SetPositionAndRotation(
-                    dayFourTerracePose.position + Vector3.up * actor.baseOffset, dayFourTerracePose.rotation);
-            }
-            else if (!useTerrace && onTerrace)
-            {
-                actor.transform.position = cabin;
-                actor.enabled = true;
-            }
-
-            onTerrace = useTerrace;
-        }
-
         private void MoveToStart()
         {
             if (WalksInForest)
@@ -306,10 +282,7 @@ namespace StayClose.Game.Hunter
 
         private void StartNewDay(int day)
         {
-            leftTerrace = false;
-            RefreshTerrace();
-            if (!onTerrace)
-                MoveToStart();
+            MoveToStart();
             for (int i = 0; i < chickens.Length; i++)
                 RestoreChicken(i, false);
             RefreshChickens();
@@ -319,8 +292,7 @@ namespace StayClose.Game.Hunter
             guardTime = 0f;
             lootCheckPending = false;
             lootStolen = false;
-            if (!onTerrace)
-                ResumeRoutine();
+            ResumeRoutine();
         }
 
         public static HunterController Find(Object context)
@@ -381,22 +353,17 @@ namespace StayClose.Game.Hunter
             if (data == null)
                 return;
 
-            leftTerrace = false;
-            RefreshTerrace();
             for (int i = 0; i < chickens.Length; i++)
                 RestoreChicken(i, data.missingChickens != null && data.missingChickens.Contains(i));
 
-            if (!onTerrace)
-                PlaceActor(data.position, data.rotation);
+            PlaceActor(data.position, data.rotation);
             lastKnownPosition = data.lastKnownPosition;
             pendingThefts = Mathf.Max(0, data.pendingThefts);
             lootStolen = data.lootStolen;
             suspicion = 0f;
             RefreshChickens();
 
-            if (onTerrace)
-                ChangeState(State.Sitting);
-            else if (System.Enum.TryParse(data.state, out State savedState) && savedState != State.Patrol)
+            if (System.Enum.TryParse(data.state, out State savedState) && savedState != State.Patrol)
                 ChangeState(savedState);
             else
                 ResumeRoutine();
@@ -495,7 +462,7 @@ namespace StayClose.Game.Hunter
             animator.SetBool(SeatedParameter, seated);
             animator.SetBool(AimingParameter, state == State.ChaseShoot || sequenceState != null);
             if (seated)
-                animator.transform.SetPositionAndRotation(dayFourTerracePose.position, dayFourTerracePose.rotation);
+                animator.transform.SetPositionAndRotation(seat.position, seat.rotation);
             else
                 animator.transform.SetLocalPositionAndRotation(Vector3.down, Quaternion.identity);
         }
@@ -505,12 +472,6 @@ namespace StayClose.Game.Hunter
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugPaused) { Stop(); return; }
 #endif
-            if (onTerrace)
-            {
-                CheckChickens();
-                return;
-            }
-
             if (!AgentReady || player == null || !player.isActiveAndEnabled || !player.IsAlive() ||
                 player.GetHealth() <= 0f)
             {
@@ -551,6 +512,11 @@ namespace StayClose.Game.Hunter
             bool visible = canDetect && CanSeePlayer(out close);
             if (visible && suspicion <= 0f && state != State.ChaseShoot
                 && playerMovement != null && playerMovement.IsHiddenInGrass())
+            {
+                visible = false;
+                close = false;
+            }
+            if (visible && OverlooksSneaking && playerMovement != null && playerMovement.IsCrouching())
             {
                 visible = false;
                 close = false;
@@ -612,7 +578,7 @@ namespace StayClose.Game.Hunter
                 case State.Sitting:
                 case State.Sleeping:
                     if (IsSeated)
-                        FacePoint(actor.transform.position + dayFourTerracePose.forward, delta);
+                        FacePoint(actor.transform.position + seat.forward, delta);
 
                     if (guardTime > 0f)
                     {
@@ -948,7 +914,6 @@ namespace StayClose.Game.Hunter
             lastKnownPosition = NavMesh.SamplePosition(callPosition, out NavMeshHit reachable, 4f, filter)
                 ? reachable.position : callPosition;
             ChangeState(State.InvestigateCall);
-            investigatingCall = true;
         }
 
         public Vector3 ActorPosition => actor.transform.position;
@@ -987,12 +952,6 @@ namespace StayClose.Game.Hunter
 
         private void Alarm()
         {
-            if (onTerrace)
-            {
-                leftTerrace = true;
-                RefreshTerrace();
-            }
-
             bool searchesCoop = state is State.Search or State.PostTheftSearch
                 && (lastKnownPosition - coopPoint.position).sqrMagnitude < 1f;
             if (!AgentReady || searchesCoop || state is State.ChaseShoot or State.StrongAlarm
@@ -1205,7 +1164,6 @@ namespace StayClose.Game.Hunter
             Stop();
             
             state = next;
-            investigatingCall = investigatingCall && next == State.Search;
             restPhaseLength = GetRestPhaseLength(next);
             
             age = 0f;

@@ -138,7 +138,7 @@ namespace StayClose.Game.UI
 
             return task.Id switch
             {
-                HunterLoot.StealObjectiveId or HunterLoot.TerraceObjectiveId => loot != null ? loot.transform.position : null,
+                HunterLoot.StealObjectiveId => loot != null ? loot.transform.position : null,
                 StormJourney.ReturnToDen or StormJourney.Shelter => home,
                 StormJourney.CrossLog => bridge != null && bridge.TrailEntry != null ? bridge.TrailEntry.position : null,
                 _ => task.Goal switch

@@ -62,7 +62,7 @@ namespace StayClose.Game.Cub
 
         private void Update()
         {
-            if (cub.IsLyingLow && (hunter == null || !hunter.IsInvestigatingCall))
+            if (cub.IsLyingLow && (hunter == null || !hunter.IsAgitated))
                 cub.SitUp();
 
             if (IsUnlocked && Time.time >= nextHidingSpotCheck)

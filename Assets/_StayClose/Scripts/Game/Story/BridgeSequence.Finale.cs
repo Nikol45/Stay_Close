@@ -249,7 +249,7 @@ namespace StayClose.Game.Story
             {
                 ShowShot(body.worldCenterOfMass, true);
                 motherStats.ApplyRavineInjury(lethalEnding: true);
-                hud?.SetBloodVignette(EndingSequence.InjuryVignette);
+                hud?.HideBloodVignette(true);
             }
             float t = Mathf.Clamp01(jumpTime / 0.85f);
             float release = Mathf.Clamp01(jumpTime / 0.55f);
@@ -295,7 +295,7 @@ namespace StayClose.Game.Story
             hunterActor = null;
             if (hunterAudio != null) Destroy(hunterAudio);
             hunterAudio = null;
-            if (hud != null) hud.SetBloodVignette(0f);
+            if (hud != null) hud.HideBloodVignette(false);
             bridgeShotsFired = 0;
             shotTime = -1f;
             takeoffReady = jumpRequested = jumpingToBank = reachedBank = false;
