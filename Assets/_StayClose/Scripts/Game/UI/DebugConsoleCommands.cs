@@ -68,6 +68,7 @@ namespace StayClose.Game.UI
             new Command("hunter", "hunting", "/hunter <pause | resume>", "Pozastaví alebo obnoví správanie poľovníka.", "pause resume"),
             new Command("alarm", "hunting", "/alarm coop", "Spustí sliepací poplach.", "coop"),
             new Command("trap", "hunting", "/trap <arm | reset>", "Aktivuje alebo obnoví najbližšiu pascu.", "arm reset"),
+            new Command("cooldowns", "debug", "/cooldowns reset", "Vynuluje čakanie na čuchanie a odlákanie poľovníka.", "reset"),
             new Command("storage", "den", "/storage <cooling | size> <hodnota>", "Nastaví chladenie alebo kapacitu skladu.", "cooling size", "@storage"),
             new Command("upgrade", "den", "/upgrade <vylepšenie>", "Sprístupní vybrané vylepšenie.", "cooled-storage endurance larger-storage longer-leap quiet-step soft-bed"),
             new Command("story", "story", "/story <steal | storm | bridge | ending>", "Spustí vybranú časť príbehu."),
@@ -82,7 +83,7 @@ namespace StayClose.Game.UI
         };
 
         private static readonly string[] RootCommands =
-            Split("ai checkpoint clear cub debug items set spawn story tp");
+            Split("ai checkpoint clear cooldowns cub debug items set spawn story tp");
 
         private static string[] Subcommands(string group) => group switch
         {

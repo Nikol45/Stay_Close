@@ -52,6 +52,16 @@ namespace StayClose.Game.UI
 
         internal Result Execute(string command, string arguments, GameConfig config, DebugConsole console)
         {
+            PlayerController fox = Find<PlayerController>();
+            uint foxTeleports = fox != null ? fox.TeleportVersion : 0;
+            Result result = Run(command, arguments, config, console);
+            if (fox != null && fox.TeleportVersion != foxTeleports && command != "checkpoint")
+                BringCub(fox);
+            return result;
+        }
+
+        private Result Run(string command, string arguments, GameConfig config, DebugConsole console)
+        {
             string[] args = arguments.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             string usage = DebugConsoleCommands.Usage(new[] { command, args.ElementAtOrDefault(0) ?? "" }, command);
             if (args.Length != 0 && DebugConsoleCommands.ResolveSubcommand(command, args[0]) is string action)
@@ -92,6 +102,7 @@ namespace StayClose.Game.UI
                 "storage" or "upgrade" => Upgrade(command, first, second, den, fox),
                 "bridge" when first != "ending" => Bridge(first),
                 "ending" when first == "play" => Bridge("ending"),
+                "cooldowns" when first == "reset" => ResetCooldowns(fox),
                 "checkpoint" => Checkpoint(first),
                 "fly" when fox != null && first is "on" or "off" => Fly(fox, first == "on"),
                 "status" => Result.KeepOpen(Status(first, fox, cub, clock, den, hunter)),
@@ -131,7 +142,7 @@ namespace StayClose.Game.UI
                 if (!item.IsEdible || args.Length < 2 || !Number(args[1].TrimEnd('%'), out float percent) || percent < 0 || percent > 100)
                     return Invalid;
                 foreach (var piece in pieces)
-                    piece.DebugSetFreshness(percent / 100f);
+                    piece.SetFreshness(percent / 100f);
                 if (percent == 0) container.TryRemoveRange(pieces);
                 return Result.Success($"Upravených kusov: {pieces.Length}.");
             }
@@ -201,13 +212,15 @@ namespace StayClose.Game.UI
                 "home" => den?.CheckpointWakePose,
                 "hunter" => hunter?.DebugActor,
                 "log" => Find<BridgeSequence>()?.TrailEntry,
-                "pond" => Find<FrogWaterArea>()?.transform ?? Find<WaterSource>()?.transform,
+                "pond" => NearestPond(fox),
                 "coop" => Find<CoopClosure>()?.transform,
                 "cub" => Find<CubController>()?.transform,
                 _ => null
             };
             if (anchor == null) return Missing;
             Vector3 targetPosition = anchor.position;
+            if (target == "pond" && anchor.GetComponent<WaterSource>().TryFindShore(fox.transform.position, out Vector3 shore, out _))
+                targetPosition = new Vector3(shore.x, anchor.position.y, shore.z);
             if (target is "hunter" or "cub")
                 targetPosition -= Vector3.ProjectOnPlane(anchor.forward, Vector3.up).normalized * 3f;
             if (!SpawnPoint.TryFindNavMeshPosition(targetPosition, out Vector3 position)) return Result.KeepOpen("Pri cieli chýba bezpečný bod.");
@@ -264,6 +277,32 @@ namespace StayClose.Game.UI
             if (command != "set" || args.Length != 3 || !Number(args[2], out float value)) return Invalid;
             if (args[1] is not ("health" or "hunger" or "thirst") && (!isFox || args[1] is not ("rest" or "stamina"))) return Invalid;
             return isFox ? Set(() => mother.DebugSetNeeds(args[1], value)) : Set(() => cub.DebugSetNeeds(args[1], value));
+        }
+
+        private static Transform NearestPond(PlayerController fox) =>
+            Object.FindObjectsByType<WaterSource>(FindObjectsSortMode.None)
+                .OrderBy(source => (source.transform.position - fox.transform.position).sqrMagnitude).FirstOrDefault()?.transform;
+
+        private static Result ResetCooldowns(PlayerController fox)
+        {
+            fox?.GetComponent<PlayerScent>()?.ResetCooldown();
+            Find<CubDistraction>()?.ResetCooldown();
+            return Done;
+        }
+
+        private static void BringCub(PlayerController fox)
+        {
+            var cub = Find<CubController>();
+            if (cub == null || fox.IsGuidedMovement || cub.GetStage() < CubStage.WaterTrips || !cub.GetStats().IsAlive())
+                return;
+
+            Transform mother = fox.transform;
+            Vector3 behind = mother.position - Vector3.ProjectOnPlane(mother.forward, Vector3.up).normalized * 1.2f;
+            if (!SpawnPoint.TryFindNavMeshPosition(behind, out Vector3 position))
+                return;
+
+            cub.PlaceOnGround(position, Quaternion.Euler(0f, mother.eulerAngles.y, 0f));
+            cub.StartFollowing();
         }
 
         private static Result Cub(string action, string stage)
