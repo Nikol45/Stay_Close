@@ -51,6 +51,7 @@ namespace StayClose.Game.Presentation
         private bool interactionHighlighted;
         private bool huntHighlighted;
         private bool scentVisible;
+        private float scentAlpha;
         private bool hasStarted;
         private bool hasTrackPosition;
         private bool wasEmerging;
@@ -58,6 +59,8 @@ namespace StayClose.Game.Presentation
         private Vector3 lastTrackPosition;
 
         public PreyTrackStyle TrackStyle => trackStyle;
+
+        internal PreyController Prey => scentKind == ScentKind.Prey ? prey : null;
 
         public bool CanLeaveTracks
         {
@@ -182,7 +185,13 @@ namespace StayClose.Game.Presentation
         internal void SetScentVisible(bool visible, Material material, float alpha)
         {
             scentVisible = visible && CanRevealOutline && material != null;
-            
+            if (outlineBounds != null)
+            {
+                scentAlpha = alpha;
+                RefreshInteractionOutline();
+                return;
+            }
+
             if (scentVisible && outline == null)
                 outline = new ScentOutline(sourceRenderers, material);
             
@@ -199,7 +208,8 @@ namespace StayClose.Game.Presentation
             if (outlineBounds == null)
                 return;
 
-            bool visible = isActiveAndEnabled && (interactionHighlighted || huntHighlighted);
+            bool scentOnly = scentVisible && !interactionHighlighted && !huntHighlighted;
+            bool visible = isActiveAndEnabled && (interactionHighlighted || huntHighlighted || scentVisible);
             if (visible && interactionOutline == null) {
                 if (outlineMaterial == null) {
                     Debug.LogError("ScentTarget nema priradeny material obrysu.", this);
@@ -226,9 +236,11 @@ namespace StayClose.Game.Presentation
             if (!visible)
                 return;
 
-            Color color = interactionHighlighted ? interactionColor : highlightColor;
+            Color color = interactionHighlighted ? interactionColor : huntHighlighted ? highlightColor : outlineColor;
+            if (scentOnly)
+                color.a *= scentAlpha;
             interactionOutline.startColor = interactionOutline.endColor = color;
-            interactionOutline.startWidth = interactionOutline.endWidth = outlineWidth;
+            interactionOutline.startWidth = interactionOutline.endWidth = scentOnly ? outlineWidth * 2.5f : outlineWidth;
             Vector3 half = outlineBounds.size * 0.5f + Vector3.one * 0.002f;
             for (int i = 0; i < EdgePath.Length; i++) {
                 int corner = EdgePath[i];

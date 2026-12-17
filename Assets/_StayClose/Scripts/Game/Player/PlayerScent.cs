@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using UnityEngine;
+using StayClose.Game.Animals;
 using StayClose.Game.Core;
 using StayClose.Game.Presentation;
 using StayClose.Game.Story;
@@ -24,17 +25,23 @@ namespace StayClose.Game.Player
         [Header("Material Assets")]
         [SerializeField] private Material outlineMaterial;
         [SerializeField] private Material trackMaterial;
+        [SerializeField] private Material trailMaterial;
 
         [Header("Prey Tracks")]
         [SerializeField, Range(16, 1024)] private int maximumTracks = 160;
         [SerializeField, Min(0.1f)] private float trackLifetime = 20f;
         [SerializeField, Min(0.1f)] private float trackDisplayScale = 1.35f;
-        [SerializeField, Min(0.5f)] private float guideArrivalDistance = 1.5f;
+
+        [Header("Scent Trail")]
+        [SerializeField, Min(1f)] private float trailSearchRadius = 60f;
+        [SerializeField, Min(0.5f)] private float trailArrivalDistance = 1.5f;
 
         private readonly List<ScentTarget> targets = new List<ScentTarget>();
         private PlayerController playerController;
         private GameInput gameInput;
         private ScentTrackPool tracks;
+        private ScentTrail trail;
+        private PreyController trailedPrey;
         private float revealUntil = float.NegativeInfinity;
         private float nextScentTime = float.NegativeInfinity;
         private bool cooldownHintRequested;
@@ -45,6 +52,9 @@ namespace StayClose.Game.Player
 
         public bool IsScentActive => CanUseScent() && Time.time < revealUntil;
         public float CooldownRemaining => Mathf.Max(0f, nextScentTime - Time.time);
+        public float Cooldown => Mathf.Max(revealDuration, scentCooldown);
+        public bool CanSniff => CanUseScent() && CooldownRemaining <= 0f;
+        internal void ResetCooldown() => nextScentTime = float.NegativeInfinity;
         public float CooldownHintRemaining =>
             cooldownHintRequested && CanUseScent() ? CooldownRemaining : 0f;
 
@@ -81,7 +91,7 @@ namespace StayClose.Game.Player
             return !isShuttingDown && isActiveAndEnabled && Time.timeScale > 0f &&
                 playerController != null && playerController.isActiveAndEnabled &&
                 !playerController.IsMovementLocked && gameInput != null && gameInput.GameplayEnabled &&
-                (Storm == null || !Storm.BlocksScent);
+                (Storm == null || !Storm.IsUnderway);
         }
 
         private void Update()
@@ -123,7 +133,7 @@ namespace StayClose.Game.Player
             
             EnsureTrackPool();
             
-            tracks?.ResetGuide();
+            FindPreyToTrail();
             revealUntil = now + pulseDuration;
 
             // start cooldown for activated scent
@@ -163,7 +173,49 @@ namespace StayClose.Game.Player
             }
 
             if (tracks != null)
-                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha, guideArrivalDistance);
+                tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha);
+            UpdateTrail(origin, alpha);
+        }
+
+        private void FindPreyToTrail()
+        {
+            trailedPrey = null;
+            float nearest = trailSearchRadius;
+            foreach (ScentTarget target in targets)
+            {
+                if (target == null || !CanTrail(target.Prey))
+                    continue;
+
+                float distance = Vector3.Distance(target.Prey.transform.position, transform.position);
+                if (distance > nearest)
+                    continue;
+
+                nearest = distance;
+                trailedPrey = target.Prey;
+            }
+        }
+
+        private bool CanTrail(PreyController prey)
+        {
+            if (prey == null || !prey.CanBeCaught())
+                return false;
+
+            return Vector3.Distance(prey.transform.position, transform.position) > trailArrivalDistance;
+        }
+
+        private void UpdateTrail(Vector3 origin, float alpha)
+        {
+            if (trailMaterial == null)
+                return;
+
+            if (!CanTrail(trailedPrey))
+            {
+                trail?.Hide();
+                return;
+            }
+
+            trail ??= new ScentTrail(trailMaterial);
+            trail.Show(origin, trailedPrey, alpha, Time.deltaTime);
         }
 
         public void StopScent()
@@ -185,6 +237,7 @@ namespace StayClose.Game.Player
             
             if (tracks != null)
                 tracks.HideAll();
+            trail?.Hide();
         }
 
         internal void Register(ScentTarget target)
@@ -250,6 +303,8 @@ namespace StayClose.Game.Player
                 tracks.Dispose();
             
             tracks = null;
+            trail?.Dispose();
+            trail = null;
         }
 
         private void OnDrawGizmosSelected()
