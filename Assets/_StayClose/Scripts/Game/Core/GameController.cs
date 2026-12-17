@@ -340,7 +340,7 @@ namespace StayClose.Game.Core
             catch (System.Exception exception) { Debug.LogError("Checkpoint sa nepodarilo obnovit: " + exception.Message, this); }
             if (!restored)
             {
-                yield return ShowCubFailureMenu("Checkpoint sa nepodarilo načítať.");
+                yield return ShowCubFailureMenu("Uloženie sa nepodarilo načítať.");
                 failureTransition = false;
                 yield break;
             }
@@ -356,7 +356,7 @@ namespace StayClose.Game.Core
             }
             Time.timeScale = timeScaleBeforeFailure;
             if (clock != null) clock.SetRunning(clockBeforeFailure);
-            if (!IsTraversalActive && den != null) den.WakeAtCheckpoint();
+            if (!IsTraversalActive && den != null && saveManager.WakesInDen) den.WakeAtCheckpoint();
             playerWasAlive = playerStats == null || playerStats.IsAlive();
             RefreshInputState();
         }

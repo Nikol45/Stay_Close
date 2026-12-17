@@ -35,7 +35,7 @@ namespace StayClose.Game.UI
             {
                 bool visible = index < entries.Count;
                 saveRows[index].gameObject.SetActive(visible);
-                if (visible) saveRows[index].GetComponentInChildren<Text>(true).text = SaveEntryText.Describe(entries[index], index);
+                if (visible) saveRows[index].GetComponentInChildren<Text>(true).text = SaveEntryText.Describe(entries[index]);
             }
             listMessage.text = string.IsNullOrEmpty(message) && entries.Count == 0 ? "Žiadne dostupné uloženia." : message;
             confirmation.SetActive(false);
@@ -61,7 +61,7 @@ namespace StayClose.Game.UI
         {
             if (!list.activeInHierarchy || entries == null || index < 0 || index >= entries.Count) return;
             selected = entries[index];
-            question.text = SaveEntryText.Describe(selected, index) + "\n\n"
+            question.text = SaveEntryText.Describe(selected) + "\n\n"
                 + SaveEntryText.LoadWarning(selected);
             list.SetActive(false);
             confirmation.SetActive(true);

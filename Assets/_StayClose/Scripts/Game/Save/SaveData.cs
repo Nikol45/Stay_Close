@@ -21,6 +21,7 @@ namespace StayClose.Game.Save
         public PlayerStatsSaveData playerStats;
         public PlayerMovementSaveData playerMovement;
         public RavineCheckpoint ravineCheckpoint;
+        public bool outsideDen;
         public PlayerStatsSaveData ravineEntryPlayerStats;
         public CubStatsSaveData ravineEntryCubStats;
         public bool hasCub;
@@ -42,6 +43,9 @@ namespace StayClose.Game.Save
         public PreySaveData prey;
         public StorySaveData story;
         public HunterSaveData hunter;
+        public TrapSaveData traps;
+
+        internal bool WakesInDen => !outsideDen && ravineCheckpoint == RavineCheckpoint.None;
     }
 
     [Serializable]
@@ -53,7 +57,7 @@ namespace StayClose.Game.Save
     }
 
     public enum RavineCheckpoint { None, Entrance, Midpoint, Takeoff }
-    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint, RavineTakeoff }
+    public enum SaveKind { Manual, Morning, Recovery, RavineEntrance, RavineMidpoint, RavineTakeoff, HunterCabin, LootTheft, LootFirstPortion, LootStolen }
 
     // save summaries are used in the list while SaveData holds the full game state
     public sealed class SaveEntry
@@ -231,6 +235,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class TrapSaveData
     {
+        public List<Vector3> sprung = new List<Vector3>();
     }
 
     [Serializable]

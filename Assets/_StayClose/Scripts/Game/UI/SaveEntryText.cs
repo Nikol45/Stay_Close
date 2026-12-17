@@ -8,10 +8,9 @@ namespace StayClose.Game.UI
 {
     public static class SaveEntryText
     {
-        // the index follows display order, with newest manual saves first
-        public static string Describe(SaveEntry entry, int index)
+        public static string Describe(SaveEntry entry)
         {
-            return Name(entry.Kind, index) + "\n" + DayProgression.WeekLabel(entry.Day) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
+            return Name(entry.Kind) + "\n" + DayProgression.WeekLabel(entry.Day) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
         }
 
         public static string LoadWarning(SaveEntry entry)
@@ -30,19 +29,18 @@ namespace StayClose.Game.UI
             return (minutes / 60).ToString("00") + ":" + (minutes % 60).ToString("00");
         }
 
-        private static string Name(SaveKind kind, int index)
+        private static string Name(SaveKind kind)
         {
             if (kind == SaveKind.RavineEntrance) return "Roklina - vstup na kmeň";
             if (kind == SaveKind.RavineMidpoint) return "Roklina - stred kmeňa";
             if (kind == SaveKind.RavineTakeoff) return "Roklina - odraz";
-            if (kind == SaveKind.Morning) return "Checkpoint pri brlohu";
+            if (kind == SaveKind.Morning) return "Uloženie pri brlohu";
+            if (kind == SaveKind.HunterCabin) return "Pri chatke poľovníka";
+            if (kind == SaveKind.LootTheft) return "Začiatok krádeže úlovku";
+            if (kind == SaveKind.LootFirstPortion) return "Po ukradnutí 1. porcie úlovku";
+            if (kind == SaveKind.LootStolen) return "Po ukradnutí celého úlovku";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
-            return index switch
-            {
-                0 => "Posledné uloženie",
-                1 => "Predchádzajúce uloženie",
-                _ => "Staršie uloženie"
-            };
+            return "Uloženie";
         }
 
         private static string RealTime(long ticks)

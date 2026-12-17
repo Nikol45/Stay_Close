@@ -21,7 +21,6 @@ namespace StayClose.Game.UI
         {
             Hidden,
             Home,
-            Continue,
             Settings,
             Controls,
             Saves
@@ -31,16 +30,12 @@ namespace StayClose.Game.UI
         [SerializeField] private MenuMode mode;
         [SerializeField] private GameObject menuRoot;
         [SerializeField] private GameObject homePanel;
-        [SerializeField] private GameObject continuePanel;
         [SerializeField] private GameObject settingsPanel;
-        [SerializeField] private RectTransform checkpointSlot;
         [SerializeField] private PauseSavePanel pauseSaves;
-        private Button checkpointButton;
-        private RectTransform checkpointConfirmation;
+        [SerializeField] private Button continueButton;
 
         [Header("Výber klávesnicou")]
         [SerializeField] private Button homeSelection;
-        [SerializeField] private Button continueSelection;
         [SerializeField] private Button settingsSelection;
 
         private EventSystem eventSystem;
@@ -110,8 +105,12 @@ namespace StayClose.Game.UI
 
         public void ShowMainMenu()
         {
-            if (mode == MenuMode.MainMenu)
-                ShowPanel(Panel.Home);
+            if (mode != MenuMode.MainMenu)
+                return;
+
+            if (continueButton != null)
+                continueButton.interactable = HasCheckpoint;
+            ShowPanel(Panel.Home);
         }
 
         public void ShowPauseMenu()
@@ -137,63 +136,16 @@ namespace StayClose.Game.UI
                 gameController.StartNewGame();
         }
 
-        public void ShowCheckpointSelection()
+        public void ContinueGame()
         {
-            if (mode == MenuMode.MainMenu && currentPanel == Panel.Home && continuePanel != null)
-            {
-                RefreshCheckpointButton();
-                ShowPanel(Panel.Continue);
-                if (checkpointButton != null && checkpointButton.interactable && eventSystem != null)
-                    eventSystem.SetSelectedGameObject(checkpointButton.gameObject);
-            }
+            if (mode != MenuMode.MainMenu || currentPanel != Panel.Home || !HasCheckpoint)
+                return;
+
+            savePreview.ShowPreview(true);
+            gameController.ContinueGame();
         }
 
-        private void RefreshCheckpointButton()
-        {
-            if (checkpointSlot == null) return;
-            if (checkpointButton == null)
-            {
-                Font font = homeSelection != null ? homeSelection.GetComponentInChildren<Text>().font
-                    : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                checkpointButton = UIFactory.Button(checkpointSlot, font, "", Vector2.zero,
-                    checkpointSlot.sizeDelta, ContinueFromCheckpoint, 18);
-            }
-            SaveData data = null;
-            bool available = savePreview != null && savePreview.TryGetCheckpoint(out data);
-            checkpointButton.interactable = available;
-            checkpointButton.GetComponentInChildren<Text>().text =
-                available
-                    ? SaveEntryText.Describe(SaveManager.DescribeCheckpoint(data), 0)
-                    : "Checkpoint nie je dostupný.";
-        }
-
-        private void ContinueFromCheckpoint()
-        {
-            if (mode != MenuMode.MainMenu || currentPanel != Panel.Continue
-                || !savePreview.TryGetCheckpoint(out SaveData data)) return;
-            if (checkpointConfirmation != null) return;
-
-            Font font = checkpointButton.GetComponentInChildren<Text>().font;
-            checkpointConfirmation = UIFactory.Box("CheckpointConfirmation", continuePanel.transform,
-                Vector2.zero, new Vector2(560, 300), UIFactory.WindowColor);
-            UIFactory.Label(checkpointConfirmation, font,
-                SaveEntryText.Describe(SaveManager.DescribeCheckpoint(data), 0) + "\n\n"
-                + SaveEntryText.LoadWarning(SaveManager.DescribeCheckpoint(data)),
-                new Vector2(0, 40), new Vector2(520, 200), 20);
-            Button cancel = UIFactory.Button(checkpointConfirmation, font, "Späť",
-                new Vector2(-125, -105), new Vector2(220, 48), CloseCheckpointConfirmation);
-            UIFactory.Button(checkpointConfirmation, font, "Načítať",
-                new Vector2(125, -105), new Vector2(220, 48), gameController.ContinueGame);
-            eventSystem?.SetSelectedGameObject(cancel.gameObject);
-        }
-
-        private void CloseCheckpointConfirmation()
-        {
-            if (checkpointConfirmation == null) return;
-            Destroy(checkpointConfirmation.gameObject);
-            checkpointConfirmation = null;
-            eventSystem?.SetSelectedGameObject(checkpointButton.gameObject);
-        }
+        private bool HasCheckpoint => savePreview != null && savePreview.TryGetCheckpoint(out _);
 
         public void ShowSettings()
         {
@@ -238,11 +190,6 @@ namespace StayClose.Game.UI
 
         public void Back()
         {
-            if (checkpointConfirmation != null)
-            {
-                CloseCheckpointConfirmation();
-                return;
-            }
             switch (currentPanel)
             {
                 case Panel.Hidden:
@@ -252,7 +199,6 @@ namespace StayClose.Game.UI
                     if (mode == MenuMode.PauseMenu)
                         ResumeGame();
                     break;
-                case Panel.Continue:
                 case Panel.Settings:
                 case Panel.Controls:
                     ShowPanel(Panel.Home);
@@ -276,10 +222,7 @@ namespace StayClose.Game.UI
             }
 
             currentPanel = panel;
-            if (mode == MenuMode.MainMenu) savePreview?.ShowPreview(panel == Panel.Continue);
             homePanel.SetActive(panel == Panel.Home);
-            if (continuePanel != null)
-                continuePanel.SetActive(panel == Panel.Continue);
             settingsPanel.SetActive(panel == Panel.Settings);
             if (controls != null && controls.Root != null)
                 controls.Root.SetActive(panel == Panel.Controls);
@@ -312,7 +255,6 @@ namespace StayClose.Game.UI
         private void LateUpdate()
         {
             GameObject panel = currentPanel == Panel.Home ? homePanel
-                : currentPanel == Panel.Continue ? continuePanel
                 : currentPanel == Panel.Settings ? settingsPanel : null;
             if (panel == null) return;
             foreach (Transform block in panel.transform)
@@ -325,8 +267,6 @@ namespace StayClose.Game.UI
             {
                 case Panel.Home:
                     return homeSelection;
-                case Panel.Continue:
-                    return continueSelection;
                 case Panel.Settings:
                     return settingsSelection;
                 case Panel.Controls:
