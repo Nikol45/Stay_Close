@@ -196,7 +196,6 @@ namespace StayClose.Game.Story
         private void Initialize()
         {
             if (initialized || !enabled) return;
-            RefreshShotWarning(0);
             BoxCollider entranceTrigger = GetComponent<BoxCollider>();
             if (mother == null) SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother);
             if (cubStats == null) SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
@@ -361,6 +360,7 @@ namespace StayClose.Game.Story
             if (canvas == null && hud != null) canvas = hud.GetComponentInParent<Canvas>(true);
             if (canvas != null && balanceHUD == null)
                 balanceHUD = new BridgeBalanceHUD(canvas.rootCanvas, inventory != null ? inventory.UIFont : null);
+            BeginCubCrossing();
             return true;
         }
 
@@ -381,7 +381,11 @@ namespace StayClose.Game.Story
                     && checkpoint != RavineCheckpoint.Takeoff))
                 return false;
             float t = ProgressAt(checkpoint);
-            if (!TryGetSupport(PathPoint(t), out RaycastHit support)) return false;
+            bool logHidden = !logCollider.enabled;
+            if (logHidden) logCollider.enabled = true;
+            bool supported = TryGetSupport(PathPoint(t), out RaycastHit support);
+            if (logHidden) logCollider.enabled = false;
+            if (!supported) return false;
             pose = new PlayerMovementSaveData
             {
                 position = support.point + Vector3.up * (surfaceOffset - mother.GuidedFootOffset),
@@ -427,6 +431,7 @@ namespace StayClose.Game.Story
                 reachedBank = true;
                 takeoffReady = false;
                 var camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
+                ReleaseCrossingCub();
                 ending.Play(gameController, mother, cubStats, camera, farBank, jumpLanding, jumpRotation, hud);
             }
             return true;
@@ -460,7 +465,6 @@ namespace StayClose.Game.Story
         {
             EndTakeoffSlowMotion();
             EndShotSlowMotion();
-            RefreshShotWarning(0);
             falling = true;
             fallTime = 0f;
             balanceHUD?.Refresh(false, Balance);
@@ -498,6 +502,7 @@ namespace StayClose.Game.Story
             if (Time.timeScale <= 0f || !gameInput.TraversalEnabled) return;
 
             float dt = Time.fixedDeltaTime;
+            UpdateCrossingCub(dt);
             if (AdvanceFinale(dt)) return;
             if (!aligning && !dropStarted && progress >= dropProgress) BeginLogDrop();
             if (dropping)
@@ -555,6 +560,7 @@ namespace StayClose.Game.Story
             dropTime = 0f;
             ClearBalanceInput();
             PlayDropEffects();
+            PlayCubSlip();
         }
 
         private static void GetRaisedPose(Vector3 position, Quaternion rotation, Vector3 pivot, float degrees,
@@ -887,10 +893,6 @@ namespace StayClose.Game.Story
             }
             bool visible = inputEnabled && !jumpingToBank && !reachedBank && !IsHunterView;
             balanceHUD?.Refresh(visible, Balance, takeoffReady, ShotWarningSide != 0 ? shotZone : Vector2.zero);
-            if (inputEnabled && jumpingToBank && !reachedBank && jumpTime < JumpShotTime)
-                RefreshShotWarning(1, jumpTime / JumpShotTime);
-            else
-                RefreshShotWarning(visible ? ShotWarningSide : 0, ShotWarningProgress);
         }
 
         private void ClearBalanceInput()
@@ -946,6 +948,7 @@ namespace StayClose.Game.Story
             }
             if (motherStats != null) motherStats.SetSequenceNeedsFrozen(false);
             if (cubStats != null) cubStats.SetSequenceNeedsFrozen(false);
+            ReleaseCrossingCub();
             if (restoreEntryStats)
             {
                 if (motherStats != null && entryPlayerStats != null) motherStats.RestoreState(entryPlayerStats);

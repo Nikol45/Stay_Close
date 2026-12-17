@@ -15,25 +15,6 @@ namespace StayClose.Game.Story
         [SerializeField] private AudioClip hunterCall, hunterShot;
         [SerializeField, Range(0.6f, 0.98f)] private float hunterProgress = 0.73f;
 
-        [Header("Shot Warning UI")]
-        [SerializeField] private RectTransform shotWarningFrame;
-        [SerializeField] private Animation shotWarningFlight;
-
-        private void RefreshShotWarning(int side, float progress = 0f)
-        {
-            if (shotWarningFrame == null) return;
-            bool visible = side != 0 && shotWarningFlight != null && shotWarningFlight.clip != null;
-            if (shotWarningFrame.gameObject.activeSelf != visible)
-                shotWarningFrame.gameObject.SetActive(visible);
-            if (!visible) return;
-
-            shotWarningFrame.anchorMin = shotWarningFrame.anchorMax =
-                new Vector2(side > 0 ? 1f : 0f, shotWarningFrame.anchorMin.y);
-            shotWarningFrame.localScale = new Vector3(-side, 1f, 1f);
-            AnimationClip clip = shotWarningFlight.clip;
-            clip.SampleAnimation(shotWarningFlight.gameObject, Mathf.Clamp01(progress) * clip.length);
-        }
-
         private const float HunterViewDuration = 1.2f;
         private const float ShotSlowScale = 0.6f;
         private const float HunterShotDelay = 1.2f * ShotSlowScale;
@@ -42,6 +23,7 @@ namespace StayClose.Game.Story
         private float ShotWarningProgress => Mathf.Clamp01((shotTime - ShotWarningStart) / HunterShotDelay);
         private const float HunterShotGap = 2.1f;
         private const float JumpShotTime = 0.32f;
+        private const float TakeoffDriftSpeed = 0.64f;
         [SerializeField, Range(1, 99)] private int shotZoneWidthPercent = 30;
         private Vector2 shotZone;
         private int shotZoneSide;
@@ -127,13 +109,12 @@ namespace StayClose.Game.Story
                     jumpRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(jumpLanding - jumpStart, Vector3.up));
                     jumpingToBank = true;
                     jumpTime = 0f;
-                    RefreshShotWarning(1, 0f);
                     PlayHunterCue(hunterShot);
                     return true;
                 }
             }
             float direction = Balance < 0f ? -1f : 1f;
-            Balance = Mathf.Clamp(Balance + direction * 0.72f * dt, -1f, 1f);
+            Balance = Mathf.Clamp(Balance + direction * TakeoffDriftSpeed * dt, -1f, 1f);
             mother.GuidedLeanAngle = GetBodyLeanAngle(Balance);
             mother.MoveGuided(body.position, body.rotation, 0f, false);
             if (Mathf.Abs(Balance) >= 1f) StartFall(direction);
@@ -199,6 +180,8 @@ namespace StayClose.Game.Story
             bridgeShotsFired++;
             float cursor = Mathf.InverseLerp(-1f, 1f, Balance);
             bool hit = cursor >= shotZone.x && cursor <= shotZone.y;
+            Vector3 passing = body.rotation * Vector3.right * (incomingSide * 0.5f);
+            ShowShot(hit ? body.worldCenterOfMass : body.worldCenterOfMass + passing, hit);
             RollShotZone(bridgeShotsFired == 1 ? -incomingSide : 0);
             if (!hit) return;
 
@@ -212,6 +195,12 @@ namespace StayClose.Game.Story
             dropRecoveryTime = Mathf.Max(dropRecoveryTime, 0.8f);
         }
 
+        private void ShowShot(Vector3 target, bool hits)
+        {
+            if (sequenceHunter != null)
+                sequenceHunter.ShowShot(target, hits);
+        }
+
         private void PlayHunterCue(AudioClip clip)
         {
             if (clip == null) return;
@@ -221,6 +210,13 @@ namespace StayClose.Game.Story
         }
 
         private bool TryGetLanding(out Vector3 landing)
+        {
+            bool found = TryFindBankEdge(out landing);
+            landing += Vector3.up * (surfaceOffset - mother.GuidedFootOffset);
+            return found;
+        }
+
+        private bool TryFindBankEdge(out Vector3 ground)
         {
             Vector3 edge = PathPoint(1f);
             Vector3 heading = PathHeading(1f);
@@ -232,10 +228,10 @@ namespace StayClose.Game.Story
                     || Mathf.Abs(inland.point.y - hit.point.y) > 0.4f)
                     continue;
 
-                landing = hit.point + Vector3.up * (surfaceOffset - mother.GuidedFootOffset);
+                ground = hit.point;
                 return true;
             }
-            landing = default;
+            ground = default;
             return false;
         }
 
@@ -251,9 +247,9 @@ namespace StayClose.Game.Story
             jumpTime += dt;
             if (previousTime < JumpShotTime && jumpTime >= JumpShotTime)
             {
-                RefreshShotWarning(0);
+                ShowShot(body.worldCenterOfMass, true);
                 motherStats.ApplyRavineInjury(lethalEnding: true);
-                hud?.SetBloodVignette(0.95f);
+                hud?.SetBloodVignette(EndingSequence.InjuryVignette);
             }
             float t = Mathf.Clamp01(jumpTime / 0.85f);
             float release = Mathf.Clamp01(jumpTime / 0.55f);
@@ -268,7 +264,9 @@ namespace StayClose.Game.Story
             takeoffReady = false;
             balanceHUD?.Refresh(false, Balance);
             finaleCamera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
-            if (ending != null) ending.Play(gameController, mother, cubStats, finaleCamera, farBank, jumpLanding, jumpRotation, hud);
+            bool cubWaiting = cubOnBank;
+            ReleaseCrossingCub();
+            if (ending != null) ending.Play(gameController, mother, cubStats, finaleCamera, farBank, jumpLanding, jumpRotation, hud, cubWaiting);
         }
 
         private void EndTakeoffSlowMotion()
@@ -288,17 +286,16 @@ namespace StayClose.Game.Story
 
         private void ResetFinale()
         {
-            RefreshShotWarning(0);
             EndTakeoffSlowMotion();
             EndShotSlowMotion();
             impactSlipTime = 0f;
-            finaleCamera?.ClearStoryView();
-            sequenceHunter?.EndRavineSequence();
+            if (finaleCamera != null) finaleCamera.ClearStoryView();
+            if (sequenceHunter != null) sequenceHunter.EndRavineSequence();
             sequenceHunter = null;
             hunterActor = null;
             if (hunterAudio != null) Destroy(hunterAudio);
             hunterAudio = null;
-            hud?.SetBloodVignette(0f);
+            if (hud != null) hud.SetBloodVignette(0f);
             bridgeShotsFired = 0;
             shotTime = -1f;
             takeoffReady = jumpRequested = jumpingToBank = reachedBank = false;

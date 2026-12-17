@@ -13,6 +13,21 @@ namespace StayClose.Game.Story
 {
     public class EndingSequence : MonoBehaviour
     {
+        internal const float InjuryVignette = 0.4f;
+        private const int LastStepCount = 3;
+        private static readonly Vector3 CubFaceHeight = Vector3.up * 0.27f;
+
+        private const float FaintingBlur = 0.024f;
+        private const float FaintingDuration = 10f;
+        private static readonly int OpenProperty = Shader.PropertyToID("_Open");
+
+        [SerializeField] private Material bloodMaterial;
+        [SerializeField] private Material eyelidMaterial;
+        [SerializeField] private Material blurMaterial;
+
+        private Material eyelids;
+        private BlurredVision vision;
+
         private Transform cubHead;
         private Vector3 motherEye;
         private float gazeWeight;
@@ -31,14 +46,14 @@ namespace StayClose.Game.Story
         }
 
         internal void Play(GameController game, PlayerController mother, CubStats cub, PlayerCamera camera,
-            TerrainCollider terrain, Vector3 landing, Quaternion facing, GameHUD hud)
+            TerrainCollider terrain, Vector3 landing, Quaternion facing, GameHUD hud, bool cubWaiting = false)
         {
             game.BeginDemoEnding();
-            StartCoroutine(Farewell(game, mother, cub, camera, terrain, landing, facing, hud));
+            StartCoroutine(Farewell(game, mother, cub, camera, terrain, landing, facing, hud, cubWaiting));
         }
 
         private IEnumerator Farewell(GameController game, PlayerController mother, CubStats cub, PlayerCamera camera,
-            TerrainCollider terrain, Vector3 landing, Quaternion facing, GameHUD hud)
+            TerrainCollider terrain, Vector3 landing, Quaternion facing, GameHUD hud, bool cubWaiting)
         {
             Vector3 forward = facing * Vector3.forward;
             Vector3 cubOffset = facing * new Vector3(0.26f, 0f, 1.4f);
@@ -54,68 +69,69 @@ namespace StayClose.Game.Story
             if (tilt != null) tilt.enabled = false;
             Animator motherAnimator = mother.GetComponentInChildren<Animator>();
             Transform rig = motherAnimator != null ? motherAnimator.transform.Find("FoxRig") : null;
+            Quaternion rigRotation = rig != null ? rig.localRotation : Quaternion.identity;
 
             Vector3 position = landing;
-            if (cub != null) cub.transform.SetPositionAndRotation(GroundAt(terrain, position + cubOffset), facing);
 
             if (rig != null)
             {
-                Quaternion restingRotation = rig.localRotation;
                 const float shakeDuration = 0.38f;
                 for (float elapsed = 0f; elapsed < shakeDuration; elapsed += Time.deltaTime)
                 {
                     float phase = elapsed / shakeDuration;
                     float roll = 6f * Mathf.Sin(phase * 4f * Mathf.PI) * (1f - phase);
-                    rig.localRotation = Quaternion.AngleAxis(roll, Vector3.forward) * restingRotation;
+                    rig.localRotation = Quaternion.AngleAxis(roll, Vector3.forward) * rigRotation;
                     yield return null;
                 }
-                rig.localRotation = restingRotation;
+                rig.localRotation = rigRotation;
             }
 
-            const float stepDuration = 0.94f;
-            const float stepDistance = 0.24f;
-            cubMovement?.SetWalking(true);
-            for (int step = 0; step < 3; step++)
+            if (cub != null)
             {
-                for (float elapsed = 0f; elapsed < stepDuration; elapsed += Time.deltaTime)
+                if (!cubWaiting)
+                    yield return CubJumpsAcross(cub.transform, cubMovement, terrain, landing, facing);
+                yield return CubRunsTo(cub.transform, cubMovement, terrain, GroundAt(terrain, position + cubOffset), facing);
+            }
+
+            cubMovement?.SetWalking(true);
+            for (int step = 0; step < LastStepCount; step++)
+            {
+                float weakness = step / (LastStepCount - 1f);
+                Vector3 start = position;
+                Vector3 end = GroundAt(terrain, start + forward * Mathf.Lerp(0.26f, 0.16f, weakness));
+                float duration = Mathf.Lerp(1.3f, 2.1f, weakness);
+                float covered = 0f;
+                DropBlood(terrain, start);
+                for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
                 {
-                    float t = elapsed / stepDuration;
-                    float stride = Mathf.SmoothStep(0f, 1f, t);
-                    position = GroundAt(terrain, landing + forward * ((step + stride) * stepDistance));
-                    mother.MoveGuided(position, facing, stepDistance / stepDuration, true);
+                    float next = Limp(elapsed / duration);
+                    float speed = (next - covered) * Vector3.Distance(start, end) / Mathf.Max(Time.deltaTime, 0.001f);
+                    covered = next;
+                    position = GroundAt(terrain, Vector3.Lerp(start, end, covered));
+                    mother.MoveGuided(position, facing, speed, true);
+                    if (rig != null)
+                        rig.localRotation = Quaternion.AngleAxis(Stagger(elapsed / duration, step), Vector3.forward) * rigRotation;
                     if (cub != null) cub.transform.SetPositionAndRotation(GroundAt(terrain, position + cubOffset), facing);
                     yield return null;
                 }
+                position = end;
+                DropBlood(terrain, Vector3.Lerp(start, end, 0.6f));
             }
-            position = GroundAt(terrain, landing + forward * (3 * stepDistance));
-            if (cub != null) cub.transform.SetPositionAndRotation(GroundAt(terrain, position + cubOffset), facing);
             mother.MoveGuided(position, facing, 0f, false);
             if (cubMovement != null) cubMovement.SetWalking(false);
 
-            if (rig != null)
-            {
-                Quaternion initial = rig.localRotation;
-                Vector3 initialPosition = rig.localPosition;
-                for (float elapsed = 0f; elapsed < 0.55f; elapsed += Time.deltaTime)
-                {
-                    float t = Mathf.SmoothStep(0f, 1f, elapsed / 0.55f);
-                    rig.SetLocalPositionAndRotation(initialPosition + Vector3.up * (0.1f * t),
-                        Quaternion.AngleAxis(88f * t, Vector3.forward) * initial);
-                    yield return null;
-                }
-                rig.SetLocalPositionAndRotation(initialPosition + Vector3.up * 0.1f,
-                    Quaternion.AngleAxis(88f, Vector3.forward) * initial);
-            }
+            if (motherAnimator != null)
+                yield return Collapse(motherAnimator, rig, rigRotation);
+            DropBlood(terrain, position);
 
             Vector3 eye = position + forward * 0.36f + Vector3.up * 0.19f;
             if (cub != null)
             {
-                Vector3 close = position + facing * new Vector3(0.16f, 0f, 0.92f);
+                Vector3 close = position + facing * new Vector3(0.12f, 0f, 1.3f);
                 yield return BringCubCloser(cub.transform, cubMovement, camera, terrain, eye, close);
                 motherEye = eye;
                 gazeWeight = 0f;
-                Animator cubAnimator = cub.GetComponentInChildren<Animator>();
-                cubHead = cubAnimator != null ? cubAnimator.transform.Find("FoxRig/RootBone/Pelvis/Chest/Neck/Head") : null;
+                cubHead = cubMovement != null ? cubMovement.Head : null;
             }
             else
             {
@@ -130,18 +146,24 @@ namespace StayClose.Game.Story
             if (canvas != null)
             {
                 RectTransform overlay = UIFactory.Overlay("Demo Ending", canvas.rootCanvas.transform, Color.clear);
-                RectTransform upper = UIFactory.Overlay("Upper Eyelid", overlay, Color.black);
-                RectTransform lower = UIFactory.Overlay("Lower Eyelid", overlay, Color.black);
+                CreateEyes(overlay, canvas.rootCanvas);
                 overlay.SetAsLastSibling();
-                yield return AnimateEyes(upper, lower, 0f, 1f, 0.55f, accelerate: true);
-                yield return AnimateEyes(upper, lower, 1f, 0f, 0.13f);
-                yield return new WaitForSeconds(0.45f);
+                StartCoroutine(LoseFocus());
+                yield return new WaitForSeconds(1f);
+                yield return AnimateEyes(1f, 0f, 0.8f);
+                yield return AnimateEyes(0f, 1f, 0.6f);
+                yield return new WaitForSeconds(1.4f);
                 cubMovement?.PlayFarewellPose(tiltHead: true);
-                yield return AnimateEyes(upper, lower, 0f, 1f, 1.2f);
+                yield return AnimateEyes(1f, 0f, 1.1f);
+                yield return new WaitForSeconds(0.35f);
+                yield return AnimateEyes(0f, 0.85f, 0.9f);
+                yield return new WaitForSeconds(1.4f);
+                yield return AnimateEyes(0.85f, 0f, 2.6f);
                 cubHead = null;
+                if (vision != null) Destroy(vision.gameObject);
                 hud?.SetBloodVignette(0f);
                 Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                var line = UIFactory.Label(overlay, font, "Bola si dobrou matkou", Vector2.zero, new Vector2(540f, 60f), 32);
+                var line = UIFactory.Label(overlay, font, "Bola si dobrou matkou.", Vector2.zero, new Vector2(540f, 60f), 32);
                 yield return new WaitForSeconds(2.8f);
                 line.gameObject.SetActive(false);
                 skipFill = ShowCredits(overlay, font, out creditList, out creditTravel);
@@ -196,19 +218,18 @@ namespace StayClose.Game.Story
                 y -= 27f;
             }
 
-            AddSection("DESIGN & STORY",
-                "Game Design · Svetlana Pivarčiová",
-                "Story · Nikol Maljarová, Svetlana Pivarčiová",
-                "Level Design · Yana Ishchenko");
-            AddSection("ART & ANIMATION",
-                "Environment Art & UI Art · Yana Ishchenko",
-                "Character Art & Animation · Ingrid Lányiová");
-            AddSection("PROGRAMMING",
-                "Gameplay Programming & Integration · Nikol Maljarová",
-                "Gameplay & UI Programming · Svetlana Pivarčiová",
-                "AI Programming · Jakub Petrík",
-                "Windows Build · Nikol Maljarová");
-            AddSection("PLAYTESTING", "Yana Ishchenko", "Ingrid Lányiová", "Nikol Maljarová",
+            AddSection("DIZAJN A PRÍBEH",
+                "Herný dizajn · Svetlana Pivarčiová",
+                "Príbeh · Nikol Maljarová, Svetlana Pivarčiová",
+                "Dizajn sveta · Yana Ishchenko");
+            AddSection("GRAFIKA A ANIMÁCIE",
+                "Grafika prostredia a rozhrania · Yana Ishchenko",
+                "Grafika postáv a animácie · Ingrid Lányiová");
+            AddSection("PROGRAMOVANIE",
+                "Programovanie pohybu, spánku, vylepšení a mláďaťa · Nikol Maljarová",
+                "Programovanie inventára, lovu, kamery a rozhrania · Svetlana Pivarčiová",
+                "Programovanie umelej inteligencie, pascí a príbehu · Jakub Petrík");
+            AddSection("TESTOVANIE", "Yana Ishchenko", "Ingrid Lányiová", "Nikol Maljarová",
                 "Jakub Petrík", "Svetlana Pivarčiová");
             AddLine("FIIT STU · VŠMU", y - 6f, 21, FontStyle.Bold);
 
@@ -252,6 +273,98 @@ namespace StayClose.Game.Story
             return Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f);
         }
 
+        private static IEnumerator CubJumpsAcross(Transform cub, CubController movement, TerrainCollider terrain,
+            Vector3 landing, Quaternion facing)
+        {
+            Vector3 start = cub.position;
+            Vector3 touchdown = GroundAt(terrain, landing + facing * new Vector3(0.45f, 0f, -0.25f));
+            Vector3 flight = Vector3.ProjectOnPlane(touchdown - start, Vector3.up);
+            if (flight.sqrMagnitude > 36f || flight.sqrMagnitude < 0.01f)
+            {
+                cub.SetPositionAndRotation(touchdown, facing);
+                yield break;
+            }
+
+            Quaternion jumpFacing = Quaternion.LookRotation(flight);
+            const float jumpDuration = 0.7f;
+            movement?.BeginLeapPose();
+            for (float elapsed = 0f; elapsed < jumpDuration; elapsed += Time.deltaTime)
+            {
+                float t = elapsed / jumpDuration;
+                cub.SetPositionAndRotation(Vector3.Lerp(start, touchdown, t) + Vector3.up * (0.6f * 4f * t * (1f - t)), jumpFacing);
+                movement?.PlayLeapFlight(t);
+                yield return null;
+            }
+            cub.SetPositionAndRotation(touchdown, jumpFacing);
+        }
+
+        private static IEnumerator CubRunsTo(Transform cub, CubController movement, TerrainCollider terrain,
+            Vector3 destination, Quaternion facing)
+        {
+            Vector3 start = cub.position;
+            Vector3 way = Vector3.ProjectOnPlane(destination - start, Vector3.up);
+            Quaternion runFacing = way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : facing;
+            const float runDuration = 0.6f;
+            movement?.PlayRunning();
+            for (float elapsed = 0f; elapsed < runDuration; elapsed += Time.deltaTime)
+            {
+                float t = elapsed / runDuration;
+                Vector3 point = GroundAt(terrain, Vector3.Lerp(start, destination, Mathf.SmoothStep(0f, 1f, t)));
+                cub.SetPositionAndRotation(point, Quaternion.Slerp(runFacing, facing, t * t));
+                yield return null;
+            }
+            cub.SetPositionAndRotation(destination, facing);
+        }
+
+        private static float Limp(float progress) => progress < 0.35f
+            ? Mathf.SmoothStep(0f, 0.6f, progress / 0.35f)
+            : Mathf.SmoothStep(0.6f, 1f, (progress - 0.65f) / 0.35f);
+
+        private static float Stagger(float progress, int step)
+        {
+            float side = step % 2 == 0 ? 1f : -1f;
+            return side * (3f + step * 2f) * Mathf.Sin(progress * Mathf.PI) + 0.8f * Mathf.Sin(progress * 14f * Mathf.PI);
+        }
+
+        private static IEnumerator Collapse(Animator animator, Transform rig, Quaternion rigRotation)
+        {
+            const float duration = 4.2f;
+            ActorAnimation.BlendToAction(animator, ActorAnimation.LayDownState, 0.35f);
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+            {
+                float progress = elapsed / duration;
+                animator.speed = Mathf.Lerp(0.35f, 1.7f, Mathf.PerlinNoise1D(elapsed * 2.2f));
+                if (rig != null)
+                    rig.localRotation = Quaternion.AngleAxis(2.5f * Mathf.Sin(elapsed * 11f) * (1f - progress), Vector3.forward) * rigRotation;
+                yield return null;
+            }
+            animator.speed = 1f;
+            if (rig != null)
+                rig.localRotation = rigRotation;
+        }
+
+        private void DropBlood(TerrainCollider terrain, Vector3 point)
+        {
+            if (bloodMaterial == null || terrain == null)
+                return;
+
+            for (int i = 0; i < 3; i++)
+            {
+                Vector2 offset = Random.insideUnitCircle * 0.14f;
+                var ray = new Ray(point + new Vector3(offset.x, 2f, offset.y), Vector3.down);
+                if (!terrain.Raycast(ray, out RaycastHit ground, 4f))
+                    continue;
+
+                GameObject drop = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                drop.name = "Blood Drop";
+                Destroy(drop.GetComponent<Collider>());
+                drop.transform.SetPositionAndRotation(ground.point + ground.normal * 0.012f,
+                    Quaternion.LookRotation(-ground.normal) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
+                drop.transform.localScale = Vector3.one * Random.Range(0.025f, 0.075f);
+                drop.GetComponent<MeshRenderer>().sharedMaterial = bloodMaterial;
+            }
+        }
+
         private static IEnumerator BringCubCloser(Transform cub, CubController movement, PlayerCamera camera,
             TerrainCollider terrain, Vector3 eye, Vector3 destination)
         {
@@ -266,32 +379,51 @@ namespace StayClose.Game.Story
                 Vector3 point = GroundAt(terrain, Vector3.Lerp(start, destination, Mathf.SmoothStep(0f, 1f, progress)));
                 Quaternion facing = Quaternion.Slerp(initialFacing, towardMother, Mathf.Clamp01(elapsed / 0.35f));
                 cub.SetPositionAndRotation(point, facing);
-                camera?.ShowStoryView(eye, Quaternion.LookRotation(point + Vector3.up * 0.18f - eye));
+                camera?.ShowStoryView(eye, Quaternion.LookRotation(point + CubFaceHeight - eye));
                 yield return null;
             }
 
             Vector3 end = GroundAt(terrain, destination);
             cub.SetPositionAndRotation(end, towardMother);
-            camera?.ShowStoryView(eye, Quaternion.LookRotation(end + Vector3.up * 0.18f - eye));
+            camera?.ShowStoryView(eye, Quaternion.LookRotation(end + CubFaceHeight - eye));
             movement?.SetWalking(false);
             movement?.PlayFarewellPose(tiltHead: false);
         }
 
-        private static IEnumerator AnimateEyes(RectTransform upper, RectTransform lower, float from, float to, float duration, bool accelerate = false)
+        private void CreateEyes(RectTransform overlay, Canvas canvas)
+        {
+            eyelids = new Material(eyelidMaterial);
+            UIFactory.Overlay("Eyelids", overlay, Color.black).GetComponent<Image>().material = eyelids;
+            eyelids.SetFloat(OpenProperty, 1f);
+            if (Camera.main != null)
+                vision = BlurredVision.Create(Camera.main, canvas.transform, blurMaterial);
+        }
+
+        private IEnumerator LoseFocus()
+        {
+            for (float elapsed = 0f; elapsed < FaintingDuration && vision != null; elapsed += Time.deltaTime)
+            {
+                vision.SetBlur(FaintingBlur * elapsed / FaintingDuration);
+                yield return null;
+            }
+        }
+
+        private IEnumerator AnimateEyes(float from, float to, float duration)
         {
             for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
             {
-                float t = elapsed / duration;
-                CloseEyes(upper, lower, accelerate ? Mathf.Lerp(from, to, t * t) : Mathf.SmoothStep(from, to, t));
+                eyelids.SetFloat(OpenProperty, Mathf.SmoothStep(from, to, elapsed / duration));
                 yield return null;
             }
-            CloseEyes(upper, lower, to);
+            eyelids.SetFloat(OpenProperty, to);
         }
 
-        private static void CloseEyes(RectTransform upper, RectTransform lower, float progress)
+        private void OnDestroy()
         {
-            upper.anchorMin = new Vector2(0f, 1f - progress * 0.5f);
-            lower.anchorMax = new Vector2(1f, progress * 0.5f);
+            if (eyelids != null)
+                Destroy(eyelids);
+            if (vision != null)
+                Destroy(vision.gameObject);
         }
 
         private static Vector3 GroundAt(TerrainCollider terrain, Vector3 point)
