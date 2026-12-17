@@ -1,0 +1,222 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4254106125148351344
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4195070372882941978}
+  m_Layer: 0
+  m_Name: HunterHouse_Prefab
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4195070372882941978
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4254106125148351344}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 245.3061, y: 30.34521, z: 212.77585}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6852183056556547993}
+  - {fileID: 3786314559975821788}
+  - {fileID: 6461579533480404817}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &3675228071352530487
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4195070372882941978}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -8.435425
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.3067913
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2.0690002
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7195216
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.69447017
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -87.97
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+      propertyPath: m_Name
+      value: HunterHouse_FenceOpening
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+--- !u!4 &3786314559975821788 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 40080e51a9dcf5949bf9ea4c6094b24a, type: 3}
+  m_PrefabInstance: {fileID: 3675228071352530487}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &6385366851508877426
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4195070372882941978}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -8.446106
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.31479073
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2.064148
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7195216
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.69447017
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -87.97
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: cb793c13468340348b715b2153060928, type: 3}
+      propertyPath: m_Name
+      value: HunterHouse_new
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: cb793c13468340348b715b2153060928, type: 3}
+--- !u!4 &6852183056556547993 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: cb793c13468340348b715b2153060928, type: 3}
+  m_PrefabInstance: {fileID: 6385366851508877426}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &6784282669639647418
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4195070372882941978}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -8.442963
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.030790329
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2.065506
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7195216
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.69447017
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -87.97
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+      propertyPath: m_Name
+      value: HunterHouse_fence
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+--- !u!4 &6461579533480404817 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 55ce5c7e2c0ecad41a6a67f3771230a7, type: 3}
+  m_PrefabInstance: {fileID: 6784282669639647418}
+  m_PrefabAsset: {fileID: 0}
