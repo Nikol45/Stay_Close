@@ -5,6 +5,7 @@ using StayClose.Game.Core;
 using StayClose.Game.Data;
 using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
+using StayClose.Game.Save;
 using StayClose.Game.Story;
 using StayClose.Game.World;
 
@@ -18,11 +19,12 @@ namespace StayClose.Game.Hunter
         internal const string StealObjectiveId = "Day10_StealLoot";
         internal const string TerraceObjectiveId = "Day4_TakeTerraceLoot";
         internal const string TerraceLootTaken = "Day4_TerraceLootTaken";
+        internal const int TheftDay = 10;
         internal const float StealReach = 2f;
         private static readonly List<HunterLoot> activeLoot = new();
         internal static IReadOnlyList<HunterLoot> ActiveLoot => activeLoot;
 
-        [SerializeField, Min(1)] private int hangingFromDay = 10;
+        [SerializeField, Min(1)] private int hangingFromDay = TheftDay;
         [SerializeField] private ItemData lootItem;
         [SerializeField, Range(1, 2)] private int portions = 2;
         [SerializeField] private string objectiveId = StealObjectiveId;
@@ -30,20 +32,29 @@ namespace StayClose.Game.Hunter
         [SerializeField] private GameObject hangingModel;
         [SerializeField] private CapsuleCollider carcassCollider;
         [SerializeField] private Transform dayFourTerracePoint;
-        [SerializeField, Min(0.1f)] private float pullDuration = 5f;
-        [SerializeField, Min(0f)] private float quietPullTolerance = 0.4f;
+        [SerializeField, Min(0.1f)] private float pullDuration = 30f;
+        [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
+        [SerializeField, Min(0f)] private float progressLoss = 0.25f;
+        [SerializeField, Min(0f)] private float secondPortionProgressLoss = 0.35f;
+        [Tooltip("Time to let go of the loot after the hunter wakes up.")]
+        [SerializeField, Min(0f)] private float releaseTolerance = 0.25f;
 
         private StoryController story;
         private WorldController world;
+        private SaveManager saves;
         private HunterController hunter;
         private PlayerInteraction puller;
         private float pullProgress;
-        private float quietPullTime;
+        private float watchedPullTime;
         private bool alertedDuringPull;
         private bool waitForRelease;
 
-        internal static bool HasStolenPortion(StoryController story) =>
-            story.IsEventCompleted(FirstPortionEventId) || story.IsEventCompleted(StolenEventId);
+        internal static bool IsTheftUnderway => activeLoot.Exists(loot => loot.ShowsProgress);
+
+        internal static bool IsFullyStolen(StoryController story) => story.IsEventCompleted(StolenEventId);
+
+        internal static bool IsPartlyStolen(StoryController story) =>
+            story.IsEventCompleted(FirstPortionEventId) && !IsFullyStolen(story);
 
         private int RemainingPortions => story.IsEventCompleted(StolenEventId) ? 0
             : portions - (story.IsEventCompleted(FirstPortionEventId) ? 1 : 0);
@@ -53,10 +64,17 @@ namespace StayClose.Game.Hunter
             ? !story.IsEventCompleted(TerraceLootTaken)
             : story.CurrentDay >= hangingFromDay && RemainingPortions > 0);
         internal float PullProgress => pullProgress;
+        internal float PullShare => Mathf.Clamp01(pullProgress / pullDuration);
+        internal bool CanBePulled => IsHanging && !IsTerraceDay;
+        internal bool ShowsProgress => CanBePulled && (puller != null || pullProgress > 0f);
+        internal string HunterStatus => !IsHunterSleeping ? "Poľovník nespí"
+            : IsHunterAboutToWake ? "Poľovník sa budí" : "Poľovník spí";
 
-        private bool IsHunterSnoring => hunter == null || hunter.IsSnoring;
+        private int CurrentPortion => portions - RemainingPortions + 1;
 
         private bool IsHunterSleeping => hunter == null || hunter.IsSleeping;
+
+        internal bool IsHunterAboutToWake => hunter != null && hunter.IsSleeping && !hunter.IsSnoring;
 
         internal CapsuleCollider CarcassCollider => carcassCollider;
 
@@ -97,6 +115,7 @@ namespace StayClose.Game.Hunter
             originalPose = new Pose(transform.position, transform.rotation);
             SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world);
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saves, false);
             hunter = HunterController.Find(this);
 
             if (story != null)
@@ -122,10 +141,7 @@ namespace StayClose.Game.Hunter
             if (waitForRelease)
                 return "Pusť E a podrž ho znova.";
 
-            int percent = Mathf.FloorToInt(Mathf.Clamp01(pullProgress / pullDuration) * 100f);
-            int portion = portions - RemainingPortions + 1;
-            string prompt = $"Drž E - Porcia {portion}/{portions} ({percent} %)";
-            return IsHunterSnoring ? prompt : prompt + " - Poľovník nechrápe!";
+            return $"E - Ukradnúť porciu {CurrentPortion}/{portions}";
         }
 
         public override void Interact(PlayerInteraction player)
@@ -135,27 +151,46 @@ namespace StayClose.Game.Hunter
 
             if (IsTerraceDay)
             {
-                var item = new ItemInstance(lootItem);
-                PlayerInventory inventory = player.GetInventory();
-                if ((inventory != null && inventory.TryReceiveLoot(item))
-                    || world.TrySpawnLoot(item, transform, out _))
-                {
-                    story.TryCompleteEvent(TerraceLootTaken);
-                    story.CompleteObjective(TerraceObjectiveId);
-                }
+                TakeTerraceLoot(player.GetInventory());
                 return;
             }
+            if (waitForRelease)
+                return;
 
-            if (!waitForRelease)
-                puller = player;
+            bool starting = puller == null && pullProgress <= 0f && CurrentPortion == 1;
+            puller = player;
+            if (starting && IsHunterSleeping)
+                SaveProgress();
+        }
+
+        private void TakeTerraceLoot(PlayerInventory inventory)
+        {
+            var item = new ItemInstance(lootItem);
+            if ((inventory == null || !inventory.TryReceiveLoot(item)) && !world.TrySpawnLoot(item, transform, out _))
+                return;
+
+            story.TryCompleteEvent(TerraceLootTaken);
+            story.CompleteObjective(TerraceObjectiveId);
+        }
+
+        private void SaveProgress()
+        {
+            if (saves != null)
+                saves.CreateCheckpointOutsideDen();
         }
 
         private void Update()
         {
             if (!GameInput.IsInteractHeld())
                 waitForRelease = false;
+            if (saves != null && hunter != null && hunter.IsSleeping)
+                saves.CalmHunterAfterTheft(hunter);
             if (puller == null)
+            {
+                if (pullProgress > 0f)
+                    LoseProgress();
                 return;
+            }
 
             if (!GameInput.IsInteractHeld() || puller.GetTarget() != this || !CanInteract(puller))
             {
@@ -163,17 +198,11 @@ namespace StayClose.Game.Hunter
                 return;
             }
 
-            if (IsHunterSnoring)
-                quietPullTime = 0f;
-            else if (!alertedDuringPull)
+            watchedPullTime = IsHunterSleeping ? 0f : watchedPullTime + Time.deltaTime;
+            if (watchedPullTime > releaseTolerance && !alertedDuringPull)
             {
-                quietPullTime += Time.deltaTime;
-
-                if (!IsHunterSleeping || quietPullTime > quietPullTolerance)
-                {
-                    alertedDuringPull = true;
-                    hunter.InvestigateLoot(transform.position);
-                }
+                alertedDuringPull = true;
+                hunter.InvestigateLoot(transform.position);
             }
 
             pullProgress += Time.deltaTime;
@@ -181,10 +210,16 @@ namespace StayClose.Game.Hunter
                 TakePortion(puller.GetInventory());
         }
 
+        private void LoseProgress()
+        {
+            float loss = IsPartlyStolen(story) ? secondPortionProgressLoss : progressLoss;
+            pullProgress = Mathf.Max(0f, pullProgress - loss * Time.deltaTime);
+        }
+
         private void StopPulling()
         {
             puller = null;
-            quietPullTime = 0f;
+            watchedPullTime = 0f;
             alertedDuringPull = false;
         }
 
@@ -205,20 +240,20 @@ namespace StayClose.Game.Hunter
             if (!received && !world.TrySpawnLoot(item, transform, out _))
                 return;
 
-            bool lastPortion = RemainingPortions == 1;
+            string dropped = received ? string.Empty : "Porcia spadla na zem. ";
             pullProgress = 0f;
-            if (!HasStolenPortion(story))
+            if (RemainingPortions > 1)
             {
-                string subtitle = received ? stolenSubtitle : "Porcia spadla na zem. " + stolenSubtitle;
-                story.TryCompleteEvent(FirstPortionEventId, subtitle);
-                story.CompleteObjective(objectiveId);
+                story.TryCompleteEvent(FirstPortionEventId, dropped + "Prvá porcia je tvoja. Poľovník niečo začul, schovaj sa!");
+                if (hunter != null)
+                    hunter.InvestigateLoot(transform.position);
+                SaveProgress();
+                return;
             }
 
-            if (!lastPortion) return;
-            string lastSubtitle = null;
-            if (portions > 1)
-                lastSubtitle = received ? "Získala si aj druhú porciu." : "Druhá porcia spadla na zem.";
-            story.TryCompleteEvent(StolenEventId, lastSubtitle);
+            story.TryCompleteEvent(StolenEventId, dropped + stolenSubtitle);
+            story.CompleteObjective(objectiveId);
+            SaveProgress();
             if (hunter != null)
                 hunter.ReportLootTheft(transform.position);
         }

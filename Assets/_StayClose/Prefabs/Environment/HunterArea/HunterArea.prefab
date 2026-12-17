@@ -86,6 +86,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterController
   actor: {fileID: 8302134506375676996}
+  tracerMaterial: {fileID: 2100000, guid: 5cb19683622c44328868ec37d881dc7d, type: 2}
   coopPoint: {fileID: 2129303462391539865}
   patrolPoints:
   - {fileID: 4660208966398530673}
@@ -100,7 +101,6 @@ MonoBehaviour:
   sightConfirmationTime: 1.5
   sneakDetectionTimeMultiplier: 2
   sightFieldOfView: 120
-  hearingRange: 12
   shotRange: 24
   shotDamage: 25
   lootCheckSpeed: 1.3
