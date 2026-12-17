@@ -1,8 +1,11 @@
 // riadi rast, pohyb a správanie mláďaťa
 
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using StayClose.Game.Core;
+using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
@@ -21,10 +24,31 @@ namespace StayClose.Game.Cub
 
         [Header("Following")]
         [SerializeField, Min(0f)] private float followCallRange = 8f;
+        [SerializeField, Min(0f)] private float hiddenCallRange = 30f;
         [SerializeField, Min(0.5f)] private float followStartDistance = 1.8f;
         [SerializeField, Min(0.5f)] private float followStopDistance = 1.2f;
         [SerializeField, Min(0f)] private float followRunDistance = 5f;
         [SerializeField, Min(0.1f)] private float followRunSpeed = 3.2f;
+        [SerializeField, Min(0.1f)] private float sneakSpeed = 0.6f;
+        [SerializeField, Range(0.1f, 1f)] private float weakSpeedMultiplier = 0.6f;
+
+        [Header("Stuck Recovery")]
+        [SerializeField, Min(0.5f)] private float safePointSpacing = 2f;
+        [SerializeField, Min(1)] private int safePointCount = 10;
+        [SerializeField, Min(0.1f)] private float stuckRecoveryTime = 2f;
+
+        [Header("Drinking")]
+        [SerializeField, Min(0f)] private float drinkDuration = 2f;
+        [SerializeField, Min(1f)] private float waterSearchRadius = 15f;
+
+        [Header("Obstacles")]
+        [SerializeField, Range(0.2f, 1.5f)] private float maxJumpHeight = 0.9f;
+        [SerializeField, Min(0.8f)] private float maxJumpDistance = 2f;
+
+        [Header("Growth")]
+        [SerializeField, Min(0.1f)] private float newbornScale = 1.17f;
+        [SerializeField, Min(0.1f)] private float waterTripsScale = 1.4f;
+        [SerializeField, Min(0.1f)] private float companionScale = 1.6f;
 
         [Header("Swimming")]
         [Tooltip("How deep the cub's paws sink below the water surface while swimming.")]
@@ -60,25 +84,96 @@ namespace StayClose.Game.Cub
         private bool guidedMovement;
         private bool wasKinematic;
         private RigidbodyConstraints originalConstraints;
+        private readonly List<Vector3> safePoints = new();
+        private float stuckTime;
+        private float drinkingUntil;
+        private CubStage? grownStage;
+        private readonly List<Vector3> waterRoute = new();
+        private readonly List<Vector3> hideRoute = new();
+        private NavMeshPath routePath;
+        private WaterSource targetWater;
+        private float nearestToWater;
+        private float waterStuckTime;
+        private Action<bool> hiddenCallback;
+        private CubCare care;
+        private float trappedUntil;
+        private bool isHiding;
+        private int passThroughLayers;
+        private Collider motherCollider;
+        private readonly List<Vector3> followRoute = new();
+        private float nextFollowPlan;
+        private bool canWalkToMother;
+        private int detourSide = 1;
+        private bool leaping;
+        private Action afterLeap;
+        private Vector3 leapStart;
+        private Vector3 leapEnd;
+        private float leapHeight;
+        private float leapTime;
+        private float leapDuration;
+        private Quaternion visualTilt = Quaternion.identity;
+        private bool followAfterDrinking;
+        private Quaternion drinkingFacing;
+        private enum SlipPhase { None, Crouching, ShakingHead }
+        private SlipPhase slipPhase;
+        private float slipPhaseTime;
+        private float slipCrouchDuration;
+        private bool isLyingLow;
+        private Quaternion hideFacing;
 
         private const string SitState = "FoxCubSit";
+        private const string DrinkState = "FoxSniffing_100";
         private const string HeadTiltState = "FoxCubSitHeadTilt";
         private const string WalkState = "FoxWalk_40";
         private const string RunState = "FoxRun_17";
-        private const string LayDownState = "FoxLayDown_108";
         private const string SleepState = "FoxSleep_80";
         private const string GetUpState = "FoxGetUp_80";
         private const float RunReferenceSpeed = 1.82f;
         private const float WalkSpeed = 0.95f;
+        private const float WalkPlayback = 1.56f;
+        private const float SlipCrouchFrame = 14f;
+        private const float SlipCrouchBlend = 0.2f;
+        private const float SlipHeadShakeDuration = 0.65f;
+        private const float SlipHeadShakeAngle = 24f;
+        private const int SlipHeadShakes = 3;
+        private const float TwoSidedReach = 0.3f;
+        private const int RouteStartDirections = 12;
+        private const float MouthReach = 0.5f;
+        private const float DrinkSpotTolerance = 1.5f;
+        private const float WaterStuckLimit = 5f;
+        private const float MaxVisualDrop = 0.15f;
+        private const float MaxVisualTilt = 26f;
+        private const float TiltSampleLength = 0.25f;
+        private const float TiltSampleWidth = 0.12f;
+        private const float NoseLength = 0.35f;
+        private const float FollowPlanInterval = 0.3f;
+        private const float LeapCrouchFrame = 8f;
+        private const float LeapCrouchTime = 0.2f;
+        private const float LeapLandingTime = 0.2f;
+        private const float LeapClearance = 0.25f;
+        private const float StealthBlendTime = 0.08f;
+        private const string LeapState = "FoxPounce";
+        private static readonly float[] DetourAngles = { 40f, 75f, 105f };
         public bool IsReturningHome { get; private set; }
+        public bool IsSeekingWater { get; private set; }
+        public bool IsRunningToHide { get; private set; }
+        internal bool IsLyingLow => isLyingLow;
+        internal Transform Head => gazeHead;
+
+        internal bool IsReactingToSlip => slipPhase != SlipPhase.None;
+        public bool IsDrinking => Time.time < drinkingUntil;
+        internal bool HasReachedWater { get; private set; }
         public bool IsFollowing { get; private set; }
         public bool IsSleeping { get; private set; }
         public bool IsSwimming { get; private set; }
         public bool CanFollow => GetStage() != CubStage.Newborn && stats.IsAlive();
+        public float FollowCallRange => followCallRange;
         private bool IsMoving => animator && animator.isActiveAndEnabled && (animator.GetBool("Walk") || animator.GetBool("Run"));
         private bool IsRunning => animator && animator.isActiveAndEnabled && animator.GetBool("Run");
         private bool running;
         private SwimmingWater water;
+        private bool IsWeak => GetStage() == CubStage.Companion && stats.HasLowNeeds;
+        private Transform MotherBody => mother != null ? mother.transform : null;
 
         [System.Serializable]
         public class CareSettings
@@ -110,6 +205,8 @@ namespace StayClose.Game.Cub
             animator = GetComponentInChildren<Animator>();
             body = GetComponent<Rigidbody>();
             bodyCollider = GetComponent<CapsuleCollider>();
+            care = GetComponent<CubCare>();
+            passThroughLayers = bodyCollider.excludeLayers;
             homePosition = transform.position;
             homeRotation = transform.rotation;
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false);
@@ -119,7 +216,10 @@ namespace StayClose.Game.Cub
         {
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out mother, false);
             if (mother != null)
+            {
                 motherMovement = mother.GetComponent<PlayerController>();
+                motherCollider = mother.GetComponent<Collider>();
+            }
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             hasHeadTilt = animator && ActorAnimation.HasActionState(animator, HeadTiltState);
             water = new SwimmingWater(GetComponentsInChildren<Collider>());
@@ -139,19 +239,69 @@ namespace StayClose.Game.Cub
 
         private void Update()
         {
+            ApplyGrowth();
+            if (drinkingUntil > 0f && !IsDrinking)
+                FinishDrinking();
+
             if (input == null || !input.GameplayEnabled || !GameInput.WasFollowPressed())
                 return;
 
-            if (!IsFollowing)
+            if (GetStage() < CubStage.WaterTrips || (care != null && care.IsStormUnderway))
+                return;
+
+            string problem = GetCallProblem();
+            if (problem != null)
+            {
+                if (care != null)
+                    care.ShowMessage(problem);
+            }
+            else if (IsFollowing)
+            {
+                AfterLeap(StopFollowing);
+            }
+            else
+            {
                 StartFollowing();
-            else if (!IsSwimming)
-                StopFollowing();
+            }
+        }
+
+        private void AfterLeap(Action action)
+        {
+            if (leaping)
+                afterLeap = action;
+            else
+                action();
+        }
+
+        public string GetCallProblem()
+        {
+            if (!stats.IsAlive())
+                return "Mláďa už nežije.";
+            if (IsFollowing)
+                return IsSwimming ? "Mláďa práve pláva, počkať môže až na brehu." : null;
+            if (!CanFollow)
+                return "Mláďa je ešte príliš malé, aby ťa nasledovalo.";
+            if (IsSleeping)
+                return "Mláďa spí.";
+            if (IsReturningHome)
+                return "Mláďa sa vracia do brlohu.";
+            if (IsSeekingWater || IsDrinking)
+                return "Mláďa práve pije.";
+            if (IsRunningToHide)
+                return "Mláďa beží do úkrytu.";
+            if (isLyingLow)
+                return "Mláďa sa skrýva. Zavolaj ho, keď poľovník odíde.";
+            if (guidedMovement || mother == null)
+                return "Mláďa teraz nemôže prísť.";
+            float range = isHiding ? hiddenCallRange : followCallRange;
+            if ((mother.transform.position - transform.position).sqrMagnitude > range * range)
+                return "Mláďa je príliš ďaleko, nepočuje ťa.";
+            return null;
         }
 
         public void StartFollowing()
         {
-            if (IsFollowing || IsSleeping || IsReturningHome || guidedMovement || !CanFollow || mother == null || !body || !bodyCollider
-                || (mother.transform.position - transform.position).sqrMagnitude > followCallRange * followCallRange)
+            if (IsFollowing || GetCallProblem() != null || !body || !bodyCollider)
                 return;
 
             IsFollowing = true;
@@ -166,6 +316,263 @@ namespace StayClose.Game.Cub
             IsFollowing = false;
             IsSwimming = false;
             running = false;
+            leaping = false;
+            afterLeap = null;
+            stuckTime = 0f;
+            followRoute.Clear();
+            nextFollowPlan = 0f;
+            safePoints.Clear();
+            EndGuidedMovement();
+            SetGait(WalkSpeed, false);
+            PlayWaitingPose(true);
+        }
+
+        internal void PlayDrinking()
+        {
+            bool resumeFollowing = followAfterDrinking;
+            StopSeekingWater();
+            followAfterDrinking = resumeFollowing;
+            drinkingUntil = Time.time + drinkDuration;
+            PlayAction(DrinkState);
+        }
+
+        private void FinishDrinking()
+        {
+            drinkingUntil = 0f;
+            PlayWaitingPose(true);
+            if (!followAfterDrinking)
+                return;
+
+            followAfterDrinking = false;
+            StartFollowing();
+        }
+
+        internal bool TrySeekWater(WaterSource source, Vector3 approachFrom)
+        {
+            if (source == null || IsSeekingWater || IsDrinking || IsSleeping || IsReturningHome || IsRunningToHide
+                || !body || !bodyCollider)
+                return false;
+
+            bool found = TryFindDrinkingSpot(source, approachFrom, out Vector3 spot, out Vector3 facing);
+            if (TryFindDrinkingSpot(source, body.position, out Vector3 nearestSpot, out Vector3 nearestFacing)
+                && (!found || (nearestSpot - body.position).sqrMagnitude < (spot - body.position).sqrMagnitude))
+            {
+                spot = nearestSpot;
+                facing = nearestFacing;
+                found = true;
+            }
+            if (!found || !TryPlanRoute(spot, waterRoute))
+                return false;
+
+            bool wasFollowing = IsFollowing;
+            StopFollowing();
+            followAfterDrinking = wasFollowing;
+            targetWater = source;
+            drinkingFacing = Quaternion.LookRotation(facing);
+            HasReachedWater = false;
+            nearestToWater = float.PositiveInfinity;
+            waterStuckTime = 0f;
+            IsSeekingWater = true;
+            BeginGuidedMovement();
+            return true;
+        }
+
+        private bool TryFindDrinkingSpot(WaterSource source, Vector3 approachFrom, out Vector3 spot, out Vector3 facing)
+        {
+            if (!source.TryFindShore(approachFrom, out spot, out facing))
+                return false;
+
+            spot.y = source.SurfaceHeight;
+            return TryGetGroundHeight(spot, MotherBody, out spot.y, 1f);
+        }
+
+        private bool IsMouthOverWater() => targetWater != null
+            && targetWater.IsWaterAt(body.position + body.rotation * Vector3.forward * MouthReach);
+
+        private bool TryPlanRoute(Vector3 spot, List<Vector3> route)
+        {
+            routePath ??= new NavMeshPath();
+            route.Clear();
+            if (TryFindRouteStart(out Vector3 start)
+                && NavMesh.SamplePosition(spot, out NavMeshHit end, waterSearchRadius, NavMesh.AllAreas)
+                && NavMesh.CalculatePath(start, end.position, NavMesh.AllAreas, routePath)
+                && routePath.status != NavMeshPathStatus.PathInvalid)
+                route.AddRange(routePath.corners);
+            else if ((spot - body.position).sqrMagnitude > waterSearchRadius * waterSearchRadius)
+                return false;
+
+            route.Add(spot);
+            return true;
+        }
+
+        private bool TryFindRouteStart(out Vector3 start)
+        {
+            for (float radius = 0f; radius <= 4.5f; radius += 1.5f)
+            {
+                for (int i = 0; i < RouteStartDirections; i++)
+                {
+                    Vector3 direction = Quaternion.Euler(0f, i * 360f / RouteStartDirections, 0f) * Vector3.forward;
+                    if (!NavMesh.SamplePosition(body.position + direction * radius, out NavMeshHit hit, 1f, NavMesh.AllAreas)
+                        || !IsWayClear(hit.position))
+                        continue;
+
+                    start = hit.position;
+                    return true;
+                }
+            }
+
+            start = body.position;
+            return false;
+        }
+
+        private enum RouteStep { Moving, Arrived, Blocked }
+
+        private RouteStep StepAlongRoute(List<Vector3> route, float speed)
+        {
+            while (route.Count > 0 && Vector3.ProjectOnPlane(route[0] - body.position, Vector3.up).sqrMagnitude <= 0.0025f)
+                route.RemoveAt(0);
+            if (route.Count == 0)
+                return RouteStep.Arrived;
+
+            Vector3 delta = Vector3.ProjectOnPlane(route[0] - body.position, Vector3.up);
+            return TryStepOnGround(route[0], Quaternion.LookRotation(delta), MotherBody, speed) ? RouteStep.Moving : RouteStep.Blocked;
+        }
+
+        private void WalkToWater()
+        {
+            if (!stats.IsAlive())
+            {
+                StopSeekingWater();
+                return;
+            }
+            if (HasReachedWater)
+                return;
+
+            float remaining = waterRoute.Count > 0
+                ? Vector3.ProjectOnPlane(waterRoute[^1] - body.position, Vector3.up).magnitude : 0f;
+            bool farAway = remaining > followRunDistance;
+            float speed = GetMoveSpeed(farAway, false);
+            RouteStep step = IsStuckOnWayToWater(remaining) ? RouteStep.Blocked : StepAlongRoute(waterRoute, speed);
+            if (step == RouteStep.Moving)
+                AnimateMovement(farAway, speed, false);
+            if (step == RouteStep.Arrived || (step == RouteStep.Blocked && (IsMouthOverWater() || remaining <= DrinkSpotTolerance)))
+            {
+                waterRoute.Clear();
+                body.MoveRotation(Quaternion.RotateTowards(body.rotation, drinkingFacing, 240f * Time.fixedDeltaTime));
+                HasReachedWater = Quaternion.Angle(body.rotation, drinkingFacing) < 5f;
+            }
+            else if (step == RouteStep.Blocked)
+            {
+                bool resumeFollowing = followAfterDrinking;
+                StopSeekingWater();
+                if (resumeFollowing)
+                    StartFollowing();
+            }
+        }
+
+        private bool IsStuckOnWayToWater(float remaining)
+        {
+            if (remaining < nearestToWater - 0.05f)
+            {
+                nearestToWater = remaining;
+                waterStuckTime = 0f;
+            }
+            waterStuckTime += Time.fixedDeltaTime;
+            return remaining > 0f && waterStuckTime > WaterStuckLimit;
+        }
+
+        private void StopErrands()
+        {
+            StopSeekingWater();
+            if (IsRunningToHide)
+                FinishHiding(false);
+        }
+
+        internal bool TryRunToHide(Vector3 spot, Quaternion facing, Action<bool> arrived)
+        {
+            if (IsRunningToHide || IsSleeping || IsReturningHome || IsSeekingWater || IsDrinking || IsSwimming
+                || !body || !bodyCollider)
+                return false;
+            if (leaping)
+            {
+                afterLeap = () => TryRunToHide(spot, facing, arrived);
+                return true;
+            }
+
+            hideRoute.Clear();
+            if (Vector3.ProjectOnPlane(spot - body.position, Vector3.up).sqrMagnitude > 0.04f && !TryPlanRoute(spot, hideRoute))
+                return false;
+
+            StopFollowing();
+            IsRunningToHide = true;
+            hideFacing = facing;
+            hiddenCallback = arrived;
+            BeginGuidedMovement();
+            SetRunning();
+            SetGait(followRunSpeed, false);
+            return true;
+        }
+
+        private void RunToHide()
+        {
+            RouteStep step = StepAlongRoute(hideRoute, followRunSpeed);
+            if (step == RouteStep.Blocked)
+                FinishHiding(false);
+            else if (step == RouteStep.Arrived)
+                TurnAndLieLow();
+            else if (!IsRunning)
+                PlayRunning();
+        }
+
+        private void TurnAndLieLow()
+        {
+            body.MoveRotation(Quaternion.RotateTowards(body.rotation, hideFacing, 420f * Time.fixedDeltaTime));
+            if (Quaternion.Angle(body.rotation, hideFacing) < 5f)
+                FinishHiding(true);
+        }
+
+        internal void SitUp()
+        {
+            if (!isLyingLow)
+                return;
+
+            isLyingLow = false;
+            PlayAction(GetUpState);
+            sitAfterWake = true;
+        }
+
+        private void FinishHiding(bool arrived)
+        {
+            IsRunningToHide = false;
+            isHiding = isLyingLow = arrived;
+            hideRoute.Clear();
+            EndGuidedMovement();
+            if (arrived)
+                PlayAction(ActorAnimation.LayDownState);
+            else
+                PlayWaitingPose(true);
+
+            Action<bool> callback = hiddenCallback;
+            hiddenCallback = null;
+            callback?.Invoke(arrived);
+        }
+
+        internal void HoldInTrap(float duration)
+        {
+            trappedUntil = Time.time + duration;
+            PlayWaitingPose(true);
+        }
+
+        private void StopSeekingWater()
+        {
+            if (!IsSeekingWater)
+                return;
+
+            IsSeekingWater = false;
+            HasReachedWater = false;
+            IsSwimming = false;
+            followAfterDrinking = false;
+            waterRoute.Clear();
             EndGuidedMovement();
             PlayWaitingPose(true);
         }
@@ -177,8 +584,9 @@ namespace StayClose.Game.Cub
 
             StopFollowing();
             StopReturnHome();
+            StopErrands();
             IsSleeping = true;
-            PlayAction(LayDownState);
+            PlayAction(ActorAnimation.LayDownState);
         }
 
         internal void EnterSleepingPose()
@@ -186,6 +594,7 @@ namespace StayClose.Game.Cub
             sitAfterWake = false;
             StopFollowing();
             StopReturnHome();
+            StopErrands();
             IsSleeping = true;
             ActorAnimation.ShowSleepingPose(animator);
         }
@@ -220,29 +629,381 @@ namespace StayClose.Game.Cub
                 return;
             }
 
+            RememberSafePoint();
+
             Vector3 offset = Vector3.ProjectOnPlane(mother.transform.position - body.position, Vector3.up);
             float distance = offset.magnitude;
-            if (distance > followRunDistance)
+            bool sneaking = motherMovement != null && motherMovement.IsCrouching();
+            if (sneaking)
+                running = false;
+            else if (distance > followRunDistance)
                 running = true;
 
-            bool moving = distance > (IsMoving ? followStopDistance : followStartDistance);
-            if (moving)
-                moving = TryStepOnGround(mother.transform.position, Quaternion.LookRotation(offset), mother.transform,
-                    running ? followRunSpeed : WalkSpeed);
+            float speed = GetMoveSpeed(running, sneaking);
+            if (sneaking)
+                speed = Mathf.Lerp(Mathf.Min(motherMovement.StealthSpeed, speed), speed,
+                    Mathf.InverseLerp(followStopDistance, followStartDistance, distance));
+            bool wantsToMove = distance > (IsMoving ? followStopDistance : followStartDistance);
+            bool moving = false;
+            if (wantsToMove)
+            {
+                Vector3 goal = GetFollowGoal();
+                Vector3 direction = Vector3.ProjectOnPlane(goal - body.position, Vector3.up);
+                moving = TryStepOnGround(goal, Quaternion.LookRotation(direction), MotherBody, speed, NoseLength);
+                if (!moving && !canWalkToMother && TryStartLeap(offset.normalized))
+                    return;
+                if (!moving)
+                    moving = TryStepAround(direction, speed);
+            }
+
+            if (wantsToMove && !moving)
+                RecoverWhenStuck();
+            else
+                stuckTime = 0f;
 
             if (!moving)
                 running = false;
 
-            if (moving && running)
+            if (moving)
             {
-                if (!IsRunning)
-                    SetRunning();
+                AnimateMovement(running, speed, sneaking);
+                return;
             }
-            else if (moving != IsMoving || IsRunning)
+            if (IsMoving)
+                SetWalking(false);
+            SetGait(speed, sneaking);
+        }
+
+        private void AnimateMovement(bool run, float speed, bool sneaking)
+        {
+            if (run && !IsRunning)
+                SetRunning();
+            else if (!run && (!IsMoving || IsRunning))
+                SetWalking(true);
+            SetGait(speed, sneaking);
+        }
+
+        private Vector3 GetFollowGoal()
+        {
+            Vector3 motherPosition = mother.transform.position;
+            if (Time.time >= nextFollowPlan)
             {
-                SetWalking(moving);
+                nextFollowPlan = Time.time + FollowPlanInterval;
+                PlanFollowRoute(motherPosition);
+            }
+
+            while (followRoute.Count > 0 && Vector3.ProjectOnPlane(followRoute[0] - body.position, Vector3.up).sqrMagnitude <= 0.04f)
+                followRoute.RemoveAt(0);
+            return followRoute.Count > 0 ? followRoute[0] : motherPosition;
+        }
+
+        private void PlanFollowRoute(Vector3 motherPosition)
+        {
+            followRoute.Clear();
+            canWalkToMother = IsWayClear(motherPosition);
+            if (canWalkToMother)
+                return;
+
+            routePath ??= new NavMeshPath();
+            canWalkToMother = NavMesh.SamplePosition(motherPosition, out NavMeshHit end, 1f, NavMesh.AllAreas)
+                && TryFindRouteStart(out Vector3 start)
+                && NavMesh.CalculatePath(start, end.position, NavMesh.AllAreas, routePath)
+                && routePath.status == NavMeshPathStatus.PathComplete;
+            if (canWalkToMother)
+                followRoute.AddRange(routePath.corners);
+        }
+
+        private bool IsWayClear(Vector3 destination)
+        {
+            Vector3 chest = Vector3.up * (bodyCollider.radius * transform.lossyScale.x + 0.1f);
+            return IsLineClear(body.position + chest, destination + chest);
+        }
+
+        private bool IsLineClear(Vector3 from, Vector3 to) => IsCastClear(from, to) && IsCastClear(to, from);
+
+        private bool IsCastClear(Vector3 from, Vector3 to)
+        {
+            Vector3 way = to - from;
+            RaycastHit[] hits = PhysicsQueries.SphereCast(new Ray(from, way.normalized), bodyCollider.radius * transform.lossyScale.x,
+                way.magnitude, movementHits, out int count, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (hits[i].normal.y < 0.6f && CanBlockStep(hits[i].collider, MotherBody)) return false;
+            return true;
+        }
+
+        private bool TryStepAround(Vector3 forward, float speed)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                foreach (float angle in DetourAngles)
+                {
+                    Vector3 direction = Quaternion.AngleAxis(angle * detourSide, Vector3.up) * forward;
+                    if (TryStepOnGround(body.position + direction.normalized, Quaternion.LookRotation(direction), MotherBody, speed, NoseLength))
+                        return true;
+                }
+                detourSide = -detourSide;
+            }
+            return false;
+        }
+
+        private bool TryStartLeap(Vector3 direction)
+        {
+            if (IsSwimming || !TryMeasureObstacle(direction, out float obstacleDistance, out float obstacleHeight))
+                return false;
+
+            for (float distance = obstacleDistance + 0.6f; distance <= maxJumpDistance; distance += 0.2f)
+            {
+                Vector3 landing = body.position + direction * distance + Vector3.down * maxJumpHeight;
+                if (!TryGetGroundHeight(landing, MotherBody, out landing.y, maxJumpHeight * 2f + 0.3f)
+                    || Mathf.Abs(landing.y - body.position.y) > maxJumpHeight || !IsLandingFree(landing))
+                    continue;
+
+                Vector3 overObstacle = body.position + Vector3.up * obstacleHeight;
+                if (!IsLineClear(overObstacle, new Vector3(landing.x, overObstacle.y, landing.z)))
+                    return false;
+
+                leaping = true;
+                leapStart = body.position;
+                leapEnd = landing;
+                leapHeight = obstacleHeight + LeapClearance - (landing.y - leapStart.y) * 0.5f;
+                leapDuration = Mathf.Sqrt(8f * leapHeight / -Physics.gravity.y);
+                leapTime = 0f;
+                BeginLeapPose();
+                return true;
+            }
+            return false;
+        }
+
+        private bool TryMeasureObstacle(Vector3 direction, out float distance, out float height)
+        {
+            distance = 0f;
+            float radius = bodyCollider.radius * transform.lossyScale.x;
+            for (height = radius + 0.05f; height <= maxJumpHeight; height += 0.1f)
+            {
+                var ray = new Ray(body.position + Vector3.up * height, direction);
+                RaycastHit[] hits = PhysicsQueries.SphereCast(ray, radius, 1f, movementHits, out int count,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                bool blocked = false;
+                for (int i = 0; i < count; i++)
+                {
+                    if (hits[i].normal.y >= 0.6f || !CanBlockStep(hits[i].collider, MotherBody))
+                        continue;
+                    if (hits[i].collider.GetComponentInParent<NavMeshAgent>() != null)
+                        return false;
+
+                    blocked = true;
+                    distance = Mathf.Max(distance, hits[i].distance + radius);
+                }
+                if (!blocked)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool IsLandingFree(Vector3 landing)
+        {
+            float radius = bodyCollider.radius * transform.lossyScale.x;
+            foreach (Collider other in Physics.OverlapSphere(landing + Vector3.up * (radius + 0.1f), radius,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (other is not TerrainCollider && CanBlockStep(other, MotherBody)) return false;
+            return true;
+        }
+
+        private bool IsAirborne => leaping && leapTime >= LeapCrouchTime && leapTime < LeapCrouchTime + leapDuration;
+
+        private void AdvanceLeap()
+        {
+            leapTime += Time.fixedDeltaTime;
+            float flight = (leapTime - LeapCrouchTime) / leapDuration;
+            float landing = (leapTime - LeapCrouchTime - leapDuration) / LeapLandingTime;
+            if (flight < 0f)
+            {
+                Quaternion facing = Quaternion.LookRotation(Vector3.ProjectOnPlane(leapEnd - leapStart, Vector3.up));
+                body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, 720f * Time.fixedDeltaTime));
+                SetLeapFrame(Mathf.Lerp(LeapCrouchFrame, PlayerController.PounceTakeoffFrame, leapTime / LeapCrouchTime));
+            }
+            else if (flight < 1f)
+            {
+                body.MovePosition(Vector3.Lerp(leapStart, leapEnd, flight) + Vector3.up * (leapHeight * 4f * flight * (1f - flight)));
+                PlayLeapFlight(flight);
+            }
+            else if (landing < 1f)
+            {
+                body.MovePosition(leapEnd);
+                SetLeapFrame(Mathf.Lerp(PlayerController.PounceContactFrame, PlayerController.PounceLastFrame, landing));
+            }
+            else
+            {
+                FinishLeap();
             }
         }
+
+        private void FinishLeap()
+        {
+            leaping = false;
+            nextFollowPlan = 0f;
+            PlayWaitingPose(true);
+            Action action = afterLeap;
+            afterLeap = null;
+            action?.Invoke();
+        }
+
+        internal void BeginLeapPose()
+        {
+            if (!animator || !animator.isActiveAndEnabled || !ActorAnimation.HasActionState(animator, LeapState))
+                return;
+
+            SetLeapFrame(LeapCrouchFrame);
+            ActorAnimation.BlendToAction(animator, LeapState, 0.08f);
+        }
+
+        internal void PlayLeapFlight(float progress) =>
+            SetLeapFrame(Mathf.Lerp(PlayerController.PounceTakeoffFrame, PlayerController.PounceContactFrame, progress));
+
+        private void SetLeapFrame(float frame)
+        {
+            if (animator && animator.isActiveAndEnabled)
+                animator.SetFloat("PounceProgress", frame / PlayerController.PounceLastFrame);
+        }
+
+        private void UpdateSolidity()
+        {
+            if (motherCollider == null)
+                return;
+
+            bool passable = IsSleeping || IsReturningHome || (care != null && care.IsNursing)
+                || (motherMovement != null && motherMovement.IsGuidedMovement) || IsInsideMother();
+            bodyCollider.excludeLayers = passable ? passThroughLayers : passThroughLayers & ~(1 << mother.gameObject.layer);
+        }
+
+        private bool IsInsideMother() => Physics.ComputePenetration(bodyCollider, body.position, body.rotation,
+            motherCollider, motherCollider.transform.position, motherCollider.transform.rotation, out _, out float depth) && depth > 0.05f;
+
+        internal void PlayRunning()
+        {
+            SetRunning();
+            SetGait(followRunSpeed, false);
+        }
+
+        private float GetMoveSpeed(bool run, bool sneak)
+        {
+            float speed = sneak ? sneakSpeed : run ? followRunSpeed : WalkSpeed;
+            return IsWeak ? speed * weakSpeedMultiplier : speed;
+        }
+
+        private void SetGait(float speed, bool sneaking)
+        {
+            if (!animator || !animator.isActiveAndEnabled)
+                return;
+
+            animator.SetFloat("Stealth", sneaking ? 1f : 0f, StealthBlendTime, Time.deltaTime);
+            animator.SetFloat("WalkDirection", WalkPlayback * speed / WalkSpeed);
+            animator.SetFloat("RunPlaybackSpeed", speed / RunReferenceSpeed);
+        }
+
+        private void RememberSafePoint()
+        {
+            if (motherMovement == null || !motherMovement.IsGrounded)
+                return;
+
+            Vector3 point = mother.transform.position + Vector3.up * motherMovement.GuidedFootOffset;
+            if (water != null && water.TryGetSurface(point, out _))
+                return;
+            if (safePoints.Count > 0
+                && (safePoints[safePoints.Count - 1] - point).sqrMagnitude < safePointSpacing * safePointSpacing)
+                return;
+
+            safePoints.Add(point);
+            if (safePoints.Count > safePointCount)
+                safePoints.RemoveAt(0);
+        }
+
+        private void RecoverWhenStuck()
+        {
+            stuckTime += Time.fixedDeltaTime;
+            if (stuckTime >= stuckRecoveryTime && TryMoveToSafePoint())
+                stuckTime = 0f;
+        }
+
+        private bool TryMoveToSafePoint()
+        {
+            Camera camera = Camera.main;
+            for (int i = safePoints.Count - 1; i >= 0; i--)
+            {
+                Vector3 point = safePoints[i];
+                if (IsInCameraView(camera, point) || !TryGetGroundHeight(point, mother.transform, out point.y))
+                    continue;
+
+                body.position = point;
+                transform.position = point;
+                safePoints.RemoveRange(0, i + 1);
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsInCameraView(Camera camera, Vector3 point)
+        {
+            if (!camera)
+                return false;
+
+            Vector3 viewport = camera.WorldToViewportPoint(point);
+            return viewport.z > 0f && viewport.x >= 0f && viewport.x <= 1f && viewport.y >= 0f && viewport.y <= 1f;
+        }
+
+        private void ApplyGrowth()
+        {
+            CubStage stage = GetStage();
+            if (grownStage == stage)
+                return;
+
+            grownStage = stage;
+            if (!animator)
+                return;
+
+            Transform visual = animator.transform.parent;
+            float size = GetGrowthScale(stage);
+            visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x) * size, size, size);
+        }
+
+        private void FitVisualToGround()
+        {
+            float drop = 0f;
+            Quaternion targetTilt = Quaternion.identity;
+            if (!IsSwimming && !IsAirborne && TryGetGroundHeight(transform.position, MotherBody, out float ground))
+            {
+                drop = Mathf.Clamp(ground - FeetOffset - transform.position.y, -MaxVisualDrop, 0f);
+                targetTilt = GetGroundTilt();
+            }
+
+            visualTilt = Quaternion.RotateTowards(visualTilt, targetTilt, 120f * Time.deltaTime);
+            animator.transform.parent.SetPositionAndRotation(transform.position + Vector3.up * drop, visualTilt * transform.rotation);
+        }
+
+        private Quaternion GetGroundTilt()
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            if (!TryGetGroundPoint(forward * TiltSampleLength, out Vector3 front) || !TryGetGroundPoint(-forward * TiltSampleLength, out Vector3 back)
+                || !TryGetGroundPoint(right * TiltSampleWidth, out Vector3 rightSide) || !TryGetGroundPoint(-right * TiltSampleWidth, out Vector3 leftSide))
+                return Quaternion.identity;
+
+            Vector3 normal = Vector3.Cross(front - back, rightSide - leftSide).normalized;
+            return Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), MaxVisualTilt);
+        }
+
+        private bool TryGetGroundPoint(Vector3 offset, out Vector3 point)
+        {
+            point = transform.position + offset;
+            return TryGetGroundHeight(point, MotherBody, out point.y, 0.4f);
+        }
+
+        private float GetGrowthScale(CubStage stage) => stage switch
+        {
+            CubStage.Newborn or CubStage.Weaning => newbornScale,
+            CubStage.WaterTrips => waterTripsScale,
+            _ => companionScale
+        };
 
         private void SetRunning()
         {
@@ -252,13 +1013,16 @@ namespace StayClose.Game.Cub
             animator.SetBool("Idle", false);
             animator.SetBool("Walk", false);
             animator.SetBool("Run", true);
-            animator.SetFloat("RunPlaybackSpeed", followRunSpeed / RunReferenceSpeed);
             ActorAnimation.BlendToAction(animator, RunState, 0.2f);
         }
 
         private void LateUpdate()
         {
             if (!animator || !animator.isActiveAndEnabled) return;
+            if (slipPhase == SlipPhase.ShakingHead)
+                ShakeHead();
+
+            FitVisualToGround();
 
             AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
             bool transitioning = animator.IsInTransition(0);
@@ -367,6 +1131,7 @@ namespace StayClose.Game.Cub
         internal void ReturnHome(IReadOnlyList<Vector3> approachPath, Transform ignoredActor, bool waitForGetUp)
         {
             StopFollowing();
+            StopErrands();
             if (!isActiveAndEnabled || !stats.IsAlive() || !body || !bodyCollider || guidedMovement)
                 return;
 
@@ -383,8 +1148,21 @@ namespace StayClose.Game.Cub
 
         private void FixedUpdate()
         {
+            UpdateSolidity();
+            if (leaping)
+            {
+                AdvanceLeap();
+                return;
+            }
+            if (Time.time < trappedUntil)
+                return;
+
             if (IsFollowing)
                 FollowMother();
+            if (IsSeekingWater)
+                WalkToWater();
+            if (IsRunningToHide)
+                RunToHide();
 
             if (!IsReturningHome)
                 return;
@@ -444,6 +1222,78 @@ namespace StayClose.Game.Cub
             EndGuidedMovement();
         }
 
+        internal void BeginLogCrossing()
+        {
+            StopFollowing();
+            StopReturnHome();
+            StopErrands();
+            BeginGuidedMovement();
+        }
+
+        internal void MoveOnLog(Vector3 position, Quaternion rotation, float speed)
+        {
+            body.MovePosition(position);
+            body.MoveRotation(rotation);
+            if (IsReactingToSlip)
+                AdvanceSlipReaction();
+            else if (speed > 0.05f)
+                AnimateMovement(false, speed, false);
+            else if (IsMoving)
+                SetWalking(false);
+        }
+
+        internal void EndLogCrossing()
+        {
+            EndSlipReaction();
+            EndGuidedMovement();
+            SetGait(WalkSpeed, false);
+            PlayWaitingPose(true);
+        }
+
+        internal void PlaySlipReaction(float crouchDuration)
+        {
+            slipCrouchDuration = crouchDuration;
+            slipPhase = SlipPhase.Crouching;
+            slipPhaseTime = 0f;
+            SetWalking(false);
+            SetLeapFrame(0f);
+            ActorAnimation.BlendToAction(animator, LeapState, SlipCrouchBlend);
+        }
+
+        private void AdvanceSlipReaction()
+        {
+            slipPhaseTime += Time.fixedDeltaTime;
+            if (slipPhase == SlipPhase.Crouching)
+            {
+                SetLeapFrame(Mathf.Lerp(0f, SlipCrouchFrame, slipPhaseTime / SlipCrouchBlend));
+                if (slipPhaseTime >= slipCrouchDuration)
+                    StartHeadShake();
+            }
+            else if (slipPhaseTime >= SlipHeadShakeDuration)
+            {
+                EndSlipReaction();
+            }
+        }
+
+        private void StartHeadShake()
+        {
+            slipPhase = SlipPhase.ShakingHead;
+            slipPhaseTime = 0f;
+            ActorAnimation.BlendToAction(animator, ActorAnimation.IdleState, 0.12f);
+        }
+
+        private void ShakeHead()
+        {
+            if (!gazeHead)
+                return;
+
+            float progress = slipPhaseTime / SlipHeadShakeDuration;
+            float angle = SlipHeadShakeAngle * Mathf.Sin(progress * SlipHeadShakes * 2f * Mathf.PI) * (1f - progress);
+            gazeHead.rotation = Quaternion.AngleAxis(angle, transform.up) * gazeHead.rotation;
+        }
+
+        private void EndSlipReaction() => slipPhase = SlipPhase.None;
+
         internal void PlayFarewellPose(bool tiltHead)
         {
             string state = tiltHead ? HeadTiltState : SitState;
@@ -461,7 +1311,7 @@ namespace StayClose.Game.Cub
             if (walking)
             {
                 sitAfterWake = false;
-                animator.SetFloat("WalkDirection", 1.56f);
+                animator.SetFloat("WalkDirection", WalkPlayback);
                 ActorAnimation.BlendToAction(animator, WalkState, 0.2f);
             }
         }
@@ -478,6 +1328,8 @@ namespace StayClose.Game.Cub
             body.isKinematic = true;
             body.constraints = RigidbodyConstraints.None;
             guidedMovement = true;
+            isHiding = false;
+            isLyingLow = false;
         }
 
         internal void EndGuidedMovement()
@@ -493,10 +1345,11 @@ namespace StayClose.Game.Cub
 
         internal bool HasGround(Transform ignoredActor) => body && bodyCollider && TryGetGroundHeight(body.position, ignoredActor, out _);
 
-        internal bool TryStepOnGround(Vector3 goal, Quaternion facing, Transform ignoredActor, float speed = WalkSpeed)
+        internal bool TryStepOnGround(Vector3 goal, Quaternion facing, Transform ignoredActor, float speed = WalkSpeed,
+            float clearance = 0f)
         {
             if (!TryGetStep(body.position, goal, ignoredActor, speed * Time.fixedDeltaTime,
-                out Vector3 next, out bool swimming))
+                out Vector3 next, out bool swimming, clearance))
                 return false;
 
             body.MovePosition(next);
@@ -521,7 +1374,7 @@ namespace StayClose.Game.Cub
         }
 
         private bool TryGetStep(Vector3 current, Vector3 goal, Transform ignoredActor, float stepDistance,
-            out Vector3 next, out bool swimming)
+            out Vector3 next, out bool swimming, float clearance = 0f)
         {
             goal.y = current.y;
             next = Vector3.MoveTowards(current, goal, stepDistance);
@@ -532,13 +1385,25 @@ namespace StayClose.Game.Cub
             {
                 float radius = bodyCollider.radius * transform.lossyScale.x;
                 var ray = new Ray(current + Vector3.up * (radius + 0.1f), step.normalized);
-                RaycastHit[] hits = PhysicsQueries.SphereCast(ray, radius, step.magnitude, movementHits, out int count,
+                RaycastHit[] hits = PhysicsQueries.SphereCast(ray, radius, step.magnitude + clearance, movementHits, out int count,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < count; i++)
                     if (hits[i].normal.y < 0.6f && CanBlockStep(hits[i].collider, ignoredActor)) return false;
+                if (IsLeavingThroughWall(ray, radius, step.magnitude + clearance + TwoSidedReach, ignoredActor)) return false;
             }
 
             return true;
+        }
+
+        private bool IsLeavingThroughWall(Ray ray, float radius, float distance, Transform ignoredActor)
+        {
+            var back = new Ray(ray.GetPoint(distance), -ray.direction);
+            RaycastHit[] hits = PhysicsQueries.SphereCast(back, radius, distance, movementHits, out int count,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (hits[i].collider is MeshCollider && hits[i].distance > 0f && hits[i].normal.y < 0.6f
+                    && CanBlockStep(hits[i].collider, ignoredActor)) return true;
+            return false;
         }
 
         private bool TryGetStepHeight(Vector3 point, Transform ignoredActor, out float height, out bool swimming)
@@ -548,7 +1413,7 @@ namespace StayClose.Game.Cub
             if (water == null || !water.TryGetSurface(point, out float surface))
                 return grounded;
 
-            float swimHeight = surface - swimDepth + FeetOffset;
+            float swimHeight = surface - swimDepth * GetGrowthScale(GetStage()) + FeetOffset;
             if (!grounded || height < swimHeight)
             {
                 height = swimHeight;
@@ -560,12 +1425,12 @@ namespace StayClose.Game.Cub
 
         internal float FeetOffset => (bodyCollider.radius - bodyCollider.center.y) * transform.lossyScale.y + 0.005f;
 
-        private bool TryGetGroundHeight(Vector3 point, Transform ignoredActor, out float height)
+        private bool TryGetGroundHeight(Vector3 point, Transform ignoredActor, out float height, float searchAbove = 0.25f)
         {
             height = point.y;
             float closest = float.PositiveInfinity;
-            var ray = new Ray(point + Vector3.up * 0.25f, Vector3.down);
-            RaycastHit[] hits = PhysicsQueries.Raycast(ray, 0.55f, movementHits, out int count,
+            var ray = new Ray(point + Vector3.up * searchAbove, Vector3.down);
+            RaycastHit[] hits = PhysicsQueries.Raycast(ray, searchAbove + 0.3f, movementHits, out int count,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
@@ -587,6 +1452,7 @@ namespace StayClose.Game.Cub
             sitAfterWake = false;
             StopFollowing();
             StopReturnHome();
+            StopErrands();
         }
 
         // stadium mladata vyplyva z hratelneho dna
@@ -615,11 +1481,19 @@ namespace StayClose.Game.Cub
 
         public void RestoreState(CubMovementSaveData data) => PlaceAt(data.position, data.rotation);
 
+        internal void PlaceOnGround(Vector3 point, Quaternion rotation)
+        {
+            if (TryGetGroundHeight(point, MotherBody, out float height, 1f))
+                point.y = height;
+            PlaceAt(point, rotation);
+        }
+
         public void PlaceAt(Vector3 position, Quaternion rotation)
         {
             sitAfterWake = false;
             StopFollowing();
             StopReturnHome();
+            StopErrands();
             transform.SetPositionAndRotation(position, rotation);
             if (body != null)
             {

@@ -59,8 +59,10 @@ namespace StayClose.Game.Interaction
             if (!CanUseInteraction()) return false;
             // Inventory reads F before this component's LateUpdate, so refresh the target here.
             UpdateTarget();
-            return HasSharedDenPrompt();
+            return GetCubToNurse() != null;
         }
+
+        private CubCare GetCubToNurse() => HasSharedDenPrompt() ? nearbyCub : currentTarget as CubCare;
 
         private void LateUpdate()
         {
@@ -73,7 +75,8 @@ namespace StayClose.Game.Interaction
             UpdateTarget();
             if (GameInput.WasInteractPressed() || (currentTarget is HunterLoot && GameInput.IsInteractHeld()))
                 InteractWithTarget();
-            else if (GameInput.WasEatPressed() && HasSharedDenPrompt()) nearbyCub.Interact(this);
+            else if (GameInput.WasEatPressed())
+                GetCubToNurse()?.Interact(this);
         }
 
         public PlayerStats GetPlayerStats() => playerStats;

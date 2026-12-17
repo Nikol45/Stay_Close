@@ -34,6 +34,7 @@ namespace StayClose.Game.Core
                 vertical != 0 ? vertical : stick.y), 1f);
         }
 
+        public static bool IsLookBackHeld() => Held(Key.X) || Mouse.current?.middleButton.isPressed == true;
         public static Vector2 ReadCameraLook() => (Mouse.current?.delta.ReadValue() ?? Vector2.zero) * 0.1f;
         public static float ReadInventoryScroll() => (Mouse.current?.scroll.ReadValue().y ?? 0f) * 0.1f;
         public static float ReadPounceDistanceScroll() => ReadInventoryScroll();
@@ -65,6 +66,7 @@ namespace StayClose.Game.Core
         public static bool WasSlotPressed(int index) => index >= 0 && index < 4 && Pressed((Key)((int)Key.Digit1 + index));
         public static bool WasScentPressed() => Pressed(Key.C);
         public static bool WasFollowPressed() => Pressed(Key.R);
+        public static bool WasDistractPressed() => Pressed(Key.Q);
         public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
         internal static bool WasEscapePressed() => Pressed(Key.Escape);
         internal static bool IsEscapeHeld() => Held(Key.Escape);

@@ -30,6 +30,10 @@ namespace StayClose.Game.Cub
         [Header("Sleep")]
         [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
 
+        [Header("Low Needs")]
+        [Tooltip("Below this share of satiety or hydration the older cub is weak: it moves slower and cannot distract the hunter.")]
+        [SerializeField, Range(0f, 1f)] private float lowNeedsThreshold = 0.3f;
+
         private GameClock clock;
         private StayClose.Game.Player.PlayerStats mother;
         private CubController cub;
@@ -92,7 +96,7 @@ namespace StayClose.Game.Cub
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugNeedsFrozen) return;
 #endif
-            if (NeedsFrozen || isDead || mother == null || elapsedGameSeconds <= 0f)
+            if (NeedsFrozen || isDead || mother == null || mother.AreNeedsPaused || elapsedGameSeconds <= 0f)
                 return;
 
             float gameHours = elapsedGameSeconds / 3600f;
@@ -141,6 +145,9 @@ namespace StayClose.Game.Cub
             satiety = Mathf.Min(GetMaximumSatiety(), satiety + Mathf.Max(0f, food));
             hydration = Mathf.Min(GetMaximumHydration(), hydration + Mathf.Max(0f, water));
         }
+        public void Drink() => ApplyNursing(0f, GetMaximumHydration());
+        public bool HasLowNeeds => satiety < GetMaximumSatiety() * lowNeedsThreshold
+            || hydration < GetMaximumHydration() * lowNeedsThreshold;
         public void ApplyFood(StayClose.Game.Data.ItemData food)
         {
             if (cub == null || cub.GetStage() == CubStage.Newborn) return;
@@ -152,14 +159,20 @@ namespace StayClose.Game.Cub
             float motherGain = food.SatietyRestore / Mathf.Max(1f, mother.GetMaximumSatiety());
             return motherGain / Mathf.Clamp(cub.CurrentCare.motherSatietyForFullMeal, 0.01f, 1f) * GetMaximumSatiety();
         }
+        internal bool CanSurviveSleep => mother == null
+            || (satiety > mother.GetSleepSatietyCost() && hydration > mother.GetSleepHydrationCost());
+
         public void ApplySleep(float portion = 1f)
         {
             if (NeedsFrozen || !IsAlive() || mother == null) return;
             portion = Mathf.Clamp01(portion);
-            health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, sleepHealthRestore) * portion);
+            RestoreSleepHealth(portion);
             satiety = Mathf.Max(0f, satiety - mother.GetSleepSatietyCost() * portion);
             hydration = Mathf.Max(0f, hydration - mother.GetSleepHydrationCost() * portion);
         }
+        internal void RestoreSleepHealth(float portion) =>
+            health = Mathf.Min(GetMaximumHealth(), health + Mathf.Max(0f, sleepHealthRestore) * portion);
+
         public float GetHealth() => health;
         public float GetSatiety() => satiety;
         public float GetHydration() => hydration;

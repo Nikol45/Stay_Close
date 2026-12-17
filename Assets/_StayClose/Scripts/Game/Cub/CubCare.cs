@@ -8,6 +8,7 @@ using StayClose.Game.Inventory;
 using StayClose.Game.Interaction;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
+using StayClose.Game.Story;
 
 namespace StayClose.Game.Cub
 {
@@ -18,6 +19,10 @@ namespace StayClose.Game.Cub
 
         [SerializeField, Min(0.1f)] private float careDistance = 2f;
         [SerializeField, Range(0f, 1f)] private float storageFeedingThreshold = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float independentDrinkingThreshold = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float waterSearchThreshold = 0.15f;
+        [SerializeField, Min(1f)] private float waterSearchRetryDelay = 10f;
+        [SerializeField, Min(1f)] private float independentDrinkingRange = 8f;
         private CubController cub;
         private CubStats stats;
         private PlayerStats mother;
@@ -40,13 +45,20 @@ namespace StayClose.Game.Cub
         private bool mirroredCub;
         private int startedFrame;
         private int stoppedFrame = -1;
-        private float messageUntil;
+        private const float ServedFoodDelay = 3f;
+        private bool foodServed;
+        private float servedFoodAt;
         private float nextStorageCheck;
-        private string message;
+        private float nextWaterCheck;
+        private float nextWaterSearch;
+        private WaterSource[] waterSources;
+        private StormJourney storm;
         public bool IsNursing { get; private set; }
         public event Action Fed;
+        public event Action Drank;
         public event Action NursedToFull;
-        public string Message => Time.unscaledTime < messageUntil ? message : string.Empty;
+        public event Action<string> MessageShown;
+        internal bool IsStormUnderway => storm != null && storm.IsUnderway;
         internal bool CanEatSolidFood => cub != null && cub.GetStage() != CubStage.Newborn;
         public float NursingProgress => Mathf.Min(stats.GetSatiety() / stats.GetMaximumSatiety(),
             stats.GetHydration() / stats.GetMaximumHydration());
@@ -66,7 +78,10 @@ namespace StayClose.Game.Cub
                 movement = mother.GetComponent<PlayerController>();
                 inventory = mother.GetComponent<PlayerInventory>();
                 motherAnimation = mother.GetComponent<ActorAnimation>();
+                mother.Drank += DrinkWithMother;
             }
+            waterSources = FindObjectsByType<WaterSource>(FindObjectsSortMode.None);
+            storm = FindFirstObjectByType<StormJourney>();
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock);
@@ -78,16 +93,16 @@ namespace StayClose.Game.Cub
         public override bool CanInteract(PlayerInteraction player) => player != null && player.GetPlayerStats() == mother
             && cub.CanNurse && CanCare() && !IsNursing && !cub.IsReturningHome && Time.frameCount != stoppedFrame
             && inventory != null && inventory.CanUseItems();
-        public override string GetPrompt(PlayerInteraction player) => "E - Nakojiť";
+        public override string GetPrompt(PlayerInteraction player) => "F - Nakojiť";
         public override void Interact(PlayerInteraction player)
         {
             if (!CanInteract(player)) return;
             TryNurse();
         }
+        internal void ShowMessage(string text) => MessageShown?.Invoke(text);
         private bool Reject(string reason)
         {
-            message = reason;
-            messageUntil = Time.unscaledTime + 3f;
+            ShowMessage(reason);
             return false;
         }
         public bool TryNurse()
@@ -113,7 +128,6 @@ namespace StayClose.Game.Cub
                 return Reject("Starostlivosť teraz nie je dostupná.");
 
             ResetCubMirror();
-            messageUntil = 0f;
             reachedApproachPoints.Clear();
             reachedApproachPoints.Add(cubBody.position);
             cub.BeginGuidedMovement();
@@ -209,7 +223,14 @@ namespace StayClose.Game.Cub
                 if (mirroredCub && (!cubAnimator || !cubAnimator.isActiveAndEnabled || (!cubAnimator.IsInTransition(0)
                     && !cubAnimator.GetCurrentAnimatorStateInfo(0).IsName(ActorAnimation.GetUpState))))
                     ResetCubMirror();
-                TryFeedFromStorage();
+                if (foodServed)
+                    EatServedFood();
+                else
+                    TryFeedFromStorage();
+                if (cub.HasReachedWater)
+                    Drink();
+                else
+                    TryDrinkAlone();
                 return;
             }
             if (!isActiveAndEnabled || !stats.IsAlive() || mother == null || !mother.IsAlive() || !cub.CanNurse
@@ -295,6 +316,74 @@ namespace StayClose.Game.Cub
         }
         private void OnDisable() => StopNursing();
 
+        private void OnDestroy()
+        {
+            if (mother != null)
+                mother.Drank -= DrinkWithMother;
+        }
+
+        private bool CanDrink() => !cub.CanNurse && !cub.IsSleeping && !cub.IsReturningHome && !cub.IsRunningToHide && !cub.IsLyingLow
+            && !cub.IsSeekingWater && !cub.IsDrinking && !IsNursing && stats.IsAlive() && !stats.NeedsFrozen
+            && !IsStormUnderway;
+
+        private void DrinkWithMother()
+        {
+            if (!CanDrink() || (!cub.IsFollowing && !IsInReach()))
+                return;
+
+            Transform motherBody = mother.transform;
+            WaterSource source = FindNearestWater(motherBody.position);
+            if (source != null)
+                cub.TrySeekWater(source, motherBody.position + motherBody.right * 0.8f);
+        }
+
+        private void TryDrinkAlone()
+        {
+            if (cub.GetStage() != CubStage.Companion || !CanDrink() || clock == null || clock.GetDeltaTime() <= 0f
+                || !IsHydrationBelow(independentDrinkingThreshold) || Time.time < nextWaterCheck)
+                return;
+
+            nextWaterCheck = Time.time + 1f;
+            WaterSource nearest = FindNearestWater(transform.position);
+            if (nearest == null || Time.time < nextWaterSearch)
+                return;
+
+            bool closeToWater = Vector3.Distance(nearest.transform.position, transform.position) <= independentDrinkingRange;
+            if (!closeToWater && !IsHydrationBelow(waterSearchThreshold))
+                return;
+
+            nextWaterSearch = Time.time + waterSearchRetryDelay;
+            cub.TrySeekWater(nearest, transform.position);
+        }
+
+        private bool IsHydrationBelow(float portion) => stats.GetHydration() < stats.GetMaximumHydration() * portion;
+
+        private WaterSource FindNearestWater(Vector3 point)
+        {
+            WaterSource nearest = null;
+            float nearestDistance = float.PositiveInfinity;
+            foreach (WaterSource source in waterSources)
+            {
+                if (source == null)
+                    continue;
+
+                float distance = (source.transform.position - point).sqrMagnitude;
+                if (distance < nearestDistance)
+                {
+                    nearest = source;
+                    nearestDistance = distance;
+                }
+            }
+            return nearest;
+        }
+
+        private void Drink()
+        {
+            stats.Drink();
+            cub.PlayDrinking();
+            Drank?.Invoke();
+        }
+
         private void TryFeedFromStorage()
         {
             if (!CanEatSolidFood || cub.IsSleeping || !stats.IsAlive() || stats.NeedsFrozen
@@ -305,7 +394,33 @@ namespace StayClose.Game.Cub
 
             nextStorageCheck = Time.time + 1f;
             decay.UpdateFreshness();
-            ItemContainer source = den.GetStorage();
+            ItemInstance oldest = FindOldestFood(den.GetStorage());
+            if (oldest != null && CanBenefitFrom(oldest.GetDefinition()))
+                TryEat(den.GetStorage(), oldest);
+        }
+
+        internal void ServeFood()
+        {
+            if (foodServed)
+                return;
+
+            foodServed = true;
+            servedFoodAt = Time.time + ServedFoodDelay;
+        }
+
+        private void EatServedFood()
+        {
+            if (Time.time < servedFoodAt)
+                return;
+
+            foodServed = false;
+            ItemInstance food = FindOldestFood(den.GetStorage());
+            if (food != null)
+                TryEat(den.GetStorage(), food);
+        }
+
+        private ItemInstance FindOldestFood(ItemContainer source)
+        {
             ItemInstance oldest = null;
             for (int slot = 0; slot < source.GetCapacity(); slot++)
             {
@@ -314,18 +429,17 @@ namespace StayClose.Game.Cub
                     && (oldest == null || item.GetRemainingFreshness() < oldest.GetRemainingFreshness()))
                     oldest = item;
             }
-            if (oldest != null) TryConsumeFood(source, oldest);
+            return oldest;
         }
 
-        private bool TryConsumeFood(ItemContainer source, ItemInstance item)
+        private bool CanBenefitFrom(ItemData food) =>
+            stats.GetSatiety() < stats.GetMaximumSatiety()
+            || (food.HydrationRestore > 0f && stats.GetHydration() < stats.GetMaximumHydration());
+
+        private bool TryEat(ItemContainer source, ItemInstance item)
         {
-            if (stats.NeedsFrozen || !item.IsFood() || item.IsSpoiled()) return false;
-            var food = item.GetDefinition();
-            if (!((stats.GetFoodSatietyGain(food) > 0f && stats.GetSatiety() < stats.GetMaximumSatiety())
-                || (food.HydrationRestore > 0f && stats.GetHydration() < stats.GetMaximumHydration())))
-                return false;
-            if (!source.TryRemove(item)) return false;
-            stats.ApplyFood(food);
+            if (item.IsSpoiled() || !source.TryRemove(item)) return false;
+            stats.ApplyFood(item.GetDefinition());
             Fed?.Invoke();
             return true;
         }
