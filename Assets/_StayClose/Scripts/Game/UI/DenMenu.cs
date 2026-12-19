@@ -26,6 +26,7 @@ namespace StayClose.Game.UI
         [SerializeField] private Text storageWeight;
         [SerializeField] private Text suppliesMessage;
         [SerializeField] private Image dragPreview;
+        [SerializeField] private RectTransform trash;
         [SerializeField] private Text dragCount;
 
         [Serializable]
@@ -83,7 +84,6 @@ namespace StayClose.Game.UI
             inventory = playerInventory;
             mouthSlots = InitializeSlots(mouthSlotObjects, false);
             storageSlots = InitializeSlots(storageSlotObjects, true);
-            CreateTrash();
             root.SetActive(false);
         }
 
@@ -154,7 +154,7 @@ namespace StayClose.Game.UI
             foreach (string part in UpgradeParts)
                 window.Find(part)?.gameObject.SetActive(!cub);
             if (titleText != null) titleText.text = cub ? "Mláďa" : denTitle;
-            if (storageHeading != null) storageHeading.text = cub ? "Nesie mláďa" : denStorageHeading;
+            if (storageHeading != null) storageHeading.text = cub ? "Papuľa mláďaťa" : denStorageHeading;
         }
 
         internal void Close()
@@ -188,7 +188,7 @@ namespace StayClose.Game.UI
             {
                 den.UpdateFreshness();
                 moved = Container(slot.InStorage).TryTransferFitting(Container(!slot.InStorage), slot.Index, quantity, out ItemInstance given);
-                if (moved && !slot.InStorage && given.IsFood()) den.ServeFoodInCubInventory(Cub);
+                if (moved && !slot.InStorage) Cub.EatGivenFood(given);
             }
             if (!moved)
                 ShowSuppliesMessage(slot.InStorage ? "Do papule sa už nezmestí."
@@ -201,7 +201,7 @@ namespace StayClose.Game.UI
             if (Cub == null) return den.TryMoveSupply(inventory, fromStorage, toStorage, targetSlot, pieces);
             den.UpdateFreshness();
             if (!Container(fromStorage).TryTransferItemsToSlot(Container(toStorage), targetSlot, pieces)) return false;
-            if (toStorage && !fromStorage && pieces[0].IsFood()) den.ServeFoodInCubInventory(Cub);
+            if (toStorage && !fromStorage) Cub.EatGivenFood(pieces[0]);
             return true;
         }
 
@@ -226,23 +226,6 @@ namespace StayClose.Game.UI
             RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out Vector2 point);
             dragPreview.rectTransform.anchoredPosition = point;
             UIFactory.SetTrashState(trash, true, IsOverTrash(position));
-        }
-
-        private RectTransform trash;
-
-        // the bin sits in the bottom right corner, the upgrade hint above it gets a little narrower
-        private void CreateTrash()
-        {
-            if (trash != null || supplies == null) return;
-            var window = (RectTransform)supplies.transform;
-            if (window.Find("UpgradeHint") is RectTransform hint)
-            {
-                hint.sizeDelta -= new Vector2(50f, 0f);
-                hint.anchoredPosition -= new Vector2(25f, 0f);
-            }
-            trash = UIFactory.TrashBin(window, new Color(0.16f, 0.23f, 0.18f, 1f));
-            if (dragPreview != null && dragPreview.transform.parent == window)
-                trash.SetSiblingIndex(dragPreview.transform.GetSiblingIndex());
         }
 
         private bool IsOverTrash(Vector2 position) =>

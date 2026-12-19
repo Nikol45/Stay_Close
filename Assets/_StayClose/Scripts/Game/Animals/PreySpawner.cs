@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
+using StayClose.Game.Data;
 using StayClose.Game.Save;
 using StayClose.Game.Story;
 using StayClose.Game.World;
@@ -13,9 +14,7 @@ namespace StayClose.Game.Animals
     public class PreySpawner : MonoBehaviour
     {
         [SerializeField, Min(1)] private int preyDisappearsInWeek = 4;
-        [Tooltip("Share of the spawn points that get one more animal nearby in the first week (0.5 = 50 % more prey).")]
-        [SerializeField, Range(0f, 1f)] private float firstWeekExtraShare = 0.5f;
-        [Tooltip("Distance range of the extra first week animal from its spawn point.")]
+        [Tooltip("Distance range of an extra animal from its spawn point, used when a week needs more animals than there are points.")]
         [SerializeField] private Vector2 extraPreyDistance = new Vector2(1.5f, 3f);
         private const string ExtraSuffix = "_Extra";
 
@@ -94,27 +93,51 @@ namespace StayClose.Game.Animals
             if (week >= preyDisappearsInWeek)
                 return;
 
-            List<PreySpawnPoint> points = FindSpawnPoints();
-            // the same points get the extra animal every time, so saved catches stay valid
-            points.Sort((a, b) => string.CompareOrdinal(a.SpawnId, b.SpawnId));
-            float extras = 0f;
-            foreach (PreySpawnPoint point in points)
+            // the same points get the same animals every time, so saved catches stay valid
+            var kinds = new Dictionary<PreyData, List<PreySpawnPoint>>();
+            var withoutData = new List<PreySpawnPoint>();
+            foreach (PreySpawnPoint point in FindSpawnPoints())
             {
-                if (!point.IsActiveInWeek(week))
-                    continue;
-                bool extra = false;
-                if (week == 1)
-                {
-                    extras += firstWeekExtraShare;
-                    extra = extras >= 1f;
-                    if (extra) extras -= 1f;
-                }
                 if (spawnedOnlyFrogs && !IsFrog(point))
                     continue;
+                PreyData data = point.PreyPrefab != null ? point.PreyPrefab.Data : null;
+                if (data == null) { withoutData.Add(point); continue; }
+                if (!kinds.TryGetValue(data, out List<PreySpawnPoint> list)) kinds[data] = list = new List<PreySpawnPoint>();
+                list.Add(point);
+            }
 
-                TrySpawn(point, point.SpawnId, point.transform.position);
-                if (extra)
-                    TrySpawn(point, point.SpawnId + ExtraSuffix, ExtraPosition(point));
+            foreach (KeyValuePair<PreyData, List<PreySpawnPoint>> kind in kinds)
+            {
+                int count = kind.Key.GetSpawnCount(week);
+                if (count >= 0) SpawnCount(kind.Value, week, count);
+                else withoutData.AddRange(kind.Value);
+            }
+            foreach (PreySpawnPoint point in withoutData)
+                if (point.IsActiveInWeek(week))
+                    TrySpawn(point, point.SpawnId, point.transform.position);
+        }
+
+        // Spawns the set number of one kind of animal. Points active in this week are used first, the longer
+        // living ones before the others. When the week needs more animals than there are points,
+        // the points get more animals nearby.
+        private void SpawnCount(List<PreySpawnPoint> points, int week, int count)
+        {
+            points.Sort((a, b) =>
+            {
+                int active = b.IsActiveInWeek(week).CompareTo(a.IsActiveInWeek(week));
+                if (active != 0) return active;
+                int last = b.LastWeek.CompareTo(a.LastWeek);
+                return last != 0 ? last : string.CompareOrdinal(a.SpawnId, b.SpawnId);
+            });
+
+            for (int i = 0; i < count && points.Count > 0; i++)
+            {
+                PreySpawnPoint point = points[i % points.Count];
+                int round = i / points.Count;
+                if (round == 0)
+                    TrySpawn(point, point.SpawnId, point.transform.position);
+                else
+                    TrySpawn(point, point.SpawnId + ExtraSuffix + (round > 1 ? round.ToString() : ""), ExtraPosition(point, round));
             }
         }
 
@@ -125,9 +148,9 @@ namespace StayClose.Game.Animals
         }
 
         // a fixed spot near the spawn point, different for each point
-        private Vector3 ExtraPosition(PreySpawnPoint point)
+        private Vector3 ExtraPosition(PreySpawnPoint point, int round)
         {
-            int seed = 17;
+            int seed = 16 + round;
             foreach (char letter in point.SpawnId) seed = seed * 31 + letter;
             var random = new System.Random(seed);
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;

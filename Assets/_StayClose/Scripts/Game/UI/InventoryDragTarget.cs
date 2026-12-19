@@ -8,11 +8,11 @@ namespace StayClose.Game.UI
     public class InventoryDragTarget : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler,
         IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        private InventoryWindow window;
+        [SerializeField] private InventoryWindow window;
+        [SerializeField] private int index;
         private bool dragged;
         private int dragEndFrame = -1;
-        public int Index { get; private set; }
-        public void Initialize(InventoryWindow owner, int index) { window = owner; Index = index; }
+        public int Index => index;
         public void OnPointerClick(PointerEventData data)
         {
             if (data.button == PointerEventData.InputButton.Right) { window.PlaceOne(this); return; }

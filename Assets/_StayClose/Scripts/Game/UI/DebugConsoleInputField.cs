@@ -28,6 +28,10 @@ namespace StayClose.Game.UI
 
         public void FocusAtEnd()
         {
+            EventSystem events = EventSystem.current;
+            if (events != null && events.currentSelectedGameObject != gameObject)
+                events.SetSelectedGameObject(gameObject);
+
             if (isFocused)
             {
                 MoveTextEnd(false);

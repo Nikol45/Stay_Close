@@ -60,6 +60,7 @@ namespace StayClose.Game.UI
             previousTimeScale = Time.timeScale;
             openedFrame = Time.frameCount;
             IsOpen = true;
+            GameInput.DebugConsoleOpen = true;
             canvas.gameObject.SetActive(true);
             Time.timeScale = 0f;
             GetComponent<GameController>().RefreshInputState();
@@ -74,6 +75,8 @@ namespace StayClose.Game.UI
             if (!IsOpen) return;
 
             IsOpen = false;
+            GameInput.DebugConsoleOpen = false;
+            GameInput.ForgetDebugConsoleWord();
             if (input != null) input.DeactivateInputField();
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy
@@ -88,7 +91,8 @@ namespace StayClose.Game.UI
         {
             if (!IsOpen) return;
 
-            if (!input.isFocused) input.FocusAtEnd();
+            if (!input.isFocused || EventSystem.current?.currentSelectedGameObject != input.gameObject)
+                input.FocusAtEnd();
             UIFactory.FitToCanvas(window, 36f);
             RefreshSuggestions();
             RefreshGhost();
@@ -105,7 +109,8 @@ namespace StayClose.Game.UI
 
         private bool HandleKey(Event key)
         {
-            if (Time.frameCount == openedFrame && (key.character == '/' || key.keyCode == KeyCode.KeypadDivide))
+            // the last letter of the typed "help" must not land in the field
+            if (Time.frameCount <= openedFrame + 1 && key.character != '\0')
                 return true;
 
             switch (key.keyCode)
@@ -213,26 +218,27 @@ namespace StayClose.Game.UI
         private void ConfirmSuggestion()
         {
             RefreshSuggestions();
-            if (suggestions.Length == 0 || suggestions[selectedSuggestion].Length == 0)
+            if (suggestions.Length == 0) Submit();
+            else ChooseSuggestion(selectedSuggestion);
+        }
+
+        // Enter or a click completes the word and runs the command when nothing else is required,
+        // so "give" + a chosen item gives one piece right away. Tab only completes.
+        private void ChooseSuggestion(int index)
+        {
+            if (index < 0 || index >= suggestions.Length) return;
+            if (suggestions[index].Length == 0)
             {
                 Submit();
                 return;
             }
 
-            string word = suggestions[selectedSuggestion];
-            if (input.caretPosition == draft.Length
-                && string.Equals(draft.Substring(wordStart), word, StringComparison.OrdinalIgnoreCase))
-            {
-                string[] words = draft.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-                string next = DebugConsoleCommands.Suggest(words, string.Empty, config).FirstOrDefault();
-                if (string.IsNullOrEmpty(next))
-                {
-                    Submit();
-                    return;
-                }
-            }
-
-            Complete(selectedSuggestion);
+            bool atEnd = input.caretPosition == draft.Length;
+            Complete(index);
+            if (!atEnd) return;
+            string[] words = draft.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            string next = DebugConsoleCommands.Suggest(words, string.Empty, config).FirstOrDefault();
+            if (next == null || next.Length == 0) Submit();
         }
 
         private void CopyCommand(string value)
@@ -252,9 +258,8 @@ namespace StayClose.Game.UI
             string commandLine = draft.Trim();
             if (commandLine.Length == 0) return;
 
-            int separator = commandLine.IndexOf(' ');
-            string command = (separator < 0 ? commandLine : commandLine.Substring(0, separator)).TrimStart('/').ToLowerInvariant();
-            string arguments = separator < 0 ? string.Empty : commandLine.Substring(separator + 1).Trim();
+            string[] words = commandLine.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            string command = DebugConsoleCommands.Resolve(words, out string[] arguments);
 
             SetDraft(string.Empty, 0);
             undo.Clear();
@@ -272,11 +277,10 @@ namespace StayClose.Game.UI
             RectTransform row = AddOutput(commandLine);
             var response = command switch
             {
-                "help" => DebugConsoleActions.Result.KeepOpen(DebugConsoleCommands.Help(arguments)),
+                "help" => DebugConsoleActions.Result.KeepOpen(DebugConsoleCommands.Help(string.Join(" ", arguments), config)),
                 "clear" => DebugConsoleActions.Result.KeepOpen(DebugConsoleCommands.Usage(command)),
-                _ => DebugConsoleCommands.IsKnown(command)
-                    ? actions.Execute(command, arguments, config, this)
-                    : DebugConsoleActions.Result.KeepOpen("Neznámy príkaz. Prehľad zobrazíš cez /help.")
+                null => DebugConsoleActions.Result.KeepOpen(DebugConsoleCommands.Unknown(words)),
+                _ => actions.Execute(command, arguments, config, this)
             };
             AddOutput(response.Message, false);
             LayoutRebuilder.ForceRebuildLayoutImmediate(output.content);
@@ -299,7 +303,7 @@ namespace StayClose.Game.UI
             string[] completed = draft.Substring(0, wordStart).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
             string prefix = draft.Substring(wordStart, caret - wordStart);
             string token = completed.Length == 0 ? draft.Substring(wordStart, wordEnd - wordStart) : completed[0];
-            hint.text = DebugConsoleCommands.Usage(completed, token);
+            hint.text = DebugConsoleCommands.Hint(completed, token);
 
             string[] values = DebugConsoleCommands.Suggest(completed, prefix, config).ToArray();
             selectedSuggestion = 0;
@@ -321,11 +325,7 @@ namespace StayClose.Game.UI
                 int choice = index;
                 RectTransform row = MakeRow(completion, SuggestionHeight);
                 Button button = UIFactory.Button(row, font, suggestions[index], Vector2.zero, Vector2.one,
-                    () =>
-                    {
-                        if (suggestions[choice].Length == 0) Submit();
-                        else Complete(choice);
-                    }, 16);
+                    () => ChooseSuggestion(choice), 16);
                 UIFactory.Stretch((RectTransform)button.transform, row);
                 Text label = button.GetComponentInChildren<Text>();
                 label.alignment = TextAnchor.MiddleLeft;
@@ -364,7 +364,8 @@ namespace StayClose.Game.UI
 
         private void RefreshGhost()
         {
-            if (suggestions.Length == 0 || suggestions[selectedSuggestion].Length == 0
+            // an empty line shows no ghost command, the list below still offers them
+            if (draft.Length == 0 || suggestions.Length == 0 || suggestions[selectedSuggestion].Length == 0
                 || input.selectionAnchorPosition != input.selectionFocusPosition
                 || input.caretPosition != draft.Length)
             {
@@ -402,7 +403,7 @@ namespace StayClose.Game.UI
             DisableNavigation(UIFactory.Button(window, font, "×", new Vector2(408f, 324f), new Vector2(44f, 32f), Close, 23));
 
             output = MakeScroll("História", new Vector2(0f, 148f), new Vector2(860f, 300f));
-            AddOutput("/set week 4   Nastav 4. týždeň     /story steal   Krádež mäsa     /help   Nápoveda", false);
+            AddOutput("bridge start   Roklina     help   Všetky príkazy", false);
             hint = UIFactory.Label(window, font, string.Empty, new Vector2(0f, -23f), new Vector2(860f, 28f),
                 16, TextAnchor.MiddleLeft);
             hint.color = UIFactory.MutedTextColor;

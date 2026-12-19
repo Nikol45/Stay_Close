@@ -69,6 +69,8 @@ namespace StayClose.Game.Cub
         }
 #endif
 
+        internal void FillSatiety() => satiety = GetMaximumSatiety();
+
         public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
             if (frozen && !NeedsFrozen && refill)

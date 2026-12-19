@@ -58,7 +58,7 @@ namespace StayClose.Game.Cub
         [Tooltip("Under the net over the yard the pounce stays short and low.")]
         [SerializeField, Min(0.5f)] private float netPounceDistance = 1f;
         [SerializeField, Min(0.05f)] private float netPounceHeight = 0.18f;
-        [SerializeField, Range(0f, 1f)] private float pounceSuccessChance = 0.7f;
+        [SerializeField, Range(0f, 1f)] private float pounceSuccessChance = 0.5f;
 
         // Cub height in percent of the mother's height for weeks 1 to 4. Kept in code, not in the Inspector,
         // so an older value saved in the open scene cannot keep the cub too big.
@@ -500,7 +500,19 @@ namespace StayClose.Game.Cub
         private bool sneakToPoint;
         private bool turnRightAtPoint;
 
-        internal bool TryRunToBed(Action<bool> arrived) => TryMoveToPoint(homePosition, true, MotherBody, arrived);
+        // At bedtime the cub runs from where it stands straight to its bed.
+        // The NavMesh route is used only when something blocks the straight way.
+        internal bool TryRunToBed(Action<bool> arrived)
+        {
+            if (!TryMoveToPoint(homePosition, true, MotherBody, arrived)) return false;
+            Vector3 current = body.position;
+            if (CanWalkSegment(ref current, homePosition, MotherBody))
+            {
+                pointRoute.Clear();
+                pointRoute.Add(homePosition);
+            }
+            return true;
+        }
 
         internal bool TryMoveToPoint(Vector3 destination, bool run, Transform faceOnArrival, Action<bool> arrived,
             bool turnRightOnArrival = false, bool sneak = false)
@@ -524,6 +536,14 @@ namespace StayClose.Game.Cub
             turnRightAtPoint = turnRightOnArrival;
             BeginGuidedMovement();
             return true;
+        }
+
+        // the goal of a running trip moved, the cub heads straight to the new spot
+        internal void RetargetPointTrip(Vector3 destination)
+        {
+            if (pointArrival == null) return;
+            pointRoute.Clear();
+            pointRoute.Add(destination);
         }
 
         private void AdvancePointTrip()
@@ -1206,7 +1226,7 @@ namespace StayClose.Game.Cub
             if (motherCollider == null)
                 return;
 
-            bool passable = IsSleeping || IsReturningHome || (care != null && care.IsNursing)
+            bool passable = IsSleeping || IsReturningHome || flyingWithMother || (care != null && care.IsNursing)
                 || (motherMovement != null && motherMovement.IsGuidedMovement) || IsInsideMother();
             bodyCollider.excludeLayers = passable ? passThroughLayers : passThroughLayers & ~(1 << mother.gameObject.layer);
         }
@@ -1515,6 +1535,14 @@ namespace StayClose.Game.Cub
             if (Time.time < trappedUntil)
                 return;
 
+            if (IsFollowing && motherMovement != null && motherMovement.IsFlying)
+            {
+                FlyWithMother();
+                return;
+            }
+            if (flyingWithMother)
+                StopFlyingWithMother();
+
             if (IsFollowing)
                 FollowMother();
             if (IsSeekingWater)
@@ -1573,6 +1601,31 @@ namespace StayClose.Game.Cub
             {
                 FinishReturnHome();
             }
+        }
+
+        // debug fly: a following cub floats right behind the mother and lands with her
+        private bool flyingWithMother;
+
+        private void FlyWithMother()
+        {
+            if (!flyingWithMother)
+            {
+                BeginGuidedMovement();
+                flyingWithMother = true;
+                if (IsMoving) SetWalking(false);
+            }
+
+            Transform motherBody = mother.transform;
+            Vector3 target = motherBody.position - motherBody.forward * 1.2f + motherBody.right * 0.5f;
+            float blend = 8f * Time.fixedDeltaTime;
+            body.MovePosition(Vector3.Lerp(body.position, target, blend));
+            body.MoveRotation(Quaternion.Slerp(body.rotation, motherBody.rotation, blend));
+        }
+
+        private void StopFlyingWithMother()
+        {
+            flyingWithMother = false;
+            EndGuidedMovement();
         }
 
         private void StopReturnHome()

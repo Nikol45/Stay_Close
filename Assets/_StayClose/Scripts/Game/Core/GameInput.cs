@@ -71,9 +71,62 @@ namespace StayClose.Game.Core
         public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
         internal static bool WasEscapePressed() => Pressed(Key.Escape);
         internal static bool IsEscapeHeld() => Held(Key.Escape);
-        internal static bool WasDebugConsolePressed() => Pressed(Key.NumpadDivide)
-            || Pressed(Key.Slash)
-            || Keyboard.current?.FindKeyOnCurrentKeyboardLayout("/")?.wasPressedThisFrame == true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // The debug console opens when "help" is typed. Nothing is tracked until "h";
+        // a wrong letter or a long pause starts over.
+        private const string DebugConsoleWord = "help";
+        private const float DebugConsoleLetterTimeout = 1f;
+        private static int debugWordLength;
+        private static float debugWordTime;
+        private static int debugWordFrame = -10;
+        private static Keyboard debugWordKeyboard;
+
+        // While the console is open its own typing is never tracked.
+        internal static bool DebugConsoleOpen { get; set; }
+
+        private static void TrackDebugWord(char character)
+        {
+            if (DebugConsoleOpen)
+            {
+                debugWordLength = 0;
+                return;
+            }
+            character = char.ToLowerInvariant(character);
+            if (debugWordLength > 0 && Time.unscaledTime - debugWordTime > DebugConsoleLetterTimeout)
+                debugWordLength = 0;
+            if (debugWordLength > 0 && character == DebugConsoleWord[debugWordLength]) debugWordLength++;
+            else debugWordLength = character == DebugConsoleWord[0] ? 1 : 0;
+            debugWordTime = Time.unscaledTime;
+            if (debugWordLength < DebugConsoleWord.Length) return;
+
+            debugWordLength = 0;
+            debugWordFrame = Time.frameCount;
+        }
+
+        private static void WatchDebugWord()
+        {
+            if (debugWordKeyboard == Keyboard.current) return;
+            if (debugWordKeyboard != null) debugWordKeyboard.onTextInput -= TrackDebugWord;
+            debugWordKeyboard = Keyboard.current;
+            if (debugWordKeyboard != null) debugWordKeyboard.onTextInput += TrackDebugWord;
+        }
+
+        // Text events can arrive a frame before the check, so the word stays valid for two frames and is used once.
+        internal static bool WasDebugConsoleTyped()
+        {
+            WatchDebugWord();
+            if (Time.frameCount - debugWordFrame > 1) return false;
+            debugWordFrame = -10;
+            return true;
+        }
+
+        internal static void ForgetDebugConsoleWord()
+        {
+            WatchDebugWord();
+            debugWordLength = 0;
+            debugWordFrame = -10;
+        }
+#endif
         public static bool IsMenuActivationHeld() => Keyboard.current?.anyKey.isPressed == true
             || Mouse.current?.leftButton.isPressed == true || Mouse.current?.rightButton.isPressed == true
             || Mouse.current?.middleButton.isPressed == true || Mouse.current?.forwardButton.isPressed == true

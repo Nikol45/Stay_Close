@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: RabbitData
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.PreyData
   lootItem: {fileID: 11400000, guid: 5b246c250e7359c59e8abf3f2a9f427d, type: 2}
+  spawnCountPerWeek:
+  - 30
+  - 30
+  - 30
   wanderingSpeed: 0.5
   walkSpeed: 1.8
   runSpeed: 8
@@ -22,10 +26,10 @@ MonoBehaviour:
   hopRest: {x: 0.6, y: 2}
   minPauseDuration: 1.5
   maxPauseDuration: 3
-  detectionDistance: 9
-  closeSightRange: 2.5
-  fieldOfView: 300
-  detectionTime: 1
+  detectionDistance: 7
+  closeSightRange: 3
+  fieldOfView: 260
+  detectionTime: 2
   crouchDetectionTimeMultiplier: 4
   escapeMode: 1
   safeDistance: 18

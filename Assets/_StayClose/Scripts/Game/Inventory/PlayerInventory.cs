@@ -34,6 +34,7 @@ namespace StayClose.Game.Inventory
         private GameController controller;
         private WorldController world;
         private FoodDecay decay;
+        private StayClose.Game.Story.StoryController story;
         public int SelectedSlot => selectedSlot;
         // the small bar grows for a moment after scrolling or a pickup, only then its shortcuts work
         private const float BarExpandTime = 4f;
@@ -64,6 +65,7 @@ namespace StayClose.Game.Inventory
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out controller, false);
+            SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
             if (decay != null) decay.RegisterContainer(GetContainer(), 1f);
         }
 
@@ -167,6 +169,17 @@ namespace StayClose.Game.Inventory
             return true;
         }
 
+        // the second stolen portion of the hunter's meat is meant for the cub
+        internal bool CanMotherEat(ItemData food)
+        {
+            string refusal = StayClose.Game.Hunter.HunterLoot.GetMotherEatRefusal(story, food);
+            if (refusal == null) return true;
+            stats.Warn(refusal);
+            return false;
+        }
+
+        internal void ReportEaten(ItemData food) => StayClose.Game.Hunter.HunterLoot.ReportMotherAte(story, food);
+
         public bool TryEat(int slotIndex)
         {
             if (!CanUseItems() || GetContainer() == null) return false;
@@ -178,8 +191,10 @@ namespace StayClose.Game.Inventory
                 stats.Warn("Nie si hladná.");
                 return false;
             }
+            if (!CanMotherEat(item.GetDefinition())) return false;
             if (!container.TryRemove(item)) return false;
             stats.ApplyFood(item.GetDefinition());
+            ReportEaten(item.GetDefinition());
             if (StayClose.Game.Presentation.AudioController.Instance != null)
                 StayClose.Game.Presentation.AudioController.Instance.PlayEat();
             return true;

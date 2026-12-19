@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Animals;
 using StayClose.Game.Core;
+using StayClose.Game.Hunter;
 using StayClose.Game.Presentation;
 using StayClose.Game.Story;
 
@@ -43,7 +44,12 @@ namespace StayClose.Game.Player
         private GameInput gameInput;
         private ScentTrackPool tracks;
         private ScentTrail trail;
-        private PreyController trailedPrey;
+        // the prey or, in the theft week, the hunter's hanging meat the trail leads to
+        private Transform trailTarget;
+        private StoryController story;
+        // while the scent lasts, the trail checks every second for a closer prey
+        private const float TrailRefreshInterval = 1f;
+        private float nextTrailRefresh;
         private float revealUntil = float.NegativeInfinity;
         private float nextScentTime = float.NegativeInfinity;
         private bool cooldownHintRequested;
@@ -72,6 +78,7 @@ namespace StayClose.Game.Player
             hasStarted = true;
             
             FindInput();
+            SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
             
             if (outlineMaterial == null || trackMaterial == null)
                 Debug.LogError("PlayerScent: Assign the scent outline and track material assets.", this);
@@ -139,6 +146,7 @@ namespace StayClose.Game.Player
             
             FindPreyToTrail();
             revealUntil = now + pulseDuration;
+            nextTrailRefresh = now + TrailRefreshInterval;
 
             // start cooldown for activated scent
             nextScentTime = now + Mathf.Max(pulseDuration, Mathf.Max(0f, scentCooldown));
@@ -176,6 +184,11 @@ namespace StayClose.Game.Player
                 target.SetScentVisible(reveal, outlineMaterial, alpha);
             }
 
+            if (Time.time >= nextTrailRefresh)
+            {
+                nextTrailRefresh = Time.time + TrailRefreshInterval;
+                FindPreyToTrail();
+            }
             if (tracks != null)
                 tracks.UpdateVisibility(Time.time, origin, scentRadius, alpha);
             UpdateTrail(origin, alpha);
@@ -183,28 +196,41 @@ namespace StayClose.Game.Player
 
         private void FindPreyToTrail()
         {
-            trailedPrey = null;
+            trailTarget = null;
             float nearest = trailSearchRadius;
-            foreach (ScentTarget target in targets)
+            // in week 4 the scent leads only to the hunter's meat until it is stolen, at any distance
+            if (IsLootWeek)
             {
-                if (target == null || !CanTrail(target.Prey))
-                    continue;
-
-                float distance = Vector3.Distance(target.Prey.transform.position, transform.position);
-                if (distance > nearest)
-                    continue;
-
-                nearest = distance;
-                trailedPrey = target.Prey;
+                nearest = float.PositiveInfinity;
+                foreach (HunterLoot loot in HunterLoot.ActiveLoot)
+                    Consider(loot != null ? loot.transform : null, ref nearest);
+                return;
             }
+
+            foreach (ScentTarget target in targets)
+                Consider(target != null ? target.Prey?.transform : null, ref nearest);
         }
 
-        private bool CanTrail(PreyController prey)
+        private void Consider(Transform candidate, ref float nearest)
         {
-            if (prey == null || !prey.CanBeCaught())
+            if (!CanTrail(candidate)) return;
+            float distance = Vector3.Distance(candidate.position, transform.position);
+            if (distance > nearest) return;
+            nearest = distance;
+            trailTarget = candidate;
+        }
+
+        private bool IsLootWeek => story != null && story.CurrentWeek == HunterLoot.TheftWeek
+            && !HunterLoot.IsFullyStolen(story);
+
+        private bool CanTrail(Transform target)
+        {
+            if (target == null || !target.gameObject.activeInHierarchy)
+                return false;
+            if (target.TryGetComponent(out PreyController prey) ? !prey.CanBeCaught() : !IsLootWeek)
                 return false;
 
-            return Vector3.Distance(prey.transform.position, transform.position) > trailArrivalDistance;
+            return Vector3.Distance(target.position, transform.position) > trailArrivalDistance;
         }
 
         private void UpdateTrail(Vector3 origin, float alpha)
@@ -212,14 +238,14 @@ namespace StayClose.Game.Player
             if (trailMaterial == null)
                 return;
 
-            if (!CanTrail(trailedPrey))
+            if (!CanTrail(trailTarget))
             {
                 trail?.Hide();
                 return;
             }
 
             trail ??= new ScentTrail(trailMaterial);
-            trail.Show(BodyCenter(origin), trailedPrey, trailStartDistance, alpha, Time.deltaTime);
+            trail.Show(BodyCenter(origin), trailTarget, trailStartDistance, alpha, Time.deltaTime);
         }
 
         // the trail leads from the middle of the body, not from the pivot near the nose
@@ -230,7 +256,7 @@ namespace StayClose.Game.Player
         {
             StopScent();
             DisposeTracks();
-            trailedPrey = null;
+            trailTarget = null;
             nextScentTime = Time.time + Mathf.Clamp(remaining, 0f, Cooldown);
         }
 

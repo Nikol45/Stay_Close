@@ -25,8 +25,9 @@ namespace StayClose.Game.UI
 
         public static string GameTime(float hour)
         {
-            int minutes = Mathf.FloorToInt(Mathf.Repeat(hour, 24f) * 60);
-            return (minutes / 60).ToString("00") + ":" + (minutes % 60).ToString("00");
+            // in steps of half an hour, for example "6.00" or "6.30"
+            int halfHours = Mathf.FloorToInt(Mathf.Repeat(hour, 24f) * 2f);
+            return halfHours / 2 + (halfHours % 2 == 0 ? ".00" : ".30");
         }
 
         private static string Name(SaveKind kind)

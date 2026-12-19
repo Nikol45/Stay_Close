@@ -274,6 +274,7 @@ namespace StayClose.Game.Save
             if (outsideDen && HasHunter) data.hunter = hunter.CaptureCheckpointState(hunterAsleep);
             data.ravineCheckpoint = checkpoint;
             data.outsideDen = outsideDen;
+            if (outsideDen && data.progress.currentWeek >= HunterLoot.TheftWeek) LiftLowNeeds(data);
             if (!data.WakesInDen && Camera.main is Camera camera
                 && camera.TryGetComponent(out PlayerCamera playerCamera))
                 data.preview = playerCamera.GetCheckpointView();
@@ -336,6 +337,26 @@ namespace StayClose.Game.Save
             latestCheckpoint = data;
             return true;
         }
+
+        // The theft checkpoints in week 4 quietly give the family a little food and water back.
+        // Only the saved copy changes, so nothing jumps on the HUD now; a needed load starts a bit safer.
+        private void LiftLowNeeds(SaveData data)
+        {
+            if (data.playerStats != null)
+            {
+                data.playerStats.satiety = Lift(data.playerStats.satiety, playerStats.GetMaximumSatiety());
+                data.playerStats.hydration = Lift(data.playerStats.hydration, playerStats.GetMaximumHydration());
+            }
+            if (data.cubStats != null && cub != null)
+            {
+                data.cubStats.satiety = Lift(data.cubStats.satiety, cub.GetStats().GetMaximumSatiety());
+                data.cubStats.hydration = Lift(data.cubStats.hydration, cub.GetStats().GetMaximumHydration());
+            }
+        }
+
+        // a need below half becomes a random value between 50 and 70 percent, a higher one stays
+        private static float Lift(float value, float maximum) =>
+            value < maximum * 0.5f ? maximum * UnityEngine.Random.Range(0.5f, 0.7f) : value;
 
         public SaveData CreateSaveData()
         {

@@ -23,7 +23,6 @@ namespace StayClose.Game.UI
     internal interface IDebugStoryTravel
     {
         string RunDebugStoryPhase(string phase, WeekProgression weeks, GameClock clock, out bool started);
-        void PrepareDebugBridge();
     }
 
     internal sealed class DebugConsoleActions
@@ -52,7 +51,7 @@ namespace StayClose.Game.UI
         private (Vector3 Position, Quaternion Rotation)? previousPosition;
         private bool? creativeBeforeFly;
 
-        internal Result Execute(string command, string arguments, GameConfig config, DebugConsole console)
+        internal Result Execute(string command, string[] arguments, GameConfig config, DebugConsole console)
         {
             PlayerController fox = Find<PlayerController>();
             uint foxTeleports = fox != null ? fox.TeleportVersion : 0;
@@ -62,54 +61,61 @@ namespace StayClose.Game.UI
             return result;
         }
 
-        private Result Run(string command, string arguments, GameConfig config, DebugConsole console)
+        private static int RequiredArguments(string command) => command switch
         {
-            string[] args = arguments.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            string usage = DebugConsoleCommands.Usage(new[] { command, args.ElementAtOrDefault(0) ?? "" }, command);
-            if (args.Length != 0 && DebugConsoleCommands.ResolveSubcommand(command, args[0]) is string action)
-            {
-                if (command == "story" && action is "steal" or "storm")
-                    return args.Length == 1 ? Story(action) : Result.KeepOpen(usage);
-                if (command == "story" && action == "ending" && args.Length == 1)
-                    return Bridge("ending");
-                command = action;
-                args = args.Skip(1).ToArray();
-            }
-            int maxArgs = command switch
-            {
-                "give" or "take" or "freshness" or "set" => 3,
-                "drop" or "spawn" or "freeze" or "cub" or "storage" or "show" => 2,
-                _ => 1
-            };
-            if (args.Length == 0 || args.Length > maxArgs) return Result.KeepOpen(usage);
+            "stat" => 3,
+            "item freshness" or "debug freeze" => 2,
+            "refill" or "ai alarm" or "ai trap" or "debug inspect" or "debug cooldowns" => 0,
+            _ => 1
+        };
+
+        private static int MaxArguments(string command) => command switch
+        {
+            "give" or "item take" or "item freshness" or "stat" => 3,
+            "item drop" or "spawn" or "cub" or "debug show" or "debug freeze" => 2,
+            "ai alarm" or "ai trap" or "debug inspect" or "debug cooldowns" => 0,
+            _ => 1
+        };
+
+        private Result Run(string command, string[] arguments, GameConfig config, DebugConsole console)
+        {
+            string[] args = arguments.Select(argument => argument.ToLowerInvariant()).ToArray();
+            string usage = DebugConsoleCommands.Usage(command);
+            if (args.Length < RequiredArguments(command) || args.Length > MaxArguments(command)) return Result.KeepOpen(usage);
 
             PlayerController fox = Find<PlayerController>();
             CubStats cub = Find<CubStats>();
             GameClock clock = Find<GameClock>();
             DenController den = Find<DenController>();
             HunterController hunter = HunterController.Find(console);
-            string first = args[0];
+            string first = args.ElementAtOrDefault(0);
             string second = args.ElementAtOrDefault(1);
+            if ((command, first) is ("bridge", "start" or "mid" or "jump")
+                or ("story", "cabin" or "steal" or "storm")
+                or ("tp", "home" or "hunter" or "log" or "pond" or "coop" or "cub" or "back")
+                or ("fly", "on" or "off"))
+                den?.FinishWakingForDebugCommand();
+
             Result result = command switch
             {
-                "give" or "take" or "drop" or "freshness" or "clear-items" => Items(command, args, config, fox, den),
-                "spawn" => Spawn(args, config, fox),
+                "give" or "item take" or "item drop" or "item freshness" or "item clear" => Items(command, args, config, fox, den),
+                "bridge" when first is "start" or "mid" or "jump" => Story(first),
+                "story" when first is "cabin" or "steal" or "storm" => Story(first),
+                "week" or "time" or "debug advance" or "debug clock" => ChangeTime(command, first, clock, fox, cub),
                 "tp" => Teleport(first, fox, den, hunter),
-                "week" or "time" or "advance" or "clock" => ChangeTime(command, first, clock, fox, cub),
-                "set" or "refill" or "freeze" or "fail" => Needs(command, args, fox, cub),
-                "cub" => Cub(first, second),
-                "hunter" when hunter != null && first is "pause" or "resume" => Set(() => hunter.DebugSetPaused(first == "pause")),
-                "alarm" when hunter != null && first == "coop" => Set(hunter.DebugAlarm),
-                "trap" when first is "arm" or "reset" => NearestTrap(fox)?.DebugReset() == true ? Done : Missing,
-                "storage" or "upgrade" => Upgrade(command, first, second, den, fox),
-                "bridge" when first != "ending" => Bridge(first),
-                "ending" when first == "play" => Bridge("ending"),
-                "cooldowns" when first == "reset" => ResetCooldowns(fox),
-                "checkpoint" => Checkpoint(first),
+                "refill" or "stat" or "debug freeze" or "debug fail" => Needs(command, args, fox, cub),
                 "fly" when fox != null && first is "on" or "off" => Fly(fox, first == "on"),
+                "cub" => Cub(first, second),
+                "spawn" => Spawn(args, config, fox),
+                "upgrade" => Upgrade(first, den, fox),
                 "status" => Result.KeepOpen(Status(first, fox, cub, clock, den, hunter)),
-                "inspect" when first == "target" => Result.KeepOpen(Inspect()),
-                "show" when second == null || second is "on" or "off" => Show(first, second != "off", fox),
+                "checkpoint" => Checkpoint(first),
+                "ai hunter" when hunter != null && first is "pause" or "resume" => Set(() => hunter.DebugSetPaused(first == "pause")),
+                "ai alarm" when hunter != null => Set(hunter.DebugAlarm),
+                "ai trap" => NearestTrap(fox)?.DebugReset() == true ? Done : Missing,
+                "debug show" when second == null || second is "on" or "off" => Show(first, second != "off", fox),
+                "debug inspect" => Result.KeepOpen(Inspect()),
+                "debug cooldowns" => ResetCooldowns(fox),
                 _ => Invalid
             };
             return result == Invalid ? Result.KeepOpen(usage) : result;
@@ -125,6 +131,7 @@ namespace StayClose.Game.UI
 
         private static Result Items(string command, string[] args, GameConfig config, PlayerController fox, DenController den)
         {
+            command = command == "item clear" ? "clear-items" : command.Replace("item ", "");
             var inventory = fox != null ? fox.GetComponent<PlayerInventory>() : null;
             string destination = command == "clear-items" ? args[0] : args.ElementAtOrDefault(2) ?? "inventory";
             if (destination is not ("inventory" or "storage") || args.Length > (command == "clear-items" ? 1 : command == "drop" ? 2 : 3))
@@ -149,7 +156,7 @@ namespace StayClose.Game.UI
                 return Result.Success($"Upravených kusov: {pieces.Length}.");
             }
 
-            if (!Quantity(args.ElementAtOrDefault(1), command == "give" ? 11 : 1, 200, out int count)) return Invalid;
+            if (!Quantity(args.ElementAtOrDefault(1), 1, 200, out int count)) return Invalid;
             if (command == "give")
                 return container.TryAddRange(Enumerable.Range(0, count).Select(_ => new ItemInstance(item)).ToArray())
                     ? Done : Result.KeepOpen("Celá dávka sa nezmestí.");
@@ -249,7 +256,7 @@ namespace StayClose.Game.UI
                 case "time":
                     if (!TimeSpan.TryParseExact(value, @"hh\:mm", CultureInfo.InvariantCulture, out TimeSpan time)) return Invalid;
                     return Set(() => clock.SetTimeOfDay((float)time.TotalHours));
-                case "clock":
+                case "debug clock":
                     return value is "freeze" or "resume" ? Set(() => clock.SetRunning(value == "resume")) : Invalid;
                 default:
                     float unit = value.EndsWith("h") ? 3600 : value.EndsWith("m") ? 60 : 0;
@@ -267,20 +274,21 @@ namespace StayClose.Game.UI
         private static Result Needs(string command, string[] args, PlayerController fox, CubStats cub)
         {
             var mother = fox?.GetComponent<PlayerStats>();
-            if (command == "refill" && args.Length == 1)
+            if (command == "refill")
             {
-                if (args[0] is "fox" or "all") mother?.DebugSetNeeds(null, 0);
-                if (args[0] is "cub" or "all") cub?.DebugSetNeeds(null, 0);
-                return args[0] is "fox" or "cub" or "all" ? Done : Invalid;
+                string target = args.ElementAtOrDefault(0) ?? "all";
+                if (target is "fox" or "all") mother?.DebugSetNeeds(null, 0);
+                if (target is "cub" or "all") cub?.DebugSetNeeds(null, 0);
+                return target is "fox" or "cub" or "all" ? Done : Invalid;
             }
             if (args[0] is not ("fox" or "cub")) return Invalid;
             bool isFox = args[0] == "fox";
             if (isFox ? mother == null : cub == null) return Missing;
-            if (command == "fail" && args.Length == 1)
+            if (command == "debug fail" && args.Length == 1)
                 return isFox ? Set(() => mother.TakeDamage(mother.GetHealth())) : Set(() => cub.TakeDamage(cub.GetHealth()));
-            if (command == "freeze" && args.Length == 2 && args[1] is "on" or "off")
+            if (command == "debug freeze" && args.Length == 2 && args[1] is "on" or "off")
                 return isFox ? Set(() => mother.DebugNeedsFrozen = args[1] == "on") : Set(() => cub.DebugNeedsFrozen = args[1] == "on");
-            if (command != "set" || args.Length != 3 || !Number(args[2], out float value)) return Invalid;
+            if (command != "stat" || args.Length != 3 || !Number(args[2], out float value)) return Invalid;
             if (args[1] is not ("health" or "hunger" or "thirst") && (!isFox || args[1] is not ("rest" or "stamina"))) return Invalid;
             return isFox ? Set(() => mother.DebugSetNeeds(args[1], value)) : Set(() => cub.DebugSetNeeds(args[1], value));
         }
@@ -323,10 +331,10 @@ namespace StayClose.Game.UI
             Object.FindObjectsByType<Trap>(FindObjectsSortMode.None)
                 .OrderBy(trap => (trap.transform.position - fox.transform.position).sqrMagnitude).FirstOrDefault();
 
-        private static Result Upgrade(string command, string first, string second, DenController den, PlayerController fox)
+        private static Result Upgrade(string first, DenController den, PlayerController fox)
         {
             var upgrades = den?.Upgrades;
-            if (command == "upgrade" && EnumName(first, out PlayerUpgradeType playerUpgrade) && playerUpgrade != PlayerUpgradeType.None)
+            if (EnumName(first, out PlayerUpgradeType playerUpgrade) && playerUpgrade != PlayerUpgradeType.None)
             {
                 var playerUpgrades = fox?.GetComponent<PlayerUpgrades>();
                 if (playerUpgrades == null) return Missing;
@@ -336,13 +344,7 @@ namespace StayClose.Game.UI
             }
             if (upgrades == null) return Missing;
             var denState = upgrades.CaptureState();
-            if (command == "storage")
-            {
-                if (first == "cooling" && second is "on" or "off") denState.cooledStorage = second == "on";
-                else if (first == "size" && second is "4" or "8") denState.expandedStorage = second == "8";
-                else return Invalid;
-            }
-            else if (EnumName(first, out DenUpgradeType denUpgrade) && denUpgrade != DenUpgradeType.None)
+            if (EnumName(first, out DenUpgradeType denUpgrade) && denUpgrade != DenUpgradeType.None)
             {
                 denState.expandedStorage |= denUpgrade == DenUpgradeType.LargerStorage;
                 denState.cooledStorage |= denUpgrade == DenUpgradeType.CooledStorage;
@@ -364,18 +366,8 @@ namespace StayClose.Game.UI
             var weeks = Find<WeekProgression>();
             var clock = Find<GameClock>();
             string message = storm.RunDebugStoryPhase(phase, weeks, clock, out bool started);
-            return started ? Result.Success(message, cubWasTeleported: phase == "bridge") : Result.KeepOpen(message);
-        }
-
-        private static Result Bridge(string phase)
-        {
-            if (phase == "start") return Story("bridge");
-
-            var bridge = Find<BridgeSequence>();
-            if (bridge == null) return Missing;
-            if (phase is "midpoint" or "drop" or "jump" or "ending")
-                FindStoryTravel()?.PrepareDebugBridge();
-            return bridge.DebugStartPhase(phase) ? Done : Result.KeepOpen("Fázu sa nepodarilo spustiť.");
+            // the story places the cub itself (home before the theft and storm, at the mother on the ravine)
+            return started ? Result.Success(message, cubWasTeleported: true) : Result.KeepOpen(message);
         }
 
         private static IDebugStoryTravel FindStoryTravel() =>

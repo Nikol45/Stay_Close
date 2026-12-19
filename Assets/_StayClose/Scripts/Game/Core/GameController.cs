@@ -19,12 +19,17 @@ namespace StayClose.Game.Core
         [SerializeField] private string mainMenuScene = "MainMenu";
         [SerializeField] private string worldScene = "MainWorld";
         [SerializeField] private DenMenu denMenu;
+        [SerializeField] private WeekTransitionScreen weekTransition;
+        [SerializeField] private DeathScreen deathScreen;
+        [SerializeField] private EndingScreen endingScreen;
 
         internal DenMenu DenMenu => denMenu;
+        internal WeekTransitionScreen WeekTransition => weekTransition;
+        internal DeathScreen DeathScreen => deathScreen;
+        internal EndingScreen EndingScreen => endingScreen;
 
         private InventoryPanel inventoryPanel;
         private DenPanel denPanel;
-        private WeekTransitionScreen weekTransition;
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
@@ -101,7 +106,6 @@ namespace StayClose.Game.Core
                 SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denPanel, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
-                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out weekTransition, false);
                 SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
                 if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
                 SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
@@ -159,14 +163,16 @@ namespace StayClose.Game.Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen)
             {
+                // letters typed into the console must not reopen it later
+                GameInput.ForgetDebugConsoleWord();
                 if (GameInput.WasEscapePressed())
                     debugConsole.Close();
                 return;
             }
 
-            if (!HasFailed && !demoEnding && !loadingFromMenu && !IsWeekTransitionOpen
+            if (GameInput.WasDebugConsoleTyped()
+                && !HasFailed && !demoEnding && !loadingFromMenu && !IsWeekTransitionOpen
                 && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && GameInput.WasDebugConsolePressed()
                 && UnityEngine.EventSystems.EventSystem.current != null)
             {
                 ResumeFromHuntGuide();
@@ -343,6 +349,7 @@ namespace StayClose.Game.Core
             if (hud != null)
             {
                 hud.PrepareCubFailure();
+                deathScreen.Hide();
                 hud.SetVisible(false);
                 yield return hud.FadeOut(0.75f, true);
                 yield return ShowCubFailureMenu();
@@ -353,14 +360,14 @@ namespace StayClose.Game.Core
 
         private IEnumerator ShowCubFailureMenu(string error = "")
         {
-            yield return hud.ShowCubFailureMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, error);
+            yield return deathScreen.ShowCubFailureMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, error);
         }
 
         public void RetryAfterCubDeath()
         {
-            if (!HasFailed || failureTransition || hud == null || !hud.FailureMenuReady) return;
+            if (!HasFailed || failureTransition || hud == null || !deathScreen.FailureMenuReady) return;
             failureTransition = true;
-            hud.HideDeathMenu();
+            deathScreen.Hide();
             StartCoroutine(RestoreAfterCubFailure());
         }
 
@@ -391,7 +398,7 @@ namespace StayClose.Game.Core
 
         public void ReturnToMenuAfterCubDeath()
         {
-            if (HasFailed && !failureTransition && hud != null && hud.FailureMenuReady)
+            if (HasFailed && !failureTransition && hud != null && deathScreen.FailureMenuReady)
                 ReturnToMenu();
         }
 

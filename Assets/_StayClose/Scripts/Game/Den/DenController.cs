@@ -89,13 +89,6 @@ namespace StayClose.Game.Den
             return true;
         }
 
-        // food handed straight to the cub is eaten right away while the feeding task is active
-        internal void ServeFoodInCubInventory(CubCare care)
-        {
-            if (care != null && care.CanEatSolidFood && story != null && story.CurrentObjective?.Goal == TaskGoal.FeedCub)
-                care.ServeFood(care.Inventory);
-        }
-
         private void ServeStoredFood()
         {
             if (cub == null || !cub.TryGetComponent(out CubCare care) || !care.CanEatSolidFood)
@@ -131,6 +124,7 @@ namespace StayClose.Game.Den
         private GameInput gameInput;
         private GameController gameController;
         private bool isSleeping;
+        private bool isWaking;
         private bool clockWasRunning;
         public bool IsSleeping => isSleeping;
         private bool HasFailed => gameController != null && gameController.HasFailed;
@@ -178,7 +172,7 @@ namespace StayClose.Game.Den
             }
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
-            weekTransition = GetComponent<WeekTransitionScreen>();
+            weekTransition = gameController != null ? gameController.WeekTransition : null;
             stormJourney = FindFirstObjectByType<StormJourney>();
             hud = FindFirstObjectByType<GameHUD>();
             SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
@@ -230,7 +224,7 @@ namespace StayClose.Game.Den
 
         internal string GetSleepProblems()
         {
-            if (CanShelter) return string.Empty;
+            if (CanShelter) return GetShelterProblem();
 
             var problems = new List<string>();
             if (story != null && !story.CanSleep)
@@ -244,13 +238,31 @@ namespace StayClose.Game.Den
                 problems.Add("Nemôžeš ísť spať, kým nemáš v zásobách žiadne jedlo.");
             if (!playerStats.CanSurviveSleep)
                 problems.Add("Nemôžeš ísť spať, matka je príliš hladná alebo smädná.");
-            if (cubStats != null && !cubStats.CanSurviveSleep)
+            // in the first week the cub drinks only milk, nursing helps with hunger and thirst
+            if (cubStats != null && !cubStats.CanSurviveSleep && cub != null && cub.GetStage() == CubStage.Newborn)
+                problems.Add("Nemôžeš ísť spať, mláďa je hladné. Najprv ho nakoj.");
+            else if (cubStats != null && !cubStats.CanSurviveSleep)
                 problems.Add(cubStats.IsTooHungryToSleep && cubStats.IsTooThirstyToSleep
                     ? "Nemôžeš ísť spať, mláďa je hladné aj smädné. Nakŕm ho a doveď ho k vode."
                     : cubStats.IsTooHungryToSleep
                         ? "Nemôžeš ísť spať, mláďa je hladné. Najprv ho nakŕm."
                         : "Nemôžeš ísť spať, mláďa je smädné. Najprv ho doveď k vode.");
             return string.Join("\n", problems);
+        }
+
+        // After the theft the family may sleep hungry when there is nothing to eat.
+        // Meat the mother carries is eaten first, or given to the cub when it is the cub's portion.
+        private string GetShelterProblem()
+        {
+            bool carriesPortion = inventory != null && inventory.GetContainer().GetItems().Exists(item =>
+                StayClose.Game.Hunter.HunterLoot.IsPortion(item.GetDefinition()) && !item.IsSpoiled());
+            if (!carriesPortion) return string.Empty;
+            bool motherAte = StayClose.Game.Hunter.HunterLoot.MotherAtePortion(story);
+            if (!motherAte && playerStats.IsTooHungryToSleep)
+                return "Si hladná. Najprv zjedz porciu mäsa, ktorú nesieš.";
+            if (motherAte && cubStats != null && cubStats.IsTooHungryToSleep)
+                return "Mláďa je hladné. Daj mu porciu mäsa, ktorú nesieš.";
+            return string.Empty;
         }
 
         public override bool CanInteract(PlayerInteraction player)
@@ -419,6 +431,7 @@ namespace StayClose.Game.Den
             bool saved = saveManager.TryCreateCheckpoint();
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
 
+            isWaking = true;
             EndNight();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
                 playerAnimation.WakeUp();
@@ -457,6 +470,7 @@ namespace StayClose.Game.Den
             // create the checkpoint after choosing an upgrade so the earned point is saved
             bool saved = saveManager.TryCreateCheckpoint();
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
+            isWaking = true;
             EndNight();
             if (playerAnimation != null && playerAnimation.isActiveAndEnabled)
             {
@@ -485,6 +499,7 @@ namespace StayClose.Game.Den
             if (!playerAnimation.EnterSleepingPose()) return;
             PutCubToBed();
             isSleeping = true;
+            isWaking = true;
             clockWasRunning = clock.IsRunning();
             clock.SetRunning(false);
             gameController?.RefreshInputState();
@@ -542,6 +557,12 @@ namespace StayClose.Game.Den
             }
             if (spoiled.Count > 0) GetStorage().TryRemoveRange(spoiled);
             weekProgression.StartNextWeek();
+            // in the last week there is no free prey, the family wakes up fed and lives on the stolen meat
+            if (weekProgression.GetCurrentWeek() == WeekProgression.WeekCount)
+            {
+                playerStats.FillSatiety();
+                if (cubStats != null) cubStats.FillSatiety();
+            }
         }
 
         // the family eats the pieces the week required, the ones closest to spoiling first
@@ -551,8 +572,16 @@ namespace StayClose.Game.Den
             if (required <= 0) return;
             List<ItemInstance> food = GetStoredFood();
             food.Sort((a, b) => a.GetFreshness01().CompareTo(b.GetFreshness01()));
-            if (food.Count > required) food.RemoveRange(required, food.Count - required);
-            if (food.Count > 0) GetStorage().TryRemoveRange(food);
+            // a bigger catch covers more meals, so fewer pieces may be eaten
+            var eaten = new List<ItemInstance>();
+            int meals = 0;
+            foreach (ItemInstance piece in food)
+            {
+                if (meals >= required) break;
+                eaten.Add(piece);
+                meals += piece.GetDefinition().MealValue;
+            }
+            if (eaten.Count > 0) GetStorage().TryRemoveRange(eaten);
         }
 
         private static void UseUpFood(ItemContainer container)
@@ -568,8 +597,27 @@ namespace StayClose.Game.Den
             int count = 0;
             for (int slot = 0; slot < supplies.GetCapacity(); slot++)
                 foreach (ItemInstance item in supplies.GetSlot(slot))
-                    if (IsFreshFood(item)) count++;
+                    if (IsFreshFood(item)) count += item.GetDefinition().MealValue;
             return count;
+        }
+
+        // "Zajac sa ráta za 2 jedlá." for the bigger catch lying in the supplies, empty without it
+        internal string GetMealValueNote()
+        {
+            var names = new List<string>();
+            int value = 1;
+            foreach (ItemInstance item in GetStoredFood())
+            {
+                ItemData food = item.GetDefinition();
+                if (food.MealValue <= 1 || names.Exists(name => string.Equals(name, food.DisplayName, System.StringComparison.OrdinalIgnoreCase))) continue;
+                names.Add(names.Count == 0 ? food.DisplayName : food.DisplayName.ToLowerInvariant());
+                value = food.MealValue;
+            }
+            if (names.Count == 0) return string.Empty;
+            string meals = value >= 5 ? "jedál" : "jedlá";
+            return names.Count == 1
+                ? $"{names[0]} sa ráta za {value} {meals}."
+                : $"{string.Join(" a ", names)} sa rátajú za {value} {meals}.";
         }
 
         private static bool IsFreshFood(ItemInstance item) => item.IsFood() && !item.IsSpoiled();
@@ -594,6 +642,7 @@ namespace StayClose.Game.Den
                 playerController.SetMovementLocked(false);
             EndNight();
             isSleeping = false;
+            isWaking = false;
             gameController?.RefreshInputState();
         }
 
@@ -628,6 +677,15 @@ namespace StayClose.Game.Den
             }
             if (playerAnimation != null) playerAnimation.CancelAction();
             FinishSleep(restoreClock);
+        }
+
+        internal void FinishWakingForDebugCommand()
+        {
+            if (!isWaking || !CanContinueSleep()) return;
+
+            CancelSleep();
+            WokeUp?.Invoke();
+            stormJourney?.StrikeRavineTree();
         }
 
         private void OnDisable() => CancelSleep();

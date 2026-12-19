@@ -18,6 +18,7 @@ namespace StayClose.Game.Animals
         [Header("Species Settings")]
         [Tooltip("Movement, sight and hearing are set in the assigned PreyData asset.")]
         [SerializeField] private PreyData data;
+        internal PreyData Data => data;
 
         [Header("Audio")]
         [SerializeField] private AudioVariants idleCalls = new AudioVariants();
@@ -122,6 +123,8 @@ namespace StayClose.Game.Animals
         private const float LandingBlend = 0.1f;
         private float suspicion;
         private float escapeIndicatorProgress;
+        // a chicken that saw another one caught keeps the red indicator until this time
+        private float alarmShownUntil;
         private bool sensesThreat;
         private DetectionIndicator detectionIndicator;
 
@@ -226,12 +229,25 @@ namespace StayClose.Game.Animals
                 animator.SetFloat(SpeedParameter, Mathf.Clamp(speed, data.HopSpeed, MaxAnimatedSpeed));
         }
 
+        // when a chicken is caught, all the other chickens of the yard show red for a few seconds
+        private const float YardAlarmDuration = 5f;
+
+        internal void ShowAlarm(float seconds) => alarmShownUntil = Time.time + seconds;
+
+        private void ShowYardAlarm()
+        {
+            var hunter = chickenYard != null ? GetComponentInParent<StayClose.Game.Hunter.HunterController>() : null;
+            if (hunter == null) return;
+            foreach (PreyController chicken in hunter.Chickens)
+                if (chicken != null && chicken != this) chicken.ShowAlarm(YardAlarmDuration);
+        }
+
         private void UpdateDetectionIndicator()
         {
             escapeIndicatorProgress = sensesThreat
                 ? 0f
                 : Mathf.MoveTowards(escapeIndicatorProgress, 0f, Time.deltaTime / SuspicionDecayTime);
-            float progress = isFleeing ? 1f : Mathf.Max(suspicion, escapeIndicatorProgress);
+            float progress = isFleeing || Time.time < alarmShownUntil ? 1f : Mathf.Max(suspicion, escapeIndicatorProgress);
             if (!initialized || caught || IsHiding || !IsActive(player)
                 || (frogController != null && frogController.IsReturning) || progress <= 0f)
             {
@@ -1257,7 +1273,8 @@ namespace StayClose.Game.Animals
             bool cubClose = false;
             bool playerInRange = IsRelevantThreat(player);
             bool seesPlayer = playerInRange && CanSeeTarget(player, out playerClose);
-            if (seesPlayer && suspicion <= 0f && playerMovement != null && playerMovement.IsHiddenInGrass())
+            // crouching in tall grass hides the fox from prey even after it was noticed, the hunter still sees it
+            if (seesPlayer && playerMovement != null && playerMovement.IsHiddenInGrass())
             {
                 seesPlayer = false;
                 playerClose = false;
@@ -1466,6 +1483,7 @@ namespace StayClose.Game.Animals
 
             gameObject.SetActive(false);
             if (inventory != null) inventory.ReportSuccessfulHunt();
+            ShowYardAlarm();
             // the prey is destroyed, so the sound plays from its own object
             AudioClip death = catchCalls.HasClips ? catchCalls.Next() : alarmCalls.Next();
             AudioController.PlayAt(death, transform.position, 0.8f, 20f, catchPitch * AudioController.RandomPitch(0.06f));

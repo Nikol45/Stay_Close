@@ -433,35 +433,17 @@ namespace StayClose.Game.Story
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool debugCrossing;
 
-        internal bool DebugStartPhase(string phase)
+        // The story is prepared by StormJourney first, then the crossing resumes like a loaded checkpoint.
+        internal bool DebugStartPhase(RavineCheckpoint point)
         {
-            if (phase is not ("midpoint" or "drop" or "jump" or "ending")) return false;
+            if (point is not (RavineCheckpoint.Midpoint or RavineCheckpoint.Takeoff)) return false;
             Initialize();
             if (!initialized) return false;
-            if (phase == "ending" && ending == null) return false;
             if (IsActive) ResetCrossing(true);
             debugCrossing = true;
-            var point = phase is "midpoint" or "drop" ? RavineCheckpoint.Midpoint : RavineCheckpoint.Takeoff;
             ResumeCheckpoint(point, null, null, refillNeeds: true);
-            if (!IsActive) { debugCrossing = false; return false; }
-            if (phase == "drop") BeginLogDrop();
-            if (phase == "ending")
-            {
-                if (!TryGetLanding(out jumpLanding))
-                {
-                    ResetCrossing(true);
-                    return false;
-                }
-                jumpRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(jumpLanding - body.position, Vector3.up));
-                reachedBank = true;
-                takeoffReady = false;
-                var camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
-                if (crossingCub != null)
-                    crossingCub.PlaceAt(GetCubLanding(jumpLanding), jumpRotation);
-                mother.MoveGuided(jumpLanding, jumpRotation, 0f, false);
-                PlayBankEnding(camera);
-            }
-            return true;
+            if (!IsActive) debugCrossing = false;
+            return IsActive;
         }
 #endif
 
@@ -527,6 +509,7 @@ namespace StayClose.Game.Story
 
             float dt = Time.fixedDeltaTime;
             UpdateCrossingCub(dt);
+            StartCubBankRun();
             if (AdvanceFinale(dt)) return;
             if (!aligning && !dropStarted && progress >= dropProgress) BeginLogDrop();
             if (dropping)

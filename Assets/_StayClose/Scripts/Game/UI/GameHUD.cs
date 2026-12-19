@@ -16,7 +16,6 @@ using StayClose.Game.Cub;
 using StayClose.Game.Hunter;
 using StayClose.Game.Presentation;
 using StayClose.Game.Story;
-using UnityEngine.EventSystems;
 
 namespace StayClose.Game.UI
 {
@@ -57,10 +56,6 @@ namespace StayClose.Game.UI
         private Sprite aimSprite;
         private GameInput gameInput;
         private GameController gameController;
-        private RectTransform deathScreen;
-        private Text deathTitle, deathCheckpoint, deathMessage;
-        private Button restartButton, menuButton;
-        private PlayerStats deadPlayer;
         private PlayerInteraction interaction;
         private PlayerStats playerStats;
         private PlayerHunt playerHunt;
@@ -79,7 +74,6 @@ namespace StayClose.Game.UI
         private bool overloaded;
         private GameObject nursingBar;
         private RectTransform messageLayer;
-        public bool FailureMenuReady { get; private set; }
         private Image cubHealthFill;
         private Color origCubHealth, origCubSatiety, origCubHydration;
         private PlayerUpgrades playerUpgrades;
@@ -112,6 +106,8 @@ namespace StayClose.Game.UI
         private RectTransform objectivePanel;
         private RectTransform objectiveInstructions;
         private Text objectiveWeek, objectiveText;
+        private GameClock clock;
+        private int shownWeekTime = -1;
         private string instructionText;
         private float instructionsTop, nextGuidanceRefresh;
         private readonly HashSet<string> shownCompletedSteps = new HashSet<string>();
@@ -134,6 +130,12 @@ namespace StayClose.Game.UI
         private Image doneCheck;
         private Texture2D checkTexture;
         private Sprite checkSprite;
+        // while a hunt lesson stops the game, the step to do now pulses in soft gold
+        private static readonly Color GuideGold = new Color(1f, 0.8f, 0.36f);
+        private Texture2D glowTexture;
+        private Sprite glowSprite;
+        private Image guideGlow;
+        private readonly List<(Text Label, Color Color)> guideTexts = new List<(Text, Color)>();
         private float damageFlash, cubDamageFlash;
         private Image healthTrail, cubHealthTrail;
         private float healthTrailShown = 1f, healthTrailHold, cubTrailShown = 1f, cubTrailHold;
@@ -170,6 +172,7 @@ namespace StayClose.Game.UI
             }
             CreateCareIndicator();
             storm = FindFirstObjectByType<StormJourney>();
+            clock = FindFirstObjectByType<GameClock>();
             if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager, false))
                 saveManager.CheckpointCreatedOutsideDen += ShowSaved;
             if (cubNeeds != null) cubNeeds.SetActive(cubStats != null);
@@ -185,7 +188,6 @@ namespace StayClose.Game.UI
             Canvas screen = UIFactory.FindScreenCanvas(this);
             if (font != null && screen != null)
             {
-                CreateDeathScreen(font, screen);
                 CreateUpgradeIcons();
                 CreateActionIcons(font);
                 CreateStatusTooltip(font, screen);
@@ -239,6 +241,8 @@ namespace StayClose.Game.UI
                 nextGuidanceRefresh = Time.unscaledTime + 0.1f;
                 RefreshObjectiveInstructions(animate: true);
             }
+            RefreshWeekAndTime();
+            UpdateGuideHighlight();
             UpdatePops();
         }
 
@@ -360,6 +364,8 @@ namespace StayClose.Game.UI
             if (savedCheck != null) Destroy(savedCheck.gameObject);
             if (checkSprite != null) Destroy(checkSprite);
             if (checkTexture != null) Destroy(checkTexture);
+            if (glowSprite != null) Destroy(glowSprite);
+            if (glowTexture != null) Destroy(glowTexture);
             if (story != null)
             {
                 story.ObjectiveCompleted -= ShowObjectiveDone;
@@ -373,8 +379,6 @@ namespace StayClose.Game.UI
                 Destroy(aimTexture);
             if (overloadSprite != null) Destroy(overloadSprite);
             if (overloadTexture != null) Destroy(overloadTexture);
-            if (deathScreen != null)
-                Destroy(deathScreen.gameObject);
             if (statusTooltip != null)
                 Destroy(statusTooltip.gameObject);
         }
@@ -667,87 +671,10 @@ namespace StayClose.Game.UI
             fadeScreen.gameObject.SetActive(false);
         }
 
-        private void CreateDeathScreen(Font font, Canvas canvas)
-        {
-            deathScreen = UIFactory.Overlay("DeathScreen", canvas.transform, Color.black);
-            deathTitle = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, 120), new Vector2(600, 56), 40, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Text caption = UIFactory.Label(deathScreen, font, "posledné uloženie:", new Vector2(0, 52), new Vector2(420, 26), 16);
-            caption.color = UIFactory.MutedTextColor;
-            RectTransform checkpoint = UIFactory.Box("Checkpoint", deathScreen, new Vector2(0, 8), new Vector2(420, 56), UIFactory.ButtonColor, false);
-            deathCheckpoint = UIFactory.Label(checkpoint, font, string.Empty, Vector2.zero, new Vector2(410, 54), 15);
-            restartButton = UIFactory.Button(deathScreen, font, "Načítať uloženie", new Vector2(-135, -80), new Vector2(250, 44), Respawn, 18, UIFactory.PrimaryButtonColor);
-            menuButton = UIFactory.Button(deathScreen, font, "Hlavné menu", new Vector2(135, -80), new Vector2(250, 44), ReturnToMenu, 18);
-            deathMessage = UIFactory.Label(deathScreen, font, string.Empty, new Vector2(0, -150), new Vector2(800, 40), 18);
-            deathMessage.color = UIFactory.MutedTextColor;
-            deathScreen.gameObject.SetActive(false);
-        }
-
-        public void ShowDeathMenu(SaveEntry checkpoint, PlayerStats stats, string message = "")
-        {
-            if (deathScreen == null) return;
-            deadPlayer = stats;
-            ShowDeathScreen("Matka zomrela",
-                checkpoint != null ? SaveEntryText.Describe(checkpoint) : "Nie je dostupné platné uloženie.", message, true);
-            restartButton.interactable = checkpoint != null;
-        }
-
-        // the mother and cub death flows share one screen
-        private void ShowDeathScreen(string title, string checkpoint, string message, bool interactable)
-        {
-            FailureMenuReady = false;
-            deathTitle.text = title;
-            deathCheckpoint.text = checkpoint;
-            deathMessage.text = message;
-            restartButton.interactable = menuButton.interactable = interactable;
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            deathScreen.gameObject.SetActive(true);
-            deathScreen.SetAsLastSibling();
-        }
-
-        public void HideDeathMenu()
-        {
-            FailureMenuReady = false;
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            if (deathScreen != null) deathScreen.gameObject.SetActive(false);
-        }
-
-        private void Respawn()
-        {
-            if (gameController != null && gameController.HasFailed) gameController.RetryAfterCubDeath();
-            else if (deadPlayer != null) deadPlayer.TriggerRespawn();
-        }
-
-        private void ReturnToMenu()
-        {
-            if (gameController == null) return;
-            if (gameController.HasFailed) gameController.ReturnToMenuAfterCubDeath();
-            else gameController.ReturnToMenu();
-        }
-
         public void PrepareCubFailure()
         {
             // the fade blocks clicks from reaching the game during the transition
             if (fadeScreen != null) fadeScreen.raycastTarget = true;
-            HideDeathMenu();
-        }
-
-        public IEnumerator ShowCubFailureMenu(SaveEntry checkpoint, string error)
-        {
-            if (deathScreen == null) yield break;
-            ShowDeathScreen("Mláďa neprežilo", checkpoint != null ? SaveEntryText.Describe(checkpoint) : "Nie je dostupné platné uloženie.",
-                error, false);
-            // drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie
-            float readyAt = Time.unscaledTime + 0.2f;
-            do
-            {
-                if (GameInput.IsMenuActivationHeld()) readyAt = Time.unscaledTime + 0.2f;
-                yield return null;
-            } while (Time.unscaledTime < readyAt || GameInput.IsMenuActivationHeld());
-            restartButton.interactable = checkpoint != null;
-            menuButton.interactable = true;
-            FailureMenuReady = true;
-            if (EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject((checkpoint != null ? restartButton : menuButton).gameObject);
         }
 
         private void CreateStoryTexts(Font font)
@@ -796,11 +723,25 @@ namespace StayClose.Game.UI
             rect.anchoredPosition = position;
         }
 
+        // "2. týždeň · 14.30" in the top right corner, rewritten only every half hour or when the week changes
+        private void RefreshWeekAndTime()
+        {
+            if (objectiveWeek == null || story == null) return;
+
+            int halfHour = clock != null ? Mathf.FloorToInt(Mathf.Repeat(clock.GetTimeOfDay(), 24f) * 2f) : 0;
+            int shown = story.CurrentWeek * 100 + halfHour;
+            if (shown == shownWeekTime) return;
+
+            shownWeekTime = shown;
+            string week = StayClose.Game.World.WeekProgression.WeekLabel(story.CurrentWeek);
+            objectiveWeek.text = clock != null ? week + " · " + SaveEntryText.GameTime(clock.GetTimeOfDay()) : week;
+        }
+
         private void RefreshObjective()
         {
             if (objectiveText == null) return;
 
-            objectiveWeek.text = StayClose.Game.World.WeekProgression.WeekLabel(story.CurrentWeek);
+            RefreshWeekAndTime();
             WeekTask task = story.HudObjective;
             bool sleepHint = task == null && story.CanSleep;
             objectiveText.text = task != null ? task.Title : sleepHint ? story.SleepMessage : string.Empty;
@@ -851,10 +792,20 @@ namespace StayClose.Game.UI
                 return 0f;
             }
 
-            float top = 0f;
-            foreach (string step in description.Split('\n'))
+            guideGlow = null;
+            guideTexts.Clear();
+            string[] steps = description.Split('\n');
+            // the step to do now is the last one that is neither done nor a tip
+            int currentStep = System.Array.FindLastIndex(steps, step =>
             {
-                string instruction = step.Trim();
+                string trimmed = step.Trim();
+                return trimmed.Length > 0 && trimmed[0] != '+' && trimmed[0] != '?';
+            });
+
+            float top = 0f;
+            for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
+            {
+                string instruction = steps[stepIndex].Trim();
                 if (instruction.Length == 0) continue;
 
                 var row = new GameObject("Step", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -872,6 +823,7 @@ namespace StayClose.Game.UI
                 var lines = LayoutInstruction(content, instruction, availableWidth, tip);
                 float rowHeight = lines.Count * InstructionLineHeight;
                 content.sizeDelta = row.sizeDelta = new Vector2(ObjectiveWidth, rowHeight);
+                if (stepIndex == currentStep) CreateGuideGlow(row, content, lines, rowHeight);
 
                 if (done)
                 {
@@ -905,6 +857,60 @@ namespace StayClose.Game.UI
             float height = Mathf.Max(0f, top - InstructionRowGap);
             objectiveInstructions.sizeDelta = new Vector2(ObjectiveWidth, height);
             return height;
+        }
+
+        // A soft gold band behind the current step, hidden until a hunt lesson stops the game.
+        private void CreateGuideGlow(RectTransform row, RectTransform content, List<RectTransform> lines, float rowHeight)
+        {
+            float width = 0f;
+            foreach (RectTransform line in lines) width = Mathf.Max(width, line.sizeDelta.x);
+            const float padding = 18f;
+            RectTransform glow = UIFactory.Box("Guide glow", row, new Vector2(padding * 0.6f, padding * 0.3f),
+                new Vector2(width + padding * 2f, rowHeight + padding * 0.6f), Color.clear, false);
+            glow.anchorMin = glow.anchorMax = glow.pivot = Vector2.one;
+            glow.SetAsFirstSibling();
+            guideGlow = glow.GetComponent<Image>();
+            guideGlow.sprite = GetGlowSprite();
+            guideGlow.enabled = false;
+            foreach (Text label in content.GetComponentsInChildren<Text>()) guideTexts.Add((label, label.color));
+        }
+
+        private void UpdateGuideHighlight()
+        {
+            if (guideGlow == null) return;
+
+            bool paused = gameController != null && gameController.IsHuntGuidePaused;
+            if (!paused && !guideGlow.enabled) return;
+
+            guideGlow.enabled = paused;
+            float pulse = paused ? (Mathf.Sin(Time.unscaledTime * 4.2f) + 1f) * 0.5f : 0f;
+            guideGlow.color = new Color(GuideGold.r, GuideGold.g, GuideGold.b, Mathf.Lerp(0.14f, 0.42f, pulse));
+            float tint = paused ? Mathf.Lerp(0.35f, 0.9f, pulse) : 0f;
+            foreach (var (label, color) in guideTexts)
+                if (label != null) label.color = Color.Lerp(color, GuideGold, tint);
+        }
+
+        // Fades out toward every edge, so the band has no hard border.
+        private Sprite GetGlowSprite()
+        {
+            if (glowSprite != null) return glowSprite;
+            const int width = 64, height = 32;
+            glowTexture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = "Guide glow", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float edgeX = Mathf.Min(x + 0.5f, width - x - 0.5f) / (width * 0.25f);
+                    float edgeY = Mathf.Min(y + 0.5f, height - y - 0.5f) / (height * 0.45f);
+                    float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edgeX)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edgeY));
+                    pixels[y * width + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            glowTexture.SetPixels(pixels);
+            glowTexture.Apply();
+            glowSprite = Sprite.Create(glowTexture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 32);
+            return glowSprite;
         }
 
         private List<RectTransform> LayoutInstruction(RectTransform parent, string instruction, float availableWidth, bool tip)
@@ -1143,17 +1149,8 @@ namespace StayClose.Game.UI
             }
         }
 
-        private Text remarkText;
-        private const float RemarkDuration = 5f;
-
         private void ClearCompletedObjective()
         {
-            if (remarkText != null)
-            {
-                remarkText.gameObject.SetActive(false);
-                Destroy(remarkText.gameObject);
-                remarkText = null;
-            }
             if (doneText != null)
             {
                 doneText.gameObject.SetActive(false);
@@ -1243,18 +1240,6 @@ namespace StayClose.Game.UI
             doneText.rectTransform.sizeDelta = new Vector2(titleWidth, Mathf.Max(40f, Mathf.Ceil(doneText.preferredHeight)));
             PlaceAtTopRight(doneText.rectTransform, titlePosition);
             UIFactory.Border(doneText.rectTransform, ObjectiveOutline, 1.5f);
-            // a remark about the finished task stays under its title before the next task arrives
-            string remark = story.TakeObjectiveRemark();
-            if (remark != null)
-            {
-                // the same look as the task instructions
-                remarkText = UIFactory.Label(messageLayer, objectiveWeek.font, remark, Vector2.zero,
-                    new Vector2(ObjectiveWidth, 60f), 22, TextAnchor.UpperRight);
-                remarkText.verticalOverflow = VerticalWrapMode.Overflow;
-                UIFactory.Border(remarkText.rectTransform, ObjectiveOutline, 1.25f);
-                PlaceAtTopRight(remarkText.rectTransform, titlePosition + Vector2.down * (doneText.rectTransform.sizeDelta.y + 6f));
-            }
-
             float checkX = ObjectiveCorner.x - Mathf.Min(titleWidth, doneText.preferredWidth) - InstructionGap - checkSize * 0.5f;
             Vector2 checkPosition = new Vector2(checkX, titlePosition.y - 17f);
             doneCheck = UIFactory.Box("Check", messageLayer, Vector2.zero, Vector2.one * checkSize, green, false)
@@ -1286,25 +1271,14 @@ namespace StayClose.Game.UI
                 doneCheck.rectTransform.anchoredPosition = checkPosition + lift;
                 yield return null;
             }
-            if (remarkText != null)
-            {
-                doneText.gameObject.SetActive(false);
-                doneCheck.gameObject.SetActive(false);
-                const float fade = 0.4f;
-                float shown = holdTime + leaveTime;
-                for (; shown < RemarkDuration; shown += Time.unscaledDeltaTime)
-                {
-                    Color color = remarkText.color;
-                    color.a = Mathf.Clamp01((RemarkDuration - shown) / fade);
-                    remarkText.color = color;
-                    yield return null;
-                }
-            }
             ClearCompletedObjective();
             yield return ObjectiveArriveRoutine();
         }
 
-        private void ShowCubAte() => ShowSubtitle(cubCare != null ? cubCare.LastMealNote : "Mláďa sa najedlo.");
+        private void ShowCubAte()
+        {
+            if (cubCare != null && !string.IsNullOrEmpty(cubCare.LastMealNote)) ShowSubtitle(cubCare.LastMealNote);
+        }
 
         // Small check mark with text in the corner instead of a subtitle.
         private void ShowSaved()

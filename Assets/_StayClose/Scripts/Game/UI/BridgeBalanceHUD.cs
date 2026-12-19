@@ -9,7 +9,9 @@ namespace StayClose.Game.UI
         private readonly RectTransform marker, shotZone;
         private readonly RectTransform hint;
         private readonly RectTransform jumpPrompt;
-        private readonly Text jumpTitle;
+        private readonly RectTransform jumpKey;
+        private readonly Image jumpGlow;
+        private const float JumpTilt = 4f;
 
         internal BridgeBalanceHUD(Canvas canvas, Font font)
         {
@@ -34,12 +36,16 @@ namespace StayClose.Game.UI
             hint.anchoredPosition = new Vector2(0f, -18f);
             ControlIcons.Create(hint, "W", 24f, font).anchoredPosition = new Vector2(-143f, 0f);
             UIFactory.Label(hint, font, "Podrž a opatrne kráčaj vpred", Vector2.zero, new Vector2(256f, 26f), 19);
+            // one big slightly tilted space bar with the action on it, an amber glow pulses behind it
             jumpPrompt = UIFactory.Box("Ravine Jump Prompt", canvas.transform, new Vector2(0f, 105f),
-                new Vector2(540f, 132f), new Color(0.07f, 0.09f, 0.08f, 0.92f), false);
-            UIFactory.Border(jumpPrompt, new Color(1f, 0.74f, 0.31f), 2f);
-            jumpTitle = UIFactory.Label(jumpPrompt, font, "SKOČ!", new Vector2(0f, 27f),
-                new Vector2(500f, 58f), 48, TextAnchor.MiddleCenter, FontStyle.Bold);
-            ControlIcons.Create(jumpPrompt, "Space", 38f, font).anchoredPosition = new Vector2(0f, -30f);
+                new Vector2(300f, 120f), Color.clear, false);
+            Vector2 keySize = new Vector2(250f, 86f);
+            jumpGlow = UIFactory.Box("Jump Glow", jumpPrompt, Vector2.zero, keySize + Vector2.one * 14f,
+                ControlIcons.Highlight, false).GetComponent<Image>();
+            jumpGlow.sprite = ControlIcons.CreateRoundedSquare(16f);
+            jumpGlow.type = Image.Type.Sliced;
+            jumpKey = ControlIcons.CreateActionKey(jumpPrompt, "SKOČ!", "Medzerník", keySize, font);
+            jumpGlow.rectTransform.localRotation = jumpKey.localRotation = Quaternion.Euler(0f, 0f, JumpTilt);
             jumpPrompt.gameObject.SetActive(false);
             panel.gameObject.SetActive(false);
         }
@@ -56,8 +62,13 @@ namespace StayClose.Game.UI
             if (showJump)
             {
                 UIFactory.FitToCanvas(jumpPrompt, 56f);
-                jumpTitle.color = Color.Lerp(UIFactory.TextColor, new Color(1f, 0.74f, 0.31f),
-                    0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f));
+                // a soft beat: the key grows a little and the glow brightens with it
+                float beat = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
+                jumpKey.localScale = Vector3.one * (1f + 0.05f * beat);
+                jumpGlow.rectTransform.localScale = Vector3.one * (1f + 0.09f * beat);
+                Color glow = ControlIcons.Highlight;
+                glow.a = 0.25f + 0.5f * beat;
+                jumpGlow.color = glow;
             }
 
             shotZone.gameObject.SetActive(hitZone.y > hitZone.x);
@@ -76,6 +87,11 @@ namespace StayClose.Game.UI
         internal void Destroy()
         {
             if (panel != null) Object.Destroy(panel.gameObject);
+            if (jumpGlow != null && jumpGlow.sprite != null)
+            {
+                Object.Destroy(jumpGlow.sprite.texture);
+                Object.Destroy(jumpGlow.sprite);
+            }
             if (jumpPrompt != null) Object.Destroy(jumpPrompt.gameObject);
         }
     }

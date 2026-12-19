@@ -28,14 +28,14 @@ MonoBehaviour:
     goal: 10
   - id: Week2_CollectMaterials
     title: "Pozbieraj materi\u00e1l"
-    description: "Nazbieraj 8 vetvi\u010diek a 4 kusy suchej tr\u00e1vy.\n?Vetvi\u010dky h\u013eadaj za brlohom, tr\u00e1vu na l\u00fake na severoz\u00e1pade. Pom\u00f4c\u0165 ti m\u00f4\u017ee \u010duch."
+    description: "Nazbieraj 8 ploch\u00fdch kame\u0148ov, 2 vetvi\u010dky a 2 kusy suchej tr\u00e1vy.\n?Ploch\u00e9 kamene n\u00e1jde\u0161 pri jazierkach. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom. Such\u00fa tr\u00e1vu n\u00e1jde\u0161 na l\u00fake. Pom\u00f4c\u0165 ti m\u00f4\u017ee \u010duch."
     goal: 7
-    denUpgrade: 2
+    denUpgrade: 3
   - id: Week2_UpgradeDen
     title: "Vylep\u0161i brloh"
-    description: "Vr\u00e1\u0165 sa do brlohu a postav vylep\u0161enie V\u00e4\u010d\u0161\u00ed sklad."
+    description: "Vr\u00e1\u0165 sa do brlohu a postav vylep\u0161enie Chladen\u00fd sklad, nech n\u00e1m jedlo vydr\u017e\u00ed do \u010fal\u0161ieho d\u0148a."
     goal: 8
-    denUpgrade: 2
+    denUpgrade: 3
   - id: Week2_StockDen
     title: "Dopl\u0148 z\u00e1soby"
     description: "Ml\u00e1\u010fa u\u017e je pevn\u00fa potravu. Nech m\u00e1me \u010do jes\u0165, k\u00fdm si v brlohu odd\u00fdchneme."

@@ -1,5 +1,4 @@
 using System;
-using StayClose.Game.Animals;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
@@ -15,6 +14,9 @@ namespace StayClose.Game.Presentation
         private const float SwayLength = 5.5f;
         private const float SwaySpeed = 0.12f;
         private const float FollowSpeed = 8f;
+        // a switch to a closer prey moves the trail over slowly
+        private const float SwitchFollowSpeed = 2.5f;
+        private const float SwitchDuration = 1f;
 
         private static readonly int ColorProperty = Shader.PropertyToID("_Color");
 
@@ -25,6 +27,8 @@ namespace StayClose.Game.Presentation
         private readonly Vector3[] sway = new Vector3[PointCount];
         private readonly Vector3[] shown = new Vector3[PointCount];
         private readonly Color color;
+        private Transform shownTarget;
+        private float switchProgress = 1f;
 
         public ScentTrail(Material material)
         {
@@ -51,10 +55,14 @@ namespace StayClose.Game.Presentation
             return gradient;
         }
 
-        public void Show(Vector3 origin, PreyController prey, float startDistance, float alpha, float deltaTime)
+        public void Show(Vector3 origin, Transform target, float startDistance, float alpha, float deltaTime)
         {
-            PlanPoints(origin, prey.transform.position, startDistance);
-            float blend = line.enabled ? 1f - Mathf.Exp(-FollowSpeed * deltaTime) : 1f;
+            PlanPoints(origin, target.position, startDistance);
+            if (line.enabled && shownTarget != null && target != shownTarget) switchProgress = 0f;
+            shownTarget = target;
+            switchProgress = Mathf.MoveTowards(switchProgress, 1f, deltaTime / SwitchDuration);
+            float speed = Mathf.Lerp(SwitchFollowSpeed, FollowSpeed, switchProgress * switchProgress);
+            float blend = line.enabled ? 1f - Mathf.Exp(-speed * deltaTime) : 1f;
             for (int i = 0; i < PointCount; i++)
                 shown[i] = Vector3.Lerp(shown[i], points[i], blend);
 
@@ -64,7 +72,11 @@ namespace StayClose.Game.Presentation
             line.SetPropertyBlock(properties);
         }
 
-        public void Hide() => line.enabled = false;
+        public void Hide()
+        {
+            line.enabled = false;
+            shownTarget = null;
+        }
 
         private void PlanPoints(Vector3 origin, Vector3 target, float startDistance)
         {

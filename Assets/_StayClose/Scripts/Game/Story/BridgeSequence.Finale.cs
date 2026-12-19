@@ -492,11 +492,20 @@ namespace StayClose.Game.Story
             hud?.HideBloodVignette(true);
             if (ending == null) return;
             ending.StartSongAfterShot();
-            if (ending.BloodMaterial != null) StartCoroutine(SprayBlood(MotherHitPoint, direction.normalized, ending.BloodMaterial));
+            Material blood = ending.BloodMaterial;
+            float effectEndsAt = Time.unscaledTime;
+            if (blood != null)
+            {
+                effectEndsAt += BloodSprayDuration;
+                StartCoroutine(SprayBlood(MotherHitPoint, direction.normalized, blood, effectEndsAt));
+            }
+            ending.AllowCubTurnAfter(effectEndsAt);
         }
 
+        private const float BloodSprayDuration = 0.9f;
+
         // a few drops fly out where the bullet hit, so the wound is seen in the slow motion
-        private IEnumerator SprayBlood(Vector3 point, Vector3 direction, Material material)
+        private IEnumerator SprayBlood(Vector3 point, Vector3 direction, Material material, float endsAt)
         {
             var drops = new Transform[10];
             var velocities = new Vector3[drops.Length];
@@ -513,10 +522,9 @@ namespace StayClose.Game.Story
                 drops[i] = drop.transform;
                 velocities[i] = (direction * 0.6f + Random.insideUnitSphere * 0.45f + Vector3.up * 0.2f) * 0.5f;
             }
-            const float duration = 0.9f;
-            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            while (Time.unscaledTime < endsAt)
             {
-                float fade = 1f - elapsed / duration;
+                float fade = Mathf.Clamp01((endsAt - Time.unscaledTime) / BloodSprayDuration);
                 for (int i = 0; i < drops.Length; i++)
                 {
                     if (drops[i] == null) continue;
@@ -553,6 +561,7 @@ namespace StayClose.Game.Story
             if (finalBullet != null) Destroy(finalBullet.gameObject);
             finalBullet = null;
             bulletPhase = BulletNone;
+            ending?.ResetCubTurnTime();
             if (jumpingToBank && !reachedBank && body != null) body.interpolation = jumpInterpolation;
             if (hud != null) hud.HideBloodVignette(false);
             bridgeShotsFired = 0;

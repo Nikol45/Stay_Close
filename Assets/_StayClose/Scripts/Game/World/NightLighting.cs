@@ -16,7 +16,7 @@ namespace StayClose.Game.World
 
         [SerializeField, Min(0.1f)] private float fadeToNightDuration = 2.5f;
         [SerializeField, Min(0.1f)] private float fadeToDayDuration = 1.5f;
-        [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.04f;
+        [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.08f;
         [Tooltip("Brightness while sleeping when it is already full night outside.")]
         [SerializeField, Range(0f, 1f)] private float sleepNightBrightness = 0.6f;
         [SerializeField] private Material stormSky;

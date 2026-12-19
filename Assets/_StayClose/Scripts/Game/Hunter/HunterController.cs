@@ -79,7 +79,11 @@ namespace StayClose.Game.Hunter
         private float aimHoldUntil;
         private bool wantsToAim;
         private const float ReloadDuration = 1.1f;
+        // after the first shot in a chase he fires again as soon as he sees the mother, at any distance
+        private bool loadedForNextShot;
         private bool HoldsGunRaised => Time.time < aimHoldUntil;
+        // how long the hunter still knows where the mother is after losing sight of her
+        private const float LoseTrackTime = 0.5f;
 
         [Header("Kreslo")]
         [Tooltip("How far the chair rocks forward and back in degrees.")]
@@ -509,6 +513,7 @@ namespace StayClose.Game.Hunter
             // sounds planned before the load, such as the reload after a shot, do not belong to the loaded game
             reloadAt = 0f;
             aimHoldUntil = 0f;
+            loadedForNextShot = false;
             if (voice != null) voice.Stop();
             RefreshChickens();
 
@@ -869,26 +874,36 @@ namespace StayClose.Game.Hunter
                 case State.ChaseShoot:
                 {
                     if (!visible) lostTime += delta;
-                    bool inShotRange = visible && Near(lastKnownPosition, shotRange);
+                    if (lostTime >= LoseTrackTime)
+                    {
+                        ChangeState(State.Search);
+                        break;
+                    }
+                    // until he loses her for LoseTrackTime, he still knows where the mother is
+                    if (!visible) lastKnownPosition = player.transform.position;
+                    suspicion = 1f;
+
+                    // a hidden mother is followed at a fast walk, once visible again he shoots
+                    bool inShotRange = visible && (loadedForNextShot || Near(lastKnownPosition, shotRange));
                     if (!inShotRange)
                     {
                         shotTimer = Mathf.Max(shotTimer, GunRaiseTime);
-                        if (!HoldsGunRaised)
+                        if (!visible || !HoldsGunRaised)
                         {
-                            if (lostTime >= 2.5f) ChangeState(State.Search);
-                            else MoveToChase(lastKnownPosition);
+                            MoveToChase(lastKnownPosition);
                             break;
                         }
                     }
 
                     wantsToAim = true;
                     Stop();
-                    if (visible) FacePoint(lastKnownPosition, delta);
+                    FacePoint(lastKnownPosition, delta);
 
                     if (inShotRange && shotTimer <= 0f && GunPoseReady && actor.velocity.sqrMagnitude < 0.01f)
                     {
                         FireBullet();
                         PlayGunshot();
+                        loadedForNextShot = true;
                         shotTimer = 3f;
                     }
                     break;
@@ -1637,6 +1652,7 @@ namespace StayClose.Game.Hunter
 
         private void ChangeState(State next)
         {
+            loadedForNextShot = false;
             Stop();
             
             if (IsSleeping) StopSnoring();
@@ -1725,6 +1741,7 @@ namespace StayClose.Game.Hunter
             if (voice != null) voice.Stop();
             if (steps != null) steps.Stop();
             StopSnoring();
+            loadedForNextShot = false;
             reloadAt = 0f;
             aimHoldUntil = 0f;
             if (detectionIndicator != null)

@@ -34,7 +34,10 @@ namespace StayClose.Game.UI
         [SerializeField] private GameObject homePanel;
         [SerializeField] private GameObject settingsPanel;
         [SerializeField] private PauseSavePanel pauseSaves;
+        [SerializeField] private ControlsPanel controls;
+        [SerializeField] private MenuLoadPanel loadPanel;
         [SerializeField] private Button continueButton;
+        [SerializeField] private Button loadButton;
 
         [Header("Zvuky rozhrania")]
         [SerializeField] private AudioClip buttonHover;
@@ -51,9 +54,6 @@ namespace StayClose.Game.UI
         private GameController gameController;
         private Panel currentPanel;
         private GameObject previousSelection;
-        private ControlsPanel controls;
-        private MenuLoadPanel loadPanel;
-        private Button loadButton;
         private MenuSavePreview savePreview;
 
         public MenuMode Mode => mode;
@@ -73,73 +73,11 @@ namespace StayClose.Game.UI
                 return;
             }
             SettingsMenu.Create(settingsPanel);
-            if (mode == MenuMode.MainMenu)
-                CreateLoadMenu();
-            if (mode == MenuMode.PauseMenu)
+            if (mode == MenuMode.PauseMenu && pauseSaves != null)
             {
-                CreateControlsMenu();
-                if (pauseSaves != null)
-                {
-                    SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out SaveManager manager, false);
-                    pauseSaves.Initialize(this, manager);
-                }
+                SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out SaveManager manager, false);
+                pauseSaves.Initialize(this, manager);
             }
-        }
-
-        private void CreateControlsMenu()
-        {
-            if (homeSelection == null) return;
-            Text template = homeSelection.GetComponentInChildren<Text>(true);
-            if (template == null || template.font == null) return;
-            controls = gameObject.AddComponent<ControlsPanel>();
-            controls.Initialize(menuRoot.transform, Back);
-            InsertButtonAfter(homeSelection, "Controls", "Ovládanie", ShowControls);
-        }
-
-        // the main menu gets a "Načítať hru" button under New Game with a list of saves
-        private void CreateLoadMenu()
-        {
-            if (continueButton == null) return;
-            Text template = continueButton.GetComponentInChildren<Text>(true);
-            if (template == null || template.font == null) return;
-            loadPanel = gameObject.AddComponent<MenuLoadPanel>();
-            loadPanel.Initialize(menuRoot.transform, gameController.LoadSave, Back);
-            Transform newGame = continueButton.transform.parent.Find("NewGame");
-            Button above = newGame != null && newGame.TryGetComponent(out Button button) ? button : continueButton;
-            loadButton = InsertButtonAfter(above, "LoadGame", "Načítať hru", ShowLoadMenu);
-            // a larger gap separates starting a game from the settings
-            var gap = new GameObject("LoadGap", typeof(RectTransform)).GetComponent<RectTransform>();
-            gap.SetParent(loadButton.transform.parent, false);
-            gap.SetSiblingIndex(loadButton.transform.GetSiblingIndex() + 1);
-            gap.sizeDelta = new Vector2(1f, 24f);
-        }
-
-        private static Button InsertButtonAfter(Button source, string buttonName, string text,
-            UnityEngine.Events.UnityAction action)
-        {
-            Button button = Instantiate(source, source.transform.parent);
-            button.name = buttonName;
-            button.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
-            button.GetComponentInChildren<Text>(true).text = text;
-            // remove the inherited serialized callback from the clone
-            button.onClick = new Button.ButtonClickedEvent();
-            button.onClick.AddListener(action);
-            Navigation original = source.navigation;
-            Navigation navigation = original;
-            navigation.selectOnUp = source;
-            button.navigation = navigation;
-            if (original.mode == Navigation.Mode.Explicit)
-            {
-                if (original.selectOnDown != null)
-                {
-                    Navigation next = original.selectOnDown.navigation;
-                    next.selectOnUp = button;
-                    original.selectOnDown.navigation = next;
-                }
-                original.selectOnDown = button;
-                source.navigation = original;
-            }
-            return button;
         }
 
         public void ShowLoadMenu()
@@ -155,7 +93,7 @@ namespace StayClose.Game.UI
 
             if (continueButton != null)
                 continueButton.interactable = HasCheckpoint;
-            if (loadButton != null)
+            if (loadButton != null && loadPanel != null)
                 loadButton.interactable = loadPanel.HasSaves;
             // the main menu always starts on Continue when there is a saved game, otherwise on New Game
             selections.Remove(Panel.Home);
@@ -276,12 +214,12 @@ namespace StayClose.Game.UI
             currentPanel = panel;
             homePanel.SetActive(panel == Panel.Home);
             settingsPanel.SetActive(panel == Panel.Settings);
-            if (controls != null && controls.Root != null)
-                controls.Root.SetActive(panel == Panel.Controls);
-            if (loadPanel != null && loadPanel.Root != null)
+            if (controls != null)
+                controls.gameObject.SetActive(panel == Panel.Controls);
+            if (loadPanel != null)
             {
                 if (panel == Panel.Load) loadPanel.Refresh();
-                loadPanel.Root.SetActive(panel == Panel.Load);
+                loadPanel.gameObject.SetActive(panel == Panel.Load);
             }
             menuRoot.SetActive(panel != Panel.Hidden);
             if (pauseSaves != null)

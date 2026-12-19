@@ -24,29 +24,42 @@ namespace StayClose.Game.Inventory
         private bool collected;
         [SerializeField, Min(0f)] private float dropHeight = 0.25f;
         private Vector3? landingPosition;
+        private Quaternion? landingRotation;
         private bool falling;
 
         internal bool IsFallingIntoVoid => falling && !landingPosition.HasValue;
 
         internal void SetDropLanding(Vector3? position) => landingPosition = position;
 
-        public void PlayDropAnimation() => StartCoroutine(AnimateDrop());
+        public void PlayDropAnimation() =>
+            StartCoroutine(AnimateDrop(transform.position + Vector3.up * dropHeight, transform.rotation));
 
-        private System.Collections.IEnumerator AnimateDrop()
+        // the item already stands where it lands and falls there from the given pose
+        internal void PlayFallFrom(Vector3 start, Quaternion startRotation)
+        {
+            landingPosition = transform.position;
+            landingRotation = transform.rotation;
+            StartCoroutine(AnimateDrop(start, startRotation));
+        }
+
+        private System.Collections.IEnumerator AnimateDrop(Vector3 start, Quaternion startRotation)
         {
             falling = true;
-            Vector3 start = transform.position + Vector3.up * dropHeight;
-            float endHeight = landingPosition?.y ?? (start.y - WorldController.DropFallDepth);
+            Vector3 end = landingPosition ?? start + Vector3.down * WorldController.DropFallDepth;
+            Quaternion endRotation = landingRotation ?? transform.rotation;
+            float height = start.y - end.y;
             float gravity = Mathf.Max(0.01f, -Physics.gravity.y);
-            transform.position = start;
+            transform.SetPositionAndRotation(start, startRotation);
             float elapsed = 0f;
-            while (transform.position.y > endHeight)
+            float fallen = 0f;
+            while (fallen < height)
             {
                 yield return null;
                 elapsed += Time.deltaTime;
-                Vector3 position = start;
-                position.y = Mathf.Max(endHeight, start.y - 0.5f * gravity * elapsed * elapsed);
-                transform.position = position;
+                fallen = Mathf.Min(height, 0.5f * gravity * elapsed * elapsed);
+                float progress = fallen / height;
+                transform.SetPositionAndRotation(Vector3.Lerp(start, end, progress),
+                    Quaternion.Slerp(startRotation, endRotation, progress));
             }
 
             if (IsFallingIntoVoid)
@@ -54,7 +67,7 @@ namespace StayClose.Game.Inventory
                 RemoveFromWorld();
                 yield break;
             }
-            transform.position = landingPosition.Value;
+            transform.SetPositionAndRotation(end, endRotation);
             falling = false;
         }
 
@@ -111,8 +124,9 @@ namespace StayClose.Game.Inventory
             if (!isActiveAndEnabled || collected || player == null || !player.IsAlive() || Time.timeScale <= 0f ||
                 GetItem() == null || !item.IsFood() || item.IsSpoiled()) return false;
             PlayerInventory inventory = player.GetComponent<PlayerInventory>();
-            if (inventory == null || !inventory.CanUseItems()) return false;
+            if (inventory == null || !inventory.CanUseItems() || !inventory.CanMotherEat(item.GetDefinition())) return false;
             player.ApplyFood(item.GetDefinition());
+            inventory.ReportEaten(item.GetDefinition());
             RemoveFromWorld();
             return true;
         }
@@ -142,7 +156,7 @@ namespace StayClose.Game.Inventory
             if (string.IsNullOrEmpty(objectId)) objectId = Guid.NewGuid().ToString("N");
             return new WorldItemSaveData { objectId = objectId, item = GetItem().CaptureState(),
                 position = falling ? landingPosition.GetValueOrDefault(transform.position) : transform.position,
-                rotation = transform.rotation, scale = transform.lossyScale };
+                rotation = falling ? landingRotation.GetValueOrDefault(transform.rotation) : transform.rotation, scale = transform.lossyScale };
         }
     }
 }

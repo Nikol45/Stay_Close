@@ -9,6 +9,7 @@ namespace StayClose.Game.World
     public class ResourceSpawnPoint : MonoBehaviour
     {
         [SerializeField] private ItemData item;
+        internal ItemData Item => item;
 
         private void Start()
         {

@@ -25,7 +25,7 @@ namespace StayClose.Game.Story
         private const string ApproachedLog = "StormApproachedLog";
         private const string ReturnedFromTheft = "HunterLootReturnTravel";
         private const float StormDepartureDistance = 10f;
-        private const float TheftDepartureDistance = 10f;
+        private const float TheftDepartureDistance = 6f;
         private const float EveningDuration = 120f;
         private const float EveningDarkness = 0.7f;
         private const float StormBuildUpDelay = 2f;
@@ -309,20 +309,24 @@ namespace StayClose.Game.Story
         internal void BeginShelterStorm() => lighting.SetStorm(1f, false);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        string IDebugStoryTravel.RunDebugStoryPhase(string phase, WeekProgression weeks, GameClock clock, out bool started) =>
-            phase switch
-            {
-                "steal" => DebugStartTheft(weeks, clock, out started),
-                "bridge" => DebugArriveAtRavine(weeks, clock, out started),
-                _ => DebugWakeAfterTheft(weeks, clock, out started)
-            };
-
-        void IDebugStoryTravel.PrepareDebugBridge()
+        string IDebugStoryTravel.RunDebugStoryPhase(string phase, WeekProgression weeks, GameClock clock, out bool started)
         {
-            if (bridge != null) bridge.SetStoryAccess(true, true);
+            started = false;
+            return phase switch
+            {
+                "cabin" => DebugStartTheft(weeks, clock, true, out started),
+                "steal" => DebugStartTheft(weeks, clock, false, out started),
+                "storm" => DebugWakeAfterTheft(weeks, clock, out started),
+                "start" => DebugArriveAtRavine(weeks, clock, null, out started),
+                "mid" => DebugArriveAtRavine(weeks, clock, RavineCheckpoint.Midpoint, out started),
+                "jump" => DebugArriveAtRavine(weeks, clock, RavineCheckpoint.Takeoff, out started),
+                _ => "Neznáma časť príbehu."
+            };
         }
 
-        private string DebugArriveAtRavine(WeekProgression weeks, GameClock clock, out bool started)
+        // Every ravine phase starts like the real arrival: week 4, 22:00, storm night and the cub at the mother.
+        // A crossing phase then resumes the log the same way as a loaded ravine checkpoint.
+        private string DebugArriveAtRavine(WeekProgression weeks, GameClock clock, RavineCheckpoint? crossing, out bool started)
         {
             started = false;
             if (!isActiveAndEnabled || story == null || bridge == null || bridge.TrailEntry == null
@@ -345,9 +349,10 @@ namespace StayClose.Game.Story
             progress.completedObjectives.RemoveAll(id => id is FindGorge or CrossLog);
             progress.completedObjectives.AddRange(new[] { HunterLoot.StealObjectiveId, ReturnToDen, Shelter });
             clock.SetTimeOfDay(22f);
-            story.RestoreState(progress);
+            story.RestoreState(progress, onRavine: crossing.HasValue);
 
             cub.DebugStage = null;
+            cub.RefreshGrowth();
             cub.RestoreState(new CubMovementSaveData
             {
                 position = cubArrival.position,
@@ -360,11 +365,18 @@ namespace StayClose.Game.Story
             if (Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
                 camera.RefreshAfterRestore();
 
+            if (crossing.HasValue && !bridge.DebugStartPhase(crossing.Value))
+                return "Prechod po kmeni sa nepodarilo spustiť.";
             started = true;
-            return "4. týždeň, 22:00. Obe líšky sú na brehu pred kmeňom.";
+            return crossing switch
+            {
+                RavineCheckpoint.Midpoint => "4. týždeň, 22:00. Obe líšky sú v strede kmeňa.",
+                RavineCheckpoint.Takeoff => "4. týždeň, 22:00. Matka je pri odraze na konci kmeňa.",
+                _ => "4. týždeň, 22:00. Obe líšky sú na brehu pred kmeňom."
+            };
         }
 
-        internal string DebugStartTheft(WeekProgression weeks, GameClock clock, out bool started)
+        internal string DebugStartTheft(WeekProgression weeks, GameClock clock, bool atCabin, out bool started)
         {
             started = false;
             if (!isActiveAndEnabled || story == null || weeks == null || clock == null)
@@ -376,10 +388,13 @@ namespace StayClose.Game.Story
             var loot = FindFirstObjectByType<HunterLoot>();
             if (loot == null || !loot.DebugTryGetApproach(out Vector3 position, out Quaternion rotation))
                 return "Pri visiacom mäse chýba bezpečný bod.";
+            if (atCabin && !TryFindCabinApproach(loot.transform.position, out position, out rotation))
+                return "Na ceste ku chatke chýba bezpečný bod.";
             if (!weeks.DebugSetWeek(WeekProgression.WeekCount)) return "V tejto scéne nie je nastavený 4. týždeň.";
 
             var progress = story.CaptureState();
             progress.completedEvents.RemoveAll(id => id is HunterLoot.FirstPortionEventId or HunterLoot.StolenEventId
+                or HunterLoot.MotherAtePortionEventId
                 or ReturnedFromTheft or Sheltered or ApproachedLog or ReachedGorge);
             progress.completedObjectives.RemoveAll(id => id is HunterLoot.StealObjectiveId or ReturnToDen
                 or Shelter or FindGorge or CrossLog);
@@ -393,7 +408,27 @@ namespace StayClose.Game.Story
                 cub.ReturnToHome();
             }
             started = true;
-            return "4. týždeň. Ukradni poľovníkov úlovok.";
+            return atCabin ? "4. týždeň. Matka prichádza ku chatke, mäso visí pred ňou."
+                : "4. týždeň. Ukradni poľovníkov úlovok.";
+        }
+
+        // A point on the way from the den, some meters before the loot, facing it.
+        private bool TryFindCabinApproach(Vector3 loot, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            Vector3 toDen = Vector3.ProjectOnPlane(den.EntrancePosition - loot, Vector3.up).normalized;
+            if (toDen == Vector3.zero) return false;
+
+            foreach (float distance in new[] { 20f, 15f, 10f })
+            {
+                if (!SpawnPoint.TryFindNavMeshPosition(loot + toDen * distance, out position)) continue;
+                Vector3 facing = Vector3.ProjectOnPlane(loot - position, Vector3.up);
+                if (facing.sqrMagnitude < 1f) continue;
+                rotation = Quaternion.LookRotation(facing);
+                return true;
+            }
+            return false;
         }
 
         internal string DebugWakeAfterTheft(WeekProgression weeks, GameClock clock, out bool started)

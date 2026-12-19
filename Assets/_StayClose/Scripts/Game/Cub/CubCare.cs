@@ -52,7 +52,6 @@ namespace StayClose.Game.Cub
         private const float ServedFoodDelay = 3f;
         private bool foodServed;
         private float servedFoodAt;
-        private ItemContainer servedSource;
         private float nextStorageCheck;
         private float nextWaterCheck;
         private float nextFoodSearch;
@@ -100,6 +99,10 @@ namespace StayClose.Game.Cub
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out decay, false);
             if (decay != null) decay.RegisterContainer(Inventory, 1f);
+            Inventory.Changed += RememberInventoryFood;
+            if (den != null) den.GetStorage().Changed += RememberStorageFood;
+            RememberInventoryFood();
+            RememberStorageFood();
             SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
         }
@@ -348,6 +351,8 @@ namespace StayClose.Game.Cub
             if (mother != null)
                 mother.Drank -= DrinkWithMother;
             if (decay != null) decay.UnregisterContainer(Inventory);
+            Inventory.Changed -= RememberInventoryFood;
+            if (den != null) den.GetStorage().Changed -= RememberStorageFood;
         }
 
         private bool CanDrink() => !cub.CanNurse && !cub.IsSleeping && !cub.IsReturningHome && !cub.IsRunningToHide && !cub.IsLyingLow
@@ -473,22 +478,47 @@ namespace StayClose.Game.Cub
             ItemInstance own = FindSmallestFood(Inventory);
             if (own != null)
             {
-                TryEat(Inventory, own, "Mláďa zjedlo jedlo, ktoré nieslo.");
+                TryEat(Inventory, own);
                 return;
             }
             if (den == null || !den.IsCubInside()) return;
             ItemInstance oldest = FindOldestFood(den.GetStorage());
             if (oldest != null && (feedingTask || CanBenefitFrom(oldest.GetDefinition())))
-                TryEat(den.GetStorage(), oldest, feedingTask
-                    ? "Mláďa zjedlo jedlo, ktoré ostalo pripravené v zásobách." : StorageMealNote);
+                TryEat(den.GetStorage(), oldest, feedingTask);
         }
 
-        private const string StorageMealNote = "Mláďa sa najedlo zo zásob v brlohu.";
         private const float FeedingTaskDelay = 2f;
         private bool IsFeedingTaskActive => story != null && story.CurrentObjective?.Goal == TaskGoal.FeedCub;
         private bool IsFeedingTaskShown => !story.HidesObjective && Time.time >= story.ObjectiveRevealTime + FeedingTaskDelay;
-        // what the HUD says after the cub ate
-        internal string LastMealNote { get; private set; } = StorageMealNote;
+        // what the HUD says after the cub ate, empty when the mother has just given the food
+        internal string LastMealNote { get; private set; } = string.Empty;
+
+        // Food the mother has just put down counts as fed by her. Only food that already lay
+        // in the cub's inventory or the den storage for a while is reported as eaten alone.
+        private const float OwnMealDelay = 10f;
+        private Dictionary<ItemInstance, float> inventoryArrivals = new Dictionary<ItemInstance, float>();
+        private Dictionary<ItemInstance, float> storageArrivals = new Dictionary<ItemInstance, float>();
+
+        private void RememberInventoryFood() => inventoryArrivals = RememberArrivals(Inventory, inventoryArrivals);
+        private void RememberStorageFood() => storageArrivals = RememberArrivals(den.GetStorage(), storageArrivals);
+
+        private static Dictionary<ItemInstance, float> RememberArrivals(ItemContainer source,
+            Dictionary<ItemInstance, float> known)
+        {
+            var arrivals = new Dictionary<ItemInstance, float>();
+            foreach (ItemInstance item in source.GetItems())
+                arrivals[item] = known.TryGetValue(item, out float time) ? time : Time.time;
+            return arrivals;
+        }
+
+        private string MealNote(ItemContainer source, ItemInstance item, bool feedingTask)
+        {
+            Dictionary<ItemInstance, float> arrivals = source == Inventory ? inventoryArrivals : storageArrivals;
+            if (!arrivals.TryGetValue(item, out float arrived) || Time.time - arrived < OwnMealDelay)
+                return string.Empty;
+            if (source == Inventory) return "Mláďa zjedlo jedlo, ktoré nieslo.";
+            return feedingTask ? "Mláďa zjedlo jedlo, ktoré ostalo pripravené v zásobách." : "Mláďa sa najedlo zo zásob v brlohu.";
+        }
 
         private void TryGoEatAlone()
         {
@@ -502,15 +532,25 @@ namespace StayClose.Game.Cub
             cub.TryReturnHomeToEat();
         }
 
-        // food served from the den storage, or from the cub's own inventory when given straight to it
-        internal void ServeFood(ItemContainer source = null)
+        // food served from the den storage during the feeding task, eaten after a short moment
+        internal void ServeFood()
         {
             if (foodServed)
                 return;
 
             foodServed = true;
-            servedSource = source;
             servedFoodAt = Time.time + ServedFoodDelay;
+        }
+
+        // Food the mother puts straight into the cub's mouth is eaten right away,
+        // unless the cub is already full. Then it keeps carrying it.
+        internal void EatGivenFood(ItemInstance food)
+        {
+            if (food == null || !food.IsFood() || !CanEatSolidFood || !stats.IsAlive()
+                || !Inventory.Contains(food))
+                return;
+            if (IsFeedingTaskActive || CanBenefitFrom(food.GetDefinition()))
+                TryEat(Inventory, food);
         }
 
         private void EatServedFood()
@@ -519,8 +559,7 @@ namespace StayClose.Game.Cub
                 return;
 
             foodServed = false;
-            ItemContainer source = servedSource ?? (den != null ? den.GetStorage() : null);
-            servedSource = null;
+            ItemContainer source = den != null ? den.GetStorage() : null;
             ItemInstance food = source != null ? FindOldestFood(source) : null;
             if (food != null)
                 TryEat(source, food);
@@ -563,8 +602,9 @@ namespace StayClose.Game.Cub
             return smallest;
         }
 
-        private bool TryEat(ItemContainer source, ItemInstance item, string note = StorageMealNote)
+        private bool TryEat(ItemContainer source, ItemInstance item, bool feedingTask = false)
         {
+            string note = MealNote(source, item, feedingTask);
             if (item.IsSpoiled() || !source.TryRemove(item)) return false;
             LastMealNote = note;
             stats.ApplyFood(item.GetDefinition());

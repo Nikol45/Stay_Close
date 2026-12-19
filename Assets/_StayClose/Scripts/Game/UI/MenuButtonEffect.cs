@@ -28,17 +28,6 @@ namespace StayClose.Game.UI
         // the mouse is over the button or the keyboard selected it
         internal bool IsHighlighted => hovered || selected;
 
-        internal static void AddTo(Button button, Text label)
-        {
-            RectTransform highlight = UIFactory.Overlay("Highlight", button.transform, Color.clear);
-            highlight.SetAsFirstSibling();
-            highlight.GetComponent<Image>().raycastTarget = false;
-            var effect = button.gameObject.AddComponent<MenuButtonEffect>();
-            effect.background = highlight.GetComponent<Image>();
-            effect.label = label;
-            effect.highlightedBackground = new Color(1f, 1f, 1f, 0.08f);
-        }
-
         private void Awake()
         {
             button = GetComponent<Button>();

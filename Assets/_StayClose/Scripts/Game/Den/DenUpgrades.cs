@@ -39,6 +39,7 @@ namespace StayClose.Game.Den
         }
 
         public bool IsBuilt(DenUpgradeType upgrade) => built.Contains(upgrade);
+        public bool HasAnyBuilt => built.Count > 0;
         internal event System.Action<UpgradeData> Built;
 
         internal int GetContributed(DenUpgradeType upgrade, ItemData material)

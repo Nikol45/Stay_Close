@@ -301,11 +301,12 @@ namespace StayClose.Game.Player
             cursorVisibleBeforeDeath = Cursor.visible;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (hud != null)
+            DeathScreen deathScreen = gameController != null ? gameController.DeathScreen : null;
+            if (deathScreen != null)
             {
                 timeScaleBeforeDeath = Time.timeScale > 0f ? Time.timeScale : 1f;
                 Time.timeScale = 0f;
-                hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this);
+                deathScreen.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this);
             }
         }
 
@@ -332,18 +333,19 @@ namespace StayClose.Game.Player
         private IEnumerator RespawnSequence()
         {
             GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
+            DeathScreen deathScreen = gameController != null ? gameController.DeathScreen : null;
             bool restored = false;
             try { restored = saveManager != null && saveManager.TryRestoreLatestCheckpoint(); }
             catch (Exception exception) { Debug.LogError("Checkpoint sa nepodarilo obnoviť: " + exception.Message, this); }
             if (!restored)
             {
-                if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this,
+                if (deathScreen != null) deathScreen.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this,
                     "Uloženie sa nepodarilo načítať.");
                 respawning = false;
                 yield break;
             }
 
-            if (hud != null) hud.HideDeathMenu();
+            if (deathScreen != null) deathScreen.Hide();
             Cursor.lockState = cursorLockBeforeDeath;
             Cursor.visible = cursorVisibleBeforeDeath;
 
@@ -450,6 +452,7 @@ namespace StayClose.Game.Player
         }
 
         internal bool CanSurviveSleep => satiety > GetSleepSatietyCost() && hydration > GetSleepHydrationCost();
+        internal bool IsTooHungryToSleep => satiety <= GetSleepSatietyCost();
 
         public void ApplySleep() => ApplySleep(1f, maximumDailyEnergy - dailyEnergy);
 
@@ -488,6 +491,8 @@ namespace StayClose.Game.Player
         public float GetSleepSatietyCost() => Mathf.Max(0f, sleepSatietyCost);
         public float GetSleepHydrationCost() => Mathf.Max(0f, sleepHydrationCost);
         public float GetMaximumSatiety() => maxSatiety;
+        // the last week starts with a full stomach, there is almost nothing left to hunt
+        internal void FillSatiety() => satiety = GetMaximumSatiety();
         public float GetHydration() => hydration;
         public float GetMaximumHydration() => maxHydration;
         public float GetStamina() => stamina;

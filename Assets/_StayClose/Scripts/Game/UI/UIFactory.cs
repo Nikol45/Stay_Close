@@ -9,7 +9,6 @@ namespace StayClose.Game.UI
     public static class UIFactory
     {
         public static readonly Color WindowColor = new Color(0.055f, 0.08f, 0.065f, 1f);
-        public static readonly Color PanelColor = new Color(0.085f, 0.115f, 0.095f, 1f);
         public static readonly Color ButtonColor = new Color(0.16f, 0.23f, 0.18f, 1f);
         public static readonly Color PrimaryButtonColor = new Color(0.27f, 0.4f, 0.3f, 1f);
         public static readonly Color TextColor = new Color(0.94f, 0.91f, 0.8f, 1f);
@@ -28,18 +27,7 @@ namespace StayClose.Game.UI
         internal static readonly Color TrashReadyColor = new Color(1f, 1f, 1f, 0.95f);
         internal static readonly Color TrashHoverColor = new Color(0.95f, 0.45f, 0.35f, 1f);
 
-        // a bin in the bottom right corner of an inventory window, dragged items dropped on it are thrown away
-        internal static RectTransform TrashBin(Transform parent, Color frame)
-        {
-            RectTransform bin = Box("Trash", parent, Vector2.zero, new Vector2(44f, 44f), frame);
-            bin.anchorMin = bin.anchorMax = bin.pivot = new Vector2(1f, 0f);
-            bin.anchoredPosition = new Vector2(-10f, 10f);
-            Image icon = Box("Icon", bin, Vector2.zero, new Vector2(30f, 30f), TrashIdleColor, false).GetComponent<Image>();
-            icon.sprite = Resources.Load<Sprite>("UI/Trash");
-            icon.preserveAspect = true;
-            return bin;
-        }
-
+        // the bin in an inventory window lights up while an item is dragged over it
         internal static void SetTrashState(RectTransform bin, bool dragging, bool hovered)
         {
             if (bin == null) return;

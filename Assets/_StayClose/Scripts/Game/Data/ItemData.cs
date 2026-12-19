@@ -21,6 +21,8 @@ namespace StayClose.Game.Data
         [SerializeField, Min(0f)] private float satietyRestore;
         [SerializeField, Min(0f)] private float hydrationRestore;
         [SerializeField, Min(0f)] private float staminaRestore;
+        [Tooltip("How many meals one piece counts as in the den supplies task.")]
+        [SerializeField, Min(1)] private int mealValue = 1;
 
         // use the asset name as a stable save ID
         public string Id => name;
@@ -33,5 +35,6 @@ namespace StayClose.Game.Data
         public float SatietyRestore => Mathf.Max(0f, satietyRestore);
         public float HydrationRestore => Mathf.Max(0f, hydrationRestore);
         public float StaminaRestore => Mathf.Max(0f, staminaRestore);
+        public int MealValue => Mathf.Max(1, mealValue);
     }
 }

@@ -12,6 +12,10 @@ namespace StayClose.Game.Data
         [Header("Loot")]
         [SerializeField] private ItemData lootItem;
 
+        [Header("Spawning")]
+        [Tooltip("How many animals of this kind live in weeks 1, 2 and 3. Empty uses the week range of each spawn point.")]
+        [SerializeField] private int[] spawnCountPerWeek = System.Array.Empty<int>();
+
         [Header("Movement")]
         [SerializeField, Min(0.01f)] private float wanderingSpeed = 1f;
         [SerializeField, Min(0.1f)] private float walkSpeed = 1f;
@@ -69,6 +73,9 @@ namespace StayClose.Game.Data
         [SerializeField, Min(0.1f)] private float waterReturnSafetyRadius = 5f;
 
         internal ItemData LootItem => lootItem;
+        // -1 when no count is set for this week
+        internal int GetSpawnCount(int week) =>
+            week >= 1 && week <= spawnCountPerWeek.Length ? Mathf.Max(0, spawnCountPerWeek[week - 1]) : -1;
         internal float WanderingSpeed => wanderingSpeed;
         internal float WalkSpeed => walkSpeed;
         internal float RunSpeed => runSpeed;

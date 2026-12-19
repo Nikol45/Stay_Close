@@ -82,6 +82,28 @@ namespace StayClose.Game.UI
             return cap;
         }
 
+        // A wide key in the same style with the action on it and the key's name below, for big prompts.
+        internal static RectTransform CreateActionKey(Transform parent, string action, string keyName, Vector2 size,
+            Font font = null)
+        {
+            RectTransform cap = UIFactory.Box(action, parent, Vector2.zero, size, KeyColor, false);
+            Image background = cap.GetComponent<Image>();
+            keySprite ??= CreateRoundedSquare(12f);
+            background.sprite = keySprite;
+            background.type = Image.Type.Sliced;
+            cap.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2.5f, -2.5f);
+
+            Text title = UIFactory.Label(cap, font, action, new Vector2(0f, size.y * 0.1f), new Vector2(size.x, size.y * 0.6f),
+                Mathf.RoundToInt(size.y * 0.46f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            title.color = Ink;
+            Text name = UIFactory.Label(cap, font, keyName, new Vector2(0f, -size.y * 0.29f), new Vector2(size.x, size.y * 0.3f),
+                Mathf.RoundToInt(size.y * 0.19f));
+            name.color = new Color(Ink.r, Ink.g, Ink.b, 0.6f);
+            title.horizontalOverflow = name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            title.verticalOverflow = name.verticalOverflow = VerticalWrapMode.Overflow;
+            return cap;
+        }
+
         // A space separates inputs. Plus, slash and hyphen can join inputs without a keycap.
         internal static RectTransform CreateShortcut(Transform parent, string shortcut, float size, Font font = null)
         {

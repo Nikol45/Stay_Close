@@ -40,7 +40,6 @@ namespace StayClose.Game.UI
         private PlayerInventory inventory;
         private GameController gameController;
         private ItemContainer container;
-        private InventoryWindow window;
         private bool open;
         private bool canInteract;
         private bool hudVisible = true;
@@ -50,8 +49,8 @@ namespace StayClose.Game.UI
         private string actionMessage;
         private float messageUntil;
         // 0 is the small resting bar, 1 the full size shown after a scroll or a pickup
-        private const float CollapsedScale = 0.5f;
-        private const float CollapsedDrop = 16f;
+        private const float CollapsedScale = 0.75f;
+        private const float CollapsedDrop = 8f;
         private const float BarResizeSpeed = 5f;
         private float barSize;
 
@@ -79,8 +78,6 @@ namespace StayClose.Game.UI
         {
             SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out inventory);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController);
-            window = gameObject.AddComponent<InventoryWindow>();
-            window.Initialize(this, inventoryRoot.parent, totalWeightText.font);
         }
         private void OnEnable()
         {

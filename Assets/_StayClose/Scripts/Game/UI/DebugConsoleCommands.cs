@@ -8,254 +8,272 @@ using StayClose.Game.Data;
 
 namespace StayClose.Game.UI
 {
+    // Commands are listed in the order the console suggests them, the most used first.
+    // A name with a space ("item take") belongs to a group shown under its first word.
     internal static class DebugConsoleCommands
     {
         private sealed class Command
         {
             public readonly string Name;
-            public readonly string Topic;
             public readonly string Usage;
             public readonly string Description;
             public readonly string[] Options;
 
-            public Command(string name, string topic, string usage, string description, params string[] options)
+            public Command(string name, string usage, string description, params string[] options)
             {
                 Name = name;
-                Topic = topic;
                 Usage = usage;
                 Description = description;
                 Options = options;
             }
         }
 
-        private static readonly (string Id, string Title)[] Topics =
-        {
-            ("console", "Konzola"),
-            ("items", "Inventár, loot a čerstvosť"),
-            ("time", "Týždeň a čas"),
-            ("travel", "Teleport"),
-            ("fox", "Matka a potreby"),
-            ("cub", "Mláďa"),
-            ("hunting", "Lov, poľovník a pasce"),
-            ("den", "Brloh a vylepšenia"),
-            ("story", "Príbeh, kmeň a finále"),
-            ("save", "Checkpointy a zlyhanie"),
-            ("debug", "Diagnostika")
-        };
-
         private static readonly Command[] Commands =
         {
-            new Command("help", "console", "/help [téma | príkaz | all]", "Zobrazí prehľad alebo podrobnú nápovedu.", "@help"),
-            new Command("clear", "console", "/clear", "Vymaže výstup aj históriu príkazov."),
-            new Command("give", "items", "/give <predmet> [počet = 11] [inventory | storage]", "Pridá kusy do papule alebo skladu. Ak sa celá dávka nezmestí, nič nepridá.", "@items", "1 2 5 11", "inventory storage"),
-            new Command("take", "items", "/take <predmet> [počet = 1] [inventory | storage]", "Odoberie určené kusy.", "@items", "1 2 5 11", "inventory storage"),
-            new Command("clear-items", "items", "/clear-items <inventory | storage>", "Vyprázdni zvolený kontajner.", "inventory storage"),
-            new Command("drop", "items", "/drop <predmet> [počet = 1]", "Vytvorí loot na zemi pred matkou.", "@items", "1 2 5 11"),
-            new Command("freshness", "items", "/freshness <predmet> <0-100%> [inventory | storage]", "Nastaví čerstvosť vybraného druhu v kontajneri.", "@food", "5% 25% 50% 90% 100%", "inventory storage"),
-            new Command("week", "time", "/week <1 | 2 | 3 | 4>", "Pripraví 1. až 4. týždeň.", "1 2 3 4"),
-            new Command("time", "time", "/time <HH:MM>", "Nastaví hodinu a svetlo.", "06:00 12:00 18:00 22:00"),
-            new Command("advance", "time", "/advance <trvanie>", "Posunie herný čas so započítaním potrieb a kazenia.", "10m 30m 1h 3h 24h"),
-            new Command("clock", "time", "/clock <freeze | resume>", "Zastaví alebo obnoví herné hodiny.", "freeze resume"),
-            new Command("tp", "travel", "/tp <cieľ>", "Home je pred brlohom, hunter je pri poľovníkovi a log je na brehu pred kmeňom. Back vráti predošlú pozíciu.", "back coop cub home hunter log pond"),
-            new Command("set", "time", "/set <week | time | advance | clock | stats | refill | freeze | upgrade>", "Nastaví týždeň, čas, potreby alebo vylepšenia.", "cub fox", "@stats", "0 15 20 50 100"),
-            new Command("items", "items", "/items <give | take | drop | freshness | clear | storage>", "Nástroje pre inventár, loot a sklad."),
-            new Command("ai", "hunting", "/ai <hunter | alarm | trap>", "Nástroje pre poľovníka, poplach a pasce."),
-            new Command("debug", "debug", "/debug <status | inspect | show | fly | fail>", "Diagnostika a testovanie zlyhania."),
-            new Command("refill", "fox", "/refill <fox | cub | all>", "Doplní potreby vybraných postáv.", "all cub fox"),
-            new Command("freeze", "fox", "/freeze <fox | cub> <on | off>", "Pozastaví alebo obnoví zmeny potrieb.", "cub fox", "off on"),
-            new Command("cub", "cub", "/cub <home | stage> [štádium]", "Vráti mláďa domov alebo nastaví jeho štádium.", "home stage", "@stage"),
-            new Command("spawn", "hunting", "/spawn <korisť> [počet = 1]", "Vytvorí živú korisť asi 10 m pred matkou, otočenú jej smerom.", "chicken frog mouse rabbit", "1 2 5"),
-            new Command("hunter", "hunting", "/hunter <pause | resume>", "Pozastaví alebo obnoví správanie poľovníka.", "pause resume"),
-            new Command("alarm", "hunting", "/alarm coop", "Spustí sliepací poplach.", "coop"),
-            new Command("trap", "hunting", "/trap <arm | reset>", "Aktivuje alebo obnoví najbližšiu pascu.", "arm reset"),
-            new Command("cooldowns", "debug", "/cooldowns reset", "Vynuluje čakanie na čuchanie a odlákanie poľovníka.", "reset"),
-            new Command("storage", "den", "/storage <cooling | size> <hodnota>", "Nastaví chladenie alebo kapacitu skladu.", "cooling size", "@storage"),
-            new Command("upgrade", "den", "/upgrade <vylepšenie>", "Sprístupní vybrané vylepšenie.", "cooled-storage endurance larger-storage longer-leap quiet-step soft-bed"),
-            new Command("story", "story", "/story <steal | storm | bridge | ending>", "Spustí vybranú časť príbehu."),
-            new Command("bridge", "story", "/bridge <start | midpoint | drop | jump>", "Start presunie obe líšky na breh počas búrky. Ostatné voľby spustia vybranú fázu prechodu.", "drop jump midpoint start"),
-            new Command("ending", "story", "/ending play", "Spustí záverečnú rozlúčku.", "play"),
-            new Command("checkpoint", "save", "/checkpoint <save | load>", "Uloží alebo obnoví samostatný debug checkpoint.", "load save"),
-            new Command("fail", "save", "/fail <fox | cub>", "Spustí zlyhanie pre vybranú postavu.", "cub fox"),
-            new Command("inspect", "debug", "/inspect target", "Vypíše objekt v zameriavači.", "target"),
-            new Command("status", "debug", "/status <cieľ>", "Vypíše stav vybranej postavy, systému alebo kontajnera.", "bridge clock cub fox hunter inventory storage"),
-            new Command("show", "debug", "/show <vrstva> [on | off]", "Zobrazí diagnostickú vrstvu alebo počítadlo FPS.", "fps nav scent vision", "off on"),
-            new Command("fly", "debug", "/fly <on | off>", "Zapne alebo vypne let Creative Mode.", "off on")
+            new Command("give", "give <predmet> [počet = 1] [inventory | storage]", "Pridá predmet do papule alebo skladu.", "@items", "", "inventory storage"),
+            new Command("bridge", "bridge <start | mid | jump>", "Roklina: breh pred kmeňom, stred kmeňa alebo odraz.", "start mid jump"),
+            new Command("story", "story <cabin | steal | storm>", "4. týždeň: príchod ku chatke, pri mäse alebo zobudenie v búrke.", "cabin steal storm"),
+            new Command("week", "week <1 | 2 | 3 | 4>", "Nastaví týždeň a ráno 6:00.", "1 2 3 4"),
+            new Command("time", "time <HH:MM>", "Nastaví hodinu a svetlo.", "06:00 12:00 18:00 22:00"),
+            new Command("tp", "tp <cieľ>", "Teleport k cieľu. Back vráti predošlú pozíciu.", "home cub log pond coop hunter back"),
+            new Command("refill", "refill [all | fox | cub]", "Doplní potreby.", "all fox cub"),
+            new Command("fly", "fly <on | off>", "Zapne alebo vypne let.", "on off"),
+            new Command("cub", "cub <home | stage <štádium>>", "Vráti mláďa domov alebo nastaví jeho štádium.", "home stage", "@stage"),
+            new Command("spawn", "spawn <korisť> [počet = 1]", "Vytvorí korisť asi 10 m pred matkou.", "mouse rabbit chicken frog", ""),
+            new Command("upgrade", "upgrade <vylepšenie>", "Odomkne vylepšenie.", "endurance longer-leap quiet-step larger-storage cooled-storage soft-bed"),
+            new Command("stat", "stat <fox | cub> <potreba> <hodnota>", "Nastaví potrebu matky alebo mláďaťa.", "fox cub", "@stats", "0 20 50 100"),
+            new Command("status", "status <cieľ>", "Vypíše stav postavy alebo kontajnera.", "fox cub inventory storage hunter bridge"),
+            new Command("checkpoint", "checkpoint <save | load>", "Debug checkpoint v pamäti.", "save load"),
+            new Command("item take", "item take <predmet> [počet = 1] [inventory | storage]", "Odoberie kusy.", "@items", "", "inventory storage"),
+            new Command("item drop", "item drop <predmet> [počet = 1]", "Položí loot pred matku.", "@items", ""),
+            new Command("item freshness", "item freshness <predmet> <0-100%> [inventory | storage]", "Nastaví čerstvosť potravy.", "@food", "5% 25% 50% 100%", "inventory storage"),
+            new Command("item clear", "item clear <inventory | storage>", "Vyprázdni kontajner.", "inventory storage"),
+            new Command("ai hunter", "ai hunter <pause | resume>", "Pozastaví alebo obnoví poľovníka.", "pause resume"),
+            new Command("ai alarm", "ai alarm", "Spustí sliepací poplach."),
+            new Command("ai trap", "ai trap", "Obnoví najbližšiu pascu."),
+            new Command("debug show", "debug show <fps | nav | scent | vision> [on | off]", "Diagnostická vrstva.", "fps nav scent vision", "on off"),
+            new Command("debug inspect", "debug inspect", "Vypíše objekt v zameriavači."),
+            new Command("debug fail", "debug fail <fox | cub>", "Spustí zlyhanie.", "fox cub"),
+            new Command("debug freeze", "debug freeze <fox | cub> <on | off>", "Zastaví zmeny potrieb.", "fox cub", "on off"),
+            new Command("debug cooldowns", "debug cooldowns", "Vynuluje čuchanie a odlákanie."),
+            new Command("debug clock", "debug clock <freeze | resume>", "Zastaví alebo obnoví hodiny.", "freeze resume"),
+            new Command("debug advance", "debug advance <trvanie>", "Posunie čas aj s potrebami a kazením.", "10m 30m 1h 3h"),
+            new Command("help", "help [príkaz]", "Zoznam príkazov alebo detail.", "@help"),
+            new Command("clear", "clear", "Vymaže výstup a históriu.")
         };
 
-        private static readonly string[] RootCommands =
-            Split("ai checkpoint clear cooldowns cub debug items set spawn story tp");
-
-        private static string[] Subcommands(string group) => group switch
+        private static readonly Dictionary<string, string> Groups = new Dictionary<string, string>
         {
-            "set" => Split("week time advance clock stats refill freeze upgrade"),
-            "items" => Split("give take drop freshness clear storage"),
-            "ai" => Split("hunter alarm trap"),
-            "debug" => Split("status inspect show fly fail"),
-            "story" => Split("steal storm bridge ending"),
-            _ => Array.Empty<string>()
+            ["item"] = "take, drop, freshness, clear",
+            ["ai"] = "hunter, alarm, trap",
+            ["debug"] = "show, inspect, fail, freeze, cooldowns, clock, advance"
         };
 
-        internal static string ResolveSubcommand(string group, string action)
+        // "/" at the start is optional.
+        private static string Plain(string word) => word.TrimStart('/').ToLowerInvariant();
+
+        private static IEnumerable<string> RootWords => Commands.Select(command => command.Name.Split(' ')[0]).Distinct();
+
+        private static Command Find(string name) => Array.Find(Commands, command => command.Name == name);
+
+        // Splits typed words into a command and its arguments; null when the command is unknown.
+        internal static string Resolve(string[] words, out string[] arguments)
         {
-            if (!Subcommands(group).Contains(action)) return null;
-            if (group == "items" && action == "clear") return "clear-items";
-            if (group == "set" && action == "stats") return "set";
-            return action;
+            arguments = Array.Empty<string>();
+            if (words.Length == 0) return null;
+            string first = Plain(words[0]);
+            if (Groups.ContainsKey(first))
+            {
+                if (words.Length < 2 || Find(first + " " + words[1].ToLowerInvariant()) == null) return null;
+                arguments = words.Skip(2).ToArray();
+                return first + " " + words[1].ToLowerInvariant();
+            }
+            arguments = words.Skip(1).ToArray();
+            return Find(first) != null ? first : null;
         }
 
-        public static string Usage(string token) => Find(token)?.Usage ?? "Tab doplní návrh, /help zobrazí témy";
+        public static string Usage(string name) => Find(name)?.Usage ?? string.Empty;
 
-        public static string Usage(string[] completed, string token) =>
-            completed.Length > 1 ? SubcommandUsage(token.TrimStart('/').ToLowerInvariant(), completed[1].ToLowerInvariant())
-                : Usage(token);
+        // A group typed without a valid action shows its actions.
+        internal static string Unknown(string[] words) => words.Length > 0 && Groups.ContainsKey(Plain(words[0]))
+            ? Hint(Array.Empty<string>(), words[0]) : "Neznámy príkaz. Zoznam zobrazí help.";
 
-        private static string SubcommandUsage(string group, string action)
+        public static string Hint(string[] completed, string token)
         {
-            string command = ResolveSubcommand(group, action);
-            if (command == null) return Usage(group);
-            if (group == "story" && action is "steal" or "storm" or "ending") return $"/story {action}";
-            if (group == "set" && action == "stats") return "/set stats <fox | cub> <potreba> <hodnota>";
-            return $"/{group} {action}" + Usage(command).Substring(command.Length + 1);
+            if (completed.Length == 0)
+            {
+                string word = Plain(token);
+                return Groups.TryGetValue(word, out string group) ? $"{word} <{group.Replace(", ", " | ")}>"
+                    : Find(word)?.Usage ?? "Tab doplní návrh, help zobrazí príkazy";
+            }
+            string name = Resolve(completed, out _);
+            if (name != null) return Usage(name);
+            string first = Plain(completed[0]);
+            return Groups.TryGetValue(first, out string actions) ? $"{first} <{actions.Replace(", ", " | ")}>" : "Neznámy príkaz";
         }
-
-        public static bool IsKnown(string token) => Find(token) != null;
 
         public static IEnumerable<string> Suggest(string[] completed, string prefix, GameConfig config)
         {
             if (completed.Length == 0)
-                return Filter(RootCommands.Select(command => prefix.StartsWith("/") || prefix.Length == 0
-                    ? "/" + command : command), prefix);
-
-            string group = completed[0].TrimStart('/').ToLowerInvariant();
-            if (completed.Length == 1 && Subcommands(group).Length > 0) return Filter(Subcommands(group), prefix);
-            int argument = completed.Length - 1;
-            string action = completed.Length > 1 ? completed[1].ToLowerInvariant() : null;
-            string commandName = ResolveSubcommand(group, action);
-            if (group == "story" && action is "steal" or "storm" or "ending") return Array.Empty<string>();
-            if (commandName != null) argument--;
-            Command entry = Find(commandName ?? group);
-            if (entry == null || argument >= entry.Options.Length)
-                return Array.Empty<string>();
-
-            string option = entry.Options[argument];
-            string value = completed[completed.Length - 1].ToLowerInvariant();
-            IEnumerable<string> values = option switch
             {
-                "@help" => HelpOptions(prefix),
+                bool slash = prefix.StartsWith("/");
+                IEnumerable<string> words = prefix.Length == 0 ? RootWords.Where(word => word != "give") : RootWords;
+                return Filter(words, Plain(prefix)).Select(word => slash ? "/" + word : word);
+            }
+
+            string first = Plain(completed[0]);
+            if (completed.Length == 1 && Groups.ContainsKey(first))
+                return Filter(Commands.Where(command => command.Name.StartsWith(first + " "))
+                    .Select(command => command.Name.Substring(first.Length + 1)), prefix);
+
+            string name = Resolve(completed, out string[] arguments);
+            Command entry = name != null ? Find(name) : null;
+            int index = arguments.Length;
+            if (entry == null || index >= entry.Options.Length) return Array.Empty<string>();
+
+            string previous = arguments.Length > 0 ? arguments[arguments.Length - 1].ToLowerInvariant() : string.Empty;
+            IEnumerable<string> values = entry.Options[index] switch
+            {
+                "" => Array.Empty<string>(),
+                "@help" => RootWords.Prepend("all"),
                 "@items" => ItemNames(config, false),
                 "@food" => ItemNames(config, true),
-                "@stats" => value == "fox" ? Split("health hunger rest stamina thirst") : Split("health hunger thirst"),
-                "@stage" => value == "stage" ? Split("companion newborn water-trips weaning") : Array.Empty<string>(),
-                "@storage" => value == "size" ? Split("4 8") : Split("off on"),
-                _ => Split(option)
+                "@stats" => previous == "fox" ? Split("hunger thirst health stamina rest") : Split("hunger thirst health"),
+                "@stage" => previous == "stage" ? Split("newborn weaning water-trips companion") : Array.Empty<string>(),
+                string options => Split(options)
             };
             var matches = Filter(values, prefix);
-            return prefix.Length == 0 && IsOptional(entry.Name, argument)
-                ? matches.Prepend(string.Empty)
-                : matches;
+            // an empty row means the command can run without this argument
+            return prefix.Length == 0 && IsOptional(name, index) ? matches.Prepend(string.Empty) : matches;
         }
 
         private static bool IsOptional(string command, int argument) => command switch
         {
-            "help" => argument == 0,
-            "give" or "take" => argument is 1 or 2,
-            "drop" or "spawn" or "show" => argument == 1,
-            "freshness" => argument == 2,
+            "help" or "refill" => argument == 0,
+            "give" or "item take" => argument is 1 or 2,
+            "item drop" or "spawn" or "debug show" => argument == 1,
+            "item freshness" => argument == 2,
             _ => false
         };
 
         public static string SuggestionDescription(string[] completed, string word)
         {
-            if (completed.Length == 0) return Find(word)?.Description ?? string.Empty;
-
-            string group = completed[0].TrimStart('/').ToLowerInvariant();
-            if (completed.Length == 1 && ResolveSubcommand(group, word) is string command)
-                return SubcommandDescription(group, word, command);
-
-            switch (group)
+            if (completed.Length == 0)
             {
-                case "help":
-                    if (word == "all") return "Všetky príkazy";
-                    return Array.Find(Topics, topic => topic.Id == word).Title
-                        ?? Find(word)?.Description ?? string.Empty;
-                case "tp":
-                    return word switch
-                    {
-                        "back" => "Predošlá pozícia",
-                        "coop" => "Kurín",
-                        "cub" => "Mláďa",
-                        "home" => "Vchod do brloha",
-                        "hunter" => "Bezpečný bod pri poľovníkovi",
-                        "log" => "Breh pred spadnutým kmeňom",
-                        "pond" => "Jazierko",
-                        _ => string.Empty
-                    };
-                default:
-                    return string.Empty;
+                string plain = Plain(word);
+                return Groups.TryGetValue(plain, out string group) ? group : Find(plain)?.Description ?? string.Empty;
             }
+
+            string first = Plain(completed[0]);
+            if (completed.Length == 1 && Groups.ContainsKey(first))
+                return Find(first + " " + word)?.Description ?? string.Empty;
+
+            return Resolve(completed, out _) switch
+            {
+                "help" => word == "all" ? "Všetky príkazy a hodnoty" : Groups.TryGetValue(word, out string actions) ? actions : Find(word)?.Description ?? string.Empty,
+                "bridge" => word switch
+                {
+                    "start" => "Breh pred kmeňom",
+                    "mid" => "Stred kmeňa",
+                    "jump" => "Odraz na konci kmeňa",
+                    _ => string.Empty
+                },
+                "story" => word switch
+                {
+                    "cabin" => "Cesta ku chatke, 6:00",
+                    "steal" => "Pri visiacom mäse, 6:00",
+                    "storm" => "Zobudenie pri brlohu, 22:00",
+                    _ => string.Empty
+                },
+                "tp" => word switch
+                {
+                    "home" => "Vchod do brloha",
+                    "cub" => "Mláďa",
+                    "log" => "Breh pred kmeňom",
+                    "pond" => "Najbližšie jazierko",
+                    "coop" => "Kurín",
+                    "hunter" => "Pri poľovníkovi",
+                    "back" => "Predošlá pozícia",
+                    _ => string.Empty
+                },
+                _ => string.Empty
+            };
         }
 
-        private static string SubcommandDescription(string group, string action, string command) => (group, action) switch
+        // help = short list, help all = every command with all its values, help <príkaz> = one command with values
+        public static string Help(string query, GameConfig config)
         {
-            ("story", "steal") => "4. týždeň. Postaví matku pri visiace mäso pred krádežou.",
-            ("story", "storm") => "4. týždeň, 22:00. Zobudenie pri brlohu po krádeži.",
-            ("story", "ending") => "Spustí záverečnú rozlúčku.",
-            ("set", "stats") => "Nastaví potrebu matky alebo mláďaťa.",
-            _ => Find(command)?.Description ?? string.Empty
-        };
-
-        public static string Help(string query)
-        {
-            query = query.Trim().ToLowerInvariant();
+            query = Plain(query.Trim());
             if (query.Length == 0)
             {
-                var overview = new StringBuilder("NÁPOVEDA\n/set week 4   Nastav 4. týždeň\n/set time 22:00   Nastav čas\n/story steal   Začni pri krádeži mäsa\n\n");
-                foreach (var topic in Topics)
-                    overview.AppendLine($"/help {topic.Id}   {topic.Title}");
-                return overview.Append("/help all   Všetky príkazy\n/help /tp   Detail príkazu").ToString();
+                var all = new StringBuilder("PRÍKAZY  (lomka je nepovinná, help all vypíše aj všetky hodnoty)\n");
+                foreach (Command command in Commands)
+                    all.AppendLine($"{command.Usage}   {command.Description}");
+                return all.ToString().TrimEnd();
             }
 
-            var result = new StringBuilder();
-            foreach (var topic in Topics.Where(topic => query == "all" || query == topic.Id))
+            if (query == "all")
+                return "VŠETKY PRÍKAZY A HODNOTY\n" + string.Join("\n", Commands.Select(command => Detail(command, config)));
+            if (Groups.ContainsKey(query))
+                return string.Join("\n", Commands.Where(command => command.Name.StartsWith(query + " "))
+                    .Select(command => Detail(command, config)));
+            string name = Resolve(query.Split(' ', StringSplitOptions.RemoveEmptyEntries), out _);
+            return name != null ? Detail(Find(name), config) : "Taký príkaz neexistuje. Zoznam zobrazí help.";
+        }
+
+        // Usage, description and the values of every argument that is not already listed in the usage.
+        private static string Detail(Command command, GameConfig config)
+        {
+            var text = new StringBuilder($"{command.Usage}   {command.Description}");
+            string[] parts = UsageParts(command);
+            for (int index = 0; index < command.Options.Length; index++)
             {
-                if (result.Length > 0) result.AppendLine();
-                result.AppendLine(topic.Title.ToUpperInvariant());
-                foreach (Command entry in Commands.Where(entry => entry.Topic == topic.Id && (RootCommands.Contains(entry.Name) || entry.Name == "help")).OrderBy(entry => entry.Name))
-                    result.AppendLine(Describe(entry));
-                if (topic.Id == "cub")
-                    result.AppendLine("/set stats cub <potreba> <hodnota>   Potreby mláďaťa");
-                if (topic.Id == "den")
-                    result.AppendLine("/items storage <cooling | size> <hodnota>   Nastavenia skladu\n/set upgrade <vylepšenie>   Vylepšenia");
-                if (topic.Id == "fox")
-                    result.AppendLine("/set stats fox <potreba> <hodnota>   Potreby matky\n/set refill fox   Doplnenie potrieb\n/set freeze fox <on | off>   Pozastavenie zmien");
-                if (topic.Id == "save")
-                    result.AppendLine("/debug fail <fox | cub>   Test zlyhania");
+                string option = command.Options[index];
+                string part = index < parts.Length ? parts[index] : string.Empty;
+                if (option.Length == 0 || option == "@help" || part.Contains('|')) continue;
+
+                string label = part.Trim('<', '>', '[', ']').Split('=')[0].Trim();
+                string values = option switch
+                {
+                    "@items" => List(ItemNames(config, false)),
+                    "@food" => List(ItemNames(config, true)),
+                    "@stats" => "fox " + List(Split("hunger thirst health stamina rest")) + "   cub " + List(Split("hunger thirst health")),
+                    "@stage" => List(Split("newborn weaning water-trips companion")),
+                    _ => List(Split(option))
+                };
+                if (option == "@stage") label = "štádium";
+                text.Append($"\n     {label}: {values}");
             }
-            if (result.Length > 0) return result.ToString().TrimEnd();
-
-            string[] words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length == 2 && ResolveSubcommand(words[0].TrimStart('/'), words[1]) is string action)
-                return SubcommandUsage(words[0].TrimStart('/'), words[1]) + "\n  " + SubcommandDescription(words[0].TrimStart('/'), words[1], action);
-            Command command = Find(query);
-            return command != null ? Describe(command) : "Táto téma alebo príkaz neexistuje. Témy nájdeš cez /help.";
+            return text.ToString();
         }
 
-        private static string Describe(Command entry)
+        private static string List(IEnumerable<string> values)
         {
-            var description = new StringBuilder($"{entry.Usage}\n  {entry.Description}");
-            foreach (string action in Subcommands(entry.Name))
-                description.AppendLine().Append(SubcommandUsage(entry.Name, action)).Append("\n  ")
-                    .Append(SubcommandDescription(entry.Name, action, ResolveSubcommand(entry.Name, action)));
-            return description.ToString();
+            string joined = string.Join(", ", values);
+            return joined.Length > 0 ? "{" + joined + "}" : "{nie je načítané}";
         }
 
-        private static IEnumerable<string> HelpOptions(string prefix)
+        // "stat <fox | cub> <potreba> <hodnota>" -> "<fox | cub>", "<potreba>", "<hodnota>"
+        private static string[] UsageParts(Command command)
         {
-            if (prefix.Length == 0) return Topics.Select(topic => topic.Id).Append("all");
-            if (prefix.StartsWith("/")) return RootCommands.Select(command => "/" + command);
-            return Topics.Select(topic => topic.Id).Concat(RootCommands).Append("all");
+            string rest = command.Usage.Substring(command.Name.Length).Trim();
+            var parts = new List<string>();
+            int depth = 0, start = 0;
+            for (int index = 0; index <= rest.Length; index++)
+            {
+                if (index == rest.Length || (rest[index] == ' ' && depth == 0))
+                {
+                    if (index > start) parts.Add(rest.Substring(start, index - start));
+                    start = index + 1;
+                    continue;
+                }
+                if (rest[index] is '<' or '[') depth++;
+                else if (rest[index] is '>' or ']') depth--;
+            }
+            return parts.ToArray();
         }
 
+        // Items keep the order from GameConfig, so the list stays the same every time.
         private static IEnumerable<string> ItemNames(GameConfig config, bool foodOnly)
         {
             if (config == null) return Array.Empty<string>();
@@ -266,12 +284,9 @@ namespace StayClose.Game.UI
 
         private static IEnumerable<string> Filter(IEnumerable<string> values, string prefix) =>
             values.Where(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.OrdinalIgnoreCase);
+                .Distinct(StringComparer.OrdinalIgnoreCase);
 
         private static string[] Split(string options) => options.Split(' ');
-
-        private static Command Find(string token) => Array.Find(Commands, command =>
-            command.Name.Equals(token.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
     }
 }
 #endif

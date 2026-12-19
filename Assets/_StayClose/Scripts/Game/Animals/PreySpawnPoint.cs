@@ -13,6 +13,7 @@ namespace StayClose.Game.Animals
         public string SpawnId => spawnId;
         public PreyController PreyPrefab => preyPrefab;
 
+        public int LastWeek => lastWeek;
         public bool IsActiveInWeek(int week) => week >= firstWeek && week <= lastWeek;
 
         private void OnValidate()

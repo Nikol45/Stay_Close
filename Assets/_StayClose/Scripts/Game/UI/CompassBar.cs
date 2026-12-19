@@ -28,6 +28,10 @@ namespace StayClose.Game.UI
         private Text[] directionLabels;
         private RectTransform denMarker;
         private RectTransform goalMarker;
+        // while collecting upgrade materials there can be two areas to go to at once
+        private RectTransform areaMarker;
+        private readonly Dictionary<string, Vector3> materialAreas = new Dictionary<string, Vector3>();
+        private readonly List<(Vector3 Position, string Name)> openAreas = new List<(Vector3, string)>();
         private GameHUD hud;
         private Transform mother;
         private Transform coop;
@@ -50,6 +54,7 @@ namespace StayClose.Game.UI
                 direction => UIFactory.Label(bar, font, direction.Name, Vector2.zero, new Vector2(24f, 24f), 15));
             compass.denMarker = CreateMarker(bar, font, "Brloh", Color.white, -24f);
             compass.goalMarker = CreateMarker(bar, font, "Úloha", GoalColor, 23f);
+            compass.areaMarker = CreateMarker(bar, font, "Úloha", GoalColor, 23f);
         }
 
         private static RectTransform CreateMarker(RectTransform bar, Font font, string name, Color color, float labelHeight)
@@ -57,7 +62,7 @@ namespace StayClose.Game.UI
             RectTransform marker = UIFactory.Box(name, bar, Vector2.zero, Vector2.zero, Color.clear, false);
             RectTransform diamond = UIFactory.Box("Diamond", marker, Vector2.zero, Vector2.one * MarkerSize, color, false);
             diamond.GetComponent<Image>().sprite = diamondSprite;
-            UIFactory.Label(marker, font, name, new Vector2(0f, labelHeight), new Vector2(80f, 20f), 13).color = color;
+            UIFactory.Label(marker, font, name, new Vector2(0f, labelHeight), new Vector2(130f, 20f), 13).color = color;
             marker.gameObject.SetActive(false);
             return marker;
         }
@@ -93,6 +98,7 @@ namespace StayClose.Game.UI
                 if (!string.IsNullOrEmpty(trigger.ObjectiveId))
                     triggerGoals[trigger.ObjectiveId] = trigger.Centre;
             }
+            FindMaterialAreas();
         }
 
         private void LateUpdate()
@@ -111,7 +117,18 @@ namespace StayClose.Game.UI
 
             WeekTask task = hud.VisibleObjective;
             Vector3? goal = FindGoal(task);
+            Vector3? secondArea = null;
+            string goalName = "Úloha";
+            if (task != null && task.Goal == TaskGoal.CollectDenMaterials && FindOpenAreas(task))
+            {
+                goal = openAreas.Count > 0 ? openAreas[0].Position : den != null ? den.EntrancePosition : null;
+                if (openAreas.Count > 0) goalName = openAreas[0].Name;
+                if (openAreas.Count > 1) secondArea = openAreas[1].Position;
+                SetLabel(areaMarker, openAreas.Count > 1 ? openAreas[1].Name : string.Empty);
+            }
+            SetLabel(goalMarker, goalName);
             PlaceMarker(goalMarker, goal, heading);
+            PlaceMarker(areaMarker, secondArea, heading);
             PulseNewGoal(task?.Id);
             bool goalInDen = den != null && goal == den.EntrancePosition;
             PlaceMarker(denMarker, den != null && !goalInDen ? den.EntrancePosition : null, heading);
@@ -145,6 +162,59 @@ namespace StayClose.Game.UI
             float limit = Width * 0.5f - EdgeMargin;
             float offset = GetOffset(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, heading);
             marker.anchoredPosition = new Vector2(Mathf.Clamp(offset, -limit, limit), 0f);
+        }
+
+        private static void SetLabel(RectTransform marker, string text)
+        {
+            Text label = marker.GetComponentInChildren<Text>(true);
+            if (label != null && label.text != text) label.text = text;
+        }
+
+        // Rough areas of the materials: twigs lie in the forest behind the den, dry grass in the meadow.
+        // Flat stones are also at the ponds, but the marker leads to the middle of the meadow.
+        private static readonly Dictionary<string, (string Area, string Name)> MaterialPlaces = new Dictionary<string, (string, string)>
+        {
+            { "Twig", ("Twig", "Les za brlohom") },
+            { "DryGrass", ("DryGrass", "Stred lúky") },
+            { "FlatStone", ("DryGrass", "Stred lúky") }
+        };
+
+        private void FindMaterialAreas()
+        {
+            var sums = new Dictionary<string, (Vector3 Sum, int Count)>();
+            foreach (ResourceSpawnPoint point in FindObjectsByType<ResourceSpawnPoint>(FindObjectsSortMode.None))
+            {
+                if (point.Item == null) continue;
+                sums.TryGetValue(point.Item.Id, out var sum);
+                sums[point.Item.Id] = (sum.Sum + point.transform.position, sum.Count + 1);
+            }
+            foreach (var sum in sums)
+                materialAreas[sum.Key] = sum.Value.Sum / sum.Value.Count;
+        }
+
+        // the areas of the materials that are still missing, empty when everything is collected
+        private bool FindOpenAreas(WeekTask task)
+        {
+            openAreas.Clear();
+            DenUpgrades upgrades = den != null ? den.Upgrades : null;
+            if (upgrades == null) return false;
+            foreach (UpgradeData recipe in upgrades.Recipes)
+            {
+                if (recipe == null || recipe.DenUpgrade != task.DenUpgrade) continue;
+                foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
+                {
+                    if (requirement.Key == null) continue;
+                    long count = Mathf.Max(0, upgrades.CountAvailable(requirement.Key))
+                        + (long)upgrades.GetContributed(recipe.DenUpgrade, requirement.Key);
+                    if (count >= requirement.Value || !MaterialPlaces.TryGetValue(requirement.Key.Id, out var place)
+                        || !materialAreas.TryGetValue(place.Area, out Vector3 position)
+                        || openAreas.Exists(area => area.Name == place.Name))
+                        continue;
+                    openAreas.Add((position, place.Name));
+                }
+                return true;
+            }
+            return false;
         }
 
         private static float GetOffset(float angle, float heading) =>

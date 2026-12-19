@@ -32,6 +32,6 @@ MonoBehaviour:
     goal: 0
   - id: Week1_StockDen
     title: "Dopl\u0148 z\u00e1soby"
-    description: "Ke\u010f si na p\u00e1r dn\u00ed odd\u00fdchneme v brlohu, budem potrebova\u0165 jedlo. Ml\u00e1\u010fa zatia\u013e pije mlieko."
+    description: "Ke\u010f si na p\u00e1r dn\u00ed odd\u00fdchneme v brlohu, budeme potrebova\u0165 jedlo. Ml\u00e1\u010fa zatia\u013e pije mlieko."
     goal: 9
     requiredFood: 1

@@ -26,6 +26,7 @@ namespace StayClose.Game.Story
         private float cubLean;
         private float cubLeanVelocity;
         private bool cubReachedBank;
+        private bool cubBankRun;
         private float cubJumpElapsed;
         private Vector3 cubJumpStart;
         private Vector3 cubJumpEnd;
@@ -39,7 +40,7 @@ namespace StayClose.Game.Story
 
         private void BeginCubCrossing(bool atTakeoff)
         {
-            cubReachedBank = false;
+            cubReachedBank = cubBankRun = false;
             crossingCub = cubStats != null && cubStats.IsAlive() ? cubStats.GetComponent<CubController>() : null;
             if (crossingCub == null || !crossingCub.CanFollow)
             {
@@ -202,15 +203,39 @@ namespace StayClose.Game.Story
             if (cubStats != null) cubStats.PlayHurtCall();
         }
 
+        // right after landing on the far bank the cub runs ahead, the ending then leads it back to the mother
+        private void StartCubBankRun()
+        {
+            if (crossingCub == null || cubBankRun || !cubReachedBank || cubJumpBody != null || ending == null || reachedBank)
+                return;
+
+            cubBankRun = true;
+            crossingCub.EndLogCrossing();
+            ending.BeginCubRun(crossingCub, mother.transform);
+        }
+
         private void ReleaseCrossingCub()
         {
             RestoreCubJumpSettings();
             if (crossingCub == null)
                 return;
 
-            crossingCub.EndLogCrossing();
-            if (!cubOnLog)
-                crossingCub.StartFollowing();
+            if (cubBankRun)
+            {
+                // the mother fell or the crossing was reset before she reached the bank
+                if (!reachedBank)
+                {
+                    ending.CancelCubRun();
+                    crossingCub.CancelPointTrip();
+                }
+            }
+            else
+            {
+                crossingCub.EndLogCrossing();
+                if (!cubOnLog)
+                    crossingCub.StartFollowing();
+            }
+            cubBankRun = false;
             crossingCub = null;
         }
     }

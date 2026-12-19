@@ -28,7 +28,6 @@ namespace StayClose.Game.Story
         internal const string HuntWheelStep = "GuideHuntWheel";
         internal const string HuntReleasePrompt = "GuideHuntReleasePrompt";
         internal const string HuntReleaseStep = "GuideHuntManualRelease";
-        internal const string HuntCancelStep = "GuideHuntCancel";
         internal const string HuntHideStep = "GuideHuntHideInGrass";
         internal const string FeedCubTask = "Week2_FeedCub";
         internal const string FeedCubHuntStep = "Week2_FeedCub_Hunted";
@@ -96,6 +95,7 @@ namespace StayClose.Game.Story
 
         public string SleepMessage => sleepMessage;
         internal int StoredFoodCount => den != null ? den.CountStoredFood() : 0;
+        internal string MealValueNote => den != null ? den.GetMealValueNote() : string.Empty;
 
         // pieces of food the current week asks to keep in the storage before sleeping
         internal int RequiredStoredFood
@@ -158,8 +158,8 @@ namespace StayClose.Game.Story
 
         private IEnumerator Start()
         {
-            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out storyScreen, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
+            if (gameController != null) storyScreen = gameController.WeekTransition;
             if (gameController != null) gameInput = gameController.GetComponent<GameInput>();
             FindTaskSources();
 
@@ -269,7 +269,7 @@ namespace StayClose.Game.Story
                 }
                 return;
             }
-            if (task?.Id != FirstHuntTask || !completedEvents.Contains(HuntCancelStep) || HidesObjective)
+            if (task?.Id != FirstHuntTask || !completedEvents.Contains(HuntReleaseStep) || HidesObjective)
                 return;
             if (float.IsPositiveInfinity(scentHintAt))
                 scentHintAt = Time.time + ScentHintDelay;
@@ -308,7 +308,9 @@ namespace StayClose.Game.Story
                 TaskGoal.Scent => playerScent != null && playerScent.IsScentActive,
                 TaskGoal.CollectDenMaterials => denUpgrades != null
                     && (denUpgrades.HasMaterialsFor(task.DenUpgrade) || denUpgrades.IsBuilt(task.DenUpgrade)),
-                TaskGoal.BuildDenUpgrade => denUpgrades != null && denUpgrades.IsBuilt(task.DenUpgrade),
+                // any built upgrade counts, also after loading a save made before the task was checked;
+                // while the step and remark are shown, FinishUpgradeTask completes it
+                TaskGoal.BuildDenUpgrade => upgradeFinish == null && denUpgrades != null && denUpgrades.HasAnyBuilt,
                 _ => false
             };
         }
@@ -355,33 +357,46 @@ namespace StayClose.Game.Story
             CompleteGoal(TaskGoal.CubDrink);
         }
 
-        // any finished upgrade completes the task, a different one only earns a remark
+        // Any finished upgrade completes the task. The step is checked first, a different upgrade
+        // then gets a remark for a few seconds, and only after it the whole task is checked.
+        private const float UpgradeStepShowTime = 1.2f;
+        private const float UpgradeRemarkShowTime = 4f;
+        internal bool UpgradeStepDone { get; private set; }
+        internal string UpgradeRemark { get; private set; }
+        private Coroutine upgradeFinish;
+
         private void HandleDenUpgradeBuilt(UpgradeData recipe)
         {
             WeekTask task = CurrentObjective;
-            if (task == null || task.Goal != TaskGoal.BuildDenUpgrade || recipe == null) return;
+            if (task == null || task.Goal != TaskGoal.BuildDenUpgrade || recipe == null || upgradeFinish != null) return;
+            string remark = null;
             if (recipe.DenUpgrade != task.DenUpgrade)
             {
-                // the HUD shows the remark under the finished task for a few seconds
                 string wanted = FindUpgradeName(task.DenUpgrade) ?? "To pravé vylepšenie";
-                objectiveRemark = recipe.DenUpgrade switch
+                remark = recipe.DenUpgrade switch
                 {
-                    DenUpgradeType.SoftBed => $"{wanted} to síce nie je, ale aspoň sa nám bude mäkšie spať.",
+                    DenUpgradeType.SoftBed => $"{wanted} to síce nie je a jedlo sa nám bude kaziť ako doteraz, ale aspoň sa nám bude mäkšie spať.",
+                    DenUpgradeType.LargerStorage => $"{wanted} to síce nie je a jedlo nám dlhšie nevydrží, ale aspoň sa nám do zásob zmestí viac.",
                     DenUpgradeType.CooledStorage => $"{wanted} to síce nie je, ale aspoň nám jedlo dlhšie vydrží čerstvé.",
                     _ => $"{wanted} to síce nie je, ale aj {recipe.DisplayName} sa zíde."
                 };
             }
-            CompleteGoal(TaskGoal.BuildDenUpgrade);
-            objectiveRemark = null;
+            upgradeFinish = StartCoroutine(FinishUpgradeTask(task, remark));
         }
 
-        private string objectiveRemark;
-
-        internal string TakeObjectiveRemark()
+        private IEnumerator FinishUpgradeTask(WeekTask task, string remark)
         {
-            string remark = objectiveRemark;
-            objectiveRemark = null;
-            return remark;
+            UpgradeStepDone = true;
+            yield return new WaitForSecondsRealtime(UpgradeStepShowTime);
+            if (remark != null && CurrentObjective == task)
+            {
+                UpgradeRemark = remark;
+                yield return new WaitForSecondsRealtime(UpgradeRemarkShowTime);
+                UpgradeRemark = null;
+            }
+            if (CurrentObjective == task) FinishObjective(task, task.Id);
+            UpgradeStepDone = false;
+            upgradeFinish = null;
         }
 
         internal string FindUpgradeName(DenUpgradeType upgrade)
@@ -423,7 +438,7 @@ namespace StayClose.Game.Story
         internal bool OnlyFrogsSpawn => CurrentWeek == 1 && !completedObjectives.Contains(FirstHuntTask) && !HuntStepsDone;
 
         private bool HuntStepsDone => completedEvents.Contains(HuntAimStep) && completedEvents.Contains(HuntWheelStep)
-            && completedEvents.Contains(HuntReleaseStep) && completedEvents.Contains(HuntCancelStep)
+            && completedEvents.Contains(HuntReleaseStep)
             && completedEvents.Contains(HuntHideStep);
 
         public bool TryCompleteEvent(string eventId, string subtitle = null)
@@ -493,6 +508,10 @@ namespace StayClose.Game.Story
         public void RestoreState(StorySaveData data, bool onRavine = false)
         {
             coopEscapeActive = false;
+            if (upgradeFinish != null) StopCoroutine(upgradeFinish);
+            upgradeFinish = null;
+            UpgradeStepDone = false;
+            UpgradeRemark = null;
             completedEvents.Clear();
             completedObjectives.Clear();
 

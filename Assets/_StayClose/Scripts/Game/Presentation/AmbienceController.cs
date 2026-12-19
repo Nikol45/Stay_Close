@@ -47,7 +47,7 @@ namespace StayClose.Game.Presentation
         [SerializeField] private float loggingMinDistance = 35f;
         [SerializeField] private float loggingMaxDistance = 200f;
         [Tooltip("Seconds of play after waking up when a group of chainsaw sounds starts in the 2nd, 3rd and 4th week.")]
-        [SerializeField] private float[] week2Logging = { 120f, 300f };
+        [SerializeField] private float[] week2Logging = { 45f, 120f, 300f };
         [SerializeField] private float[] week3Logging = { 90f, 210f, 330f };
         [SerializeField] private float[] week4Logging = { 45f, 105f, 165f, 225f, 285f };
         [Tooltip("After loading a save the logging stays quiet at least this many seconds.")]

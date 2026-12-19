@@ -1593,7 +1593,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 705d9ffa4ab2b6a47aec654bc6ddd512, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubDistraction
-  cooldown: 60
+  cooldown: 30
 --- !u!1 &9164269975810829005
 GameObject:
   m_ObjectHideFlags: 0

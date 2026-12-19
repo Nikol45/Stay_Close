@@ -172,7 +172,7 @@ namespace StayClose.Game.UI
             itemTime = Mathf.Max(0f, itemTime - Time.deltaTime);
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
-            string content = aiming ? "MouseRight|Lovecký skok\nMouseLeft|Zrušiť\nMouseWheel|Vzdialenosť"
+            string content = aiming ? "MouseRight|Lovecký skok\nMouseWheel|Vzdialenosť"
                 : canUseItems ? "W A S D|Pohyb\nMouseMove|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nSpace|Skok\nV|Pohľad\nTab|Inventár\nMouseRight|Lovecký skok\nX|Pohľad dozadu"
                 : string.Empty;
             SetContent(content, aiming);

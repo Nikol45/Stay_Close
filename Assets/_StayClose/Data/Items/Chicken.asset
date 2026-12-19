@@ -20,4 +20,5 @@ MonoBehaviour:
   satietyRestore: 50
   hydrationRestore: 4
   staminaRestore: 20
+  mealValue: 2
   icon: {fileID: 21300000, guid: 778a90bc48e143bb816b01a78ddfd253, type: 3}

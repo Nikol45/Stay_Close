@@ -13,7 +13,7 @@ namespace StayClose.Game.Cub
         private const float TrunkClearance = 0.5f;
         private const float HidingSpotCheckInterval = 0.5f;
 
-        [SerializeField, Min(0f)] private float cooldown = 60f;
+        [SerializeField, Min(0f)] private float cooldown = 30f;
         [SerializeField, Min(1f)] private float hideSearchRadius = 12f;
 
         private CubController cub;

@@ -187,6 +187,7 @@ MonoBehaviour:
   loggingMinDistance: 35
   loggingMaxDistance: 200
   week2Logging:
+  - 45
   - 120
   - 300
   week3Logging:

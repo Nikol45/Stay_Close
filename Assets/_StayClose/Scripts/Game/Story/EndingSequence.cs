@@ -9,15 +9,14 @@ using StayClose.Game.Save;
 using StayClose.Game.UI;
 using UnityEngine;
 using UnityEngine.Serialization;
-using UnityEngine.UI;
 
 namespace StayClose.Game.Story
 {
     public class EndingSequence : MonoBehaviour
     {
         private static readonly Vector3 CubFaceHeight = Vector3.up * 0.27f;
-        private static readonly Quaternion LyingTilt = Quaternion.AngleAxis(30f, Vector3.forward);
-        private const float CubPauseAfterTurning = 1f;
+        private static readonly Quaternion LyingTilt = Quaternion.AngleAxis(-30f, Vector3.forward);
+        private const float CubStepsAfterImpact = 0.5f;
 
         private const float FaintingBlur = 0.024f;
         private const float FaintingDuration = 10f;
@@ -36,8 +35,12 @@ namespace StayClose.Game.Story
         [SerializeField, Min(0.1f)] private float songFadeIn = 12f;
 
         [Header("Cub route on the far bank")]
+        [Tooltip("Where the cub runs right after landing on the far bank.")]
         [SerializeField, FormerlySerializedAs("cubRunPoint")] private Transform cubTurnPoint;
-        [SerializeField] private Transform cubReturnPoint;
+        [Tooltip("Where the cub stops by the mother: degrees to the right of the way she walked.")]
+        [SerializeField, Range(0f, 90f)] private float cubFarewellAngle = 30f;
+        [Tooltip("How far from the middle of the mother's body the cub stops, in metres.")]
+        [SerializeField, Min(0.3f)] private float cubFarewellDistance = 0.9f;
 
         [Header("Death")]
         [Tooltip("Seconds of blending from the last steps into the FoxDeath clip.")]
@@ -53,6 +56,9 @@ namespace StayClose.Game.Story
         private AudioSource music;
         private BlurredVision vision;
 
+        private Coroutine cubRun;
+        private float cubTurnAt = float.PositiveInfinity;
+        private bool motherSettled;
         private Transform cubHead;
         private Animator mirroredMother;
         private bool motherWasMirrored;
@@ -98,7 +104,7 @@ namespace StayClose.Game.Story
                 mirroredMother = motherAnimator;
                 motherVisual = motherAnimator.transform.parent;
                 motherWasMirrored = motherVisual.localScale.x < 0f;
-                ActorAnimation.SetVisualMirror(motherAnimator, !motherWasMirrored);
+                ActorAnimation.SetVisualMirror(motherAnimator, false);
             }
             if (motherHead != null)
             {
@@ -111,7 +117,8 @@ namespace StayClose.Game.Story
             bool canAnimate = motherAnimator != null
                 && ActorAnimation.HasActionState(motherAnimator, ActorAnimation.EndingState);
 
-            Coroutine cubRoute = cub != null ? StartCoroutine(FollowCubRoute(cub, mother.transform)) : null;
+            // If the cub lands late, it starts here and still observes the impact timing.
+            if (cub != null && cubRun == null) BeginCubRun(cub, mother.transform);
 
             if (canAnimate)
             {
@@ -146,17 +153,20 @@ namespace StayClose.Game.Story
                     yield return null;
                 }
                 events.Fired = null;
+                // from here she stays on one spot, the cub can take its place in front of her
+                motherSettled = true;
                 if (falling) yield return Collapse(mother, motherAnimator, terrain, position, facing);
             }
             else
             {
+                motherSettled = true;
                 StartMusic();
                 AudioController.Instance?.PlayCollapse();
                 keepHeadAboveGround = true;
                 if (motherAnimator != null) ActorAnimation.BlendToAction(motherAnimator, ActorAnimation.LayDownState, 0.35f);
                 yield return new WaitForSeconds(3f);
             }
-            if (cubRoute != null) yield return cubRoute;
+            yield return new WaitUntil(() => cubRun == null);
 
             Vector3 eye = motherHead != null
                 ? motherHead.position + forward * 0.06f + Vector3.up * 0.05f
@@ -168,6 +178,7 @@ namespace StayClose.Game.Story
                 motherEye = eye;
                 gazeWeight = 0f;
                 cubHead = cub.Head;
+                cub.PlayFarewellPose(tiltHead: false);
             }
             else
             {
@@ -175,16 +186,11 @@ namespace StayClose.Game.Story
             }
             yield return new WaitForSeconds(0.95f);
 
-            Image skipFill = null;
-            RectTransform creditList = null;
-            RectTransform endTitle = null;
-            float creditTravel = 0f;
-            Canvas canvas = UIFactory.FindScreenCanvas(this);
-            if (canvas != null)
+            EndingScreen screen = game.EndingScreen;
+            if (screen != null)
             {
-                RectTransform overlay = UIFactory.Overlay("Demo Ending", canvas.rootCanvas.transform, Color.clear);
-                CreateEyes(overlay, canvas.rootCanvas);
-                overlay.SetAsLastSibling();
+                CreateEyes(screen);
+                screen.Show();
                 StartCoroutine(LoseFocus());
                 yield return new WaitForSeconds(1f);
                 // every closing of the eyes takes the world further away, the song stays
@@ -200,11 +206,10 @@ namespace StayClose.Game.Story
                 yield return AnimateEyes(0.85f, 0f, 2.6f);
                 cubHead = null;
                 if (vision != null) Destroy(vision.gameObject);
-                Font font = UIFonts.Regular;
-                var line = UIFactory.Label(overlay, UIFonts.Light, "Bola si dobrou matkou.", Vector2.zero, new Vector2(540f, 60f), 32);
+                screen.ShowFarewell(true);
                 yield return new WaitForSeconds(2.8f);
-                line.gameObject.SetActive(false);
-                skipFill = ShowCredits(overlay, font, out creditList, out creditTravel, out endTitle);
+                screen.ShowFarewell(false);
+                screen.StartCredits();
                 // the game is finished, Continue no longer offers this checkpoint
                 SaveManager.MarkCheckpointCompleted();
             }
@@ -215,36 +220,26 @@ namespace StayClose.Game.Story
             while (held < 0.8f && !finished)
             {
                 held = GameInput.IsEscapeHeld() ? held + Time.unscaledDeltaTime : 0f;
-                float step = CreditSpeed * Time.unscaledDeltaTime;
                 // first the credits leave the top, then the title stops in the middle and the game returns to the menu
-                if (creditList != null && creditList.anchoredPosition.y < creditTravel)
-                    creditList.anchoredPosition = Vector2.MoveTowards(creditList.anchoredPosition, Vector2.up * creditTravel, step);
-                else if (endTitle != null)
+                if (screen != null)
                 {
-                    endTitle.anchoredPosition = Vector2.MoveTowards(endTitle.anchoredPosition, Vector2.zero, step);
-                    finished = endTitle.anchoredPosition.y >= 0f;
+                    finished = screen.ScrollCredits(CreditSpeed * Time.unscaledDeltaTime);
+                    screen.SetSkipProgress(held / 0.8f);
                 }
-                if (skipFill != null) skipFill.fillAmount = held / 0.8f;
                 yield return null;
-            }
-            if (skipFill != null)
-            {
-                Destroy(skipFill.sprite.texture);
-                Destroy(skipFill.sprite);
             }
             // the song fades out and the title slowly sinks into the dark before the menu
             const float closingFade = 2f;
             float startVolume = music != null ? music.volume : 0f;
-            CanvasGroup titleFade = endTitle != null ? endTitle.gameObject.AddComponent<CanvasGroup>() : null;
             for (float elapsed = 0f; elapsed < closingFade; elapsed += Time.unscaledDeltaTime)
             {
                 float left = 1f - elapsed / closingFade;
                 if (music != null) music.volume = startVolume * left;
-                if (titleFade != null) titleFade.alpha = left * left;
+                if (screen != null) screen.FadeTitle(left * left);
                 yield return null;
             }
             if (music != null) music.volume = 0f;
-            if (titleFade != null) titleFade.alpha = 0f;
+            if (screen != null) screen.FadeTitle(0f);
             yield return new WaitForSecondsRealtime(0.3f);
             AudioListener.volume = 1f;
             game.ReturnToMenu();
@@ -349,112 +344,111 @@ namespace StayClose.Game.Story
             AudioListener.volume = target;
         }
 
-        // Each credit is the work in amber with the name below, the list rises from below the screen.
-        private static Image ShowCredits(RectTransform overlay, Font font, out RectTransform creditList, out float travel,
-            out RectTransform endTitle)
+        // The run can start before or after the final impact.
+        internal void BeginCubRun(CubController cub, Transform mother)
         {
-            RectTransform viewport = UIFactory.Overlay("Credits Viewport", overlay, Color.clear);
-            RectTransform panel = UIFactory.Box("Credits", viewport, Vector2.zero, new Vector2(960f, 0f), Color.clear, false);
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
-            float scale = Mathf.Min(1f, overlay.rect.width / 1020f);
-            panel.localScale = Vector3.one * scale;
-            creditList = panel;
-            Text AddLine(string text, float y, int size, Font face = null)
-            {
-                return UIFactory.Label(panel, face != null ? face : font, text, new Vector2(0f, y), new Vector2(960f, size * 1.5f),
-                    size);
-            }
-
-            float y = 0f;
-            void AddCredit(string work, params string[] names)
-            {
-                y -= 20f;
-                AddLine(work, y, 22, UIFonts.Light).color = new Color(1f, 0.74f, 0.31f);
-                y -= 44f;
-                foreach (string name in names)
-                {
-                    AddLine(name, y, 30, UIFonts.Medium);
-                    y -= 42f;
-                }
-                // a larger gap before the next credit
-                y -= 110f;
-            }
-
-            AddCredit("Programátori", "Nikol Maljarová", "Svetlana Pivarčiová", "Jakub Petrík");
-            AddCredit("Dizajn sveta", "Yana Ishchenko");
-            AddCredit("Modely a animácie", "Ingrid Lányiová");
-            AddCredit("Testovanie", "Yana Ishchenko", "Ingrid Lányiová", "Nikol Maljarová", "Jakub Petrík",
-                "Svetlana Pivarčiová");
-            // at least three more empty lines before the schools
-            y -= 3f * 46f;
-            AddLine("FIIT STU · VŠMU", y, 28, UIFonts.Heading);
-            y -= 40f;
-
-            // the list starts below the screen and scrolls until its last line leaves the top
-            float height = viewport.rect.height;
-            panel.anchoredPosition = new Vector2(0f, -height);
-            travel = -y * scale;
-
-            // then the title rises from below and stops in the middle
-            endTitle = UIFactory.Label(viewport, UIFonts.Heading, "Stay Close", Vector2.zero, new Vector2(960f, 80f), 64).rectTransform;
-            endTitle.localScale = Vector3.one * scale;
-            endTitle.anchoredPosition = new Vector2(0f, -(height * 0.5f + 60f));
-
-            Sprite ring = CreateSkipRing();
-            RectTransform skip = UIFactory.Box("Hold Escape", overlay, Vector2.zero, new Vector2(56f, 56f), Color.clear, false);
-            skip.anchorMin = skip.anchorMax = Vector2.zero;
-            skip.pivot = Vector2.zero;
-            skip.anchoredPosition = new Vector2(24f, 24f);
-            Image track = skip.GetComponent<Image>();
-            track.sprite = ring;
-            track.color = new Color(1f, 1f, 1f, 0.25f);
-            Image fill = UIFactory.Box("Skip Progress", skip, Vector2.zero, skip.sizeDelta,
-                new Color(1f, 0.74f, 0.31f), false).GetComponent<Image>();
-            fill.sprite = ring;
-            fill.type = Image.Type.Filled;
-            fill.fillMethod = Image.FillMethod.Radial360;
-            fill.fillOrigin = (int)Image.Origin360.Top;
-            fill.fillAmount = 0f;
-            UIFactory.Label(skip, font, "Esc", Vector2.zero, skip.sizeDelta, 18, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIFactory.Label(skip, font, "Podrž pre preskočenie", new Vector2(40f, 0f), new Vector2(210f, 40f), 17,
-                TextAnchor.MiddleLeft).rectTransform.pivot = new Vector2(0f, 0.5f);
-            return fill;
+            if (cubRun != null) StopCoroutine(cubRun);
+            cubRun = StartCoroutine(CubRun(cub, mother));
         }
 
-        private static Sprite CreateSkipRing()
+        internal void AllowCubTurnAfter(float time) => cubTurnAt = time;
+
+        internal void ResetCubTurnTime() => cubTurnAt = float.PositiveInfinity;
+
+        internal void CancelCubRun()
         {
-            const int size = 64;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float distance = new Vector2(x - 31.5f, y - 31.5f).magnitude;
-                float alpha = Mathf.Clamp01(31f - distance) * Mathf.Clamp01(distance - 26f);
-                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255f * alpha));
-            }
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f);
+            if (cubRun != null) StopCoroutine(cubRun);
+            cubRun = null;
+            motherSettled = false;
         }
 
-        private IEnumerator FollowCubRoute(CubController cub, Transform mother)
+        // After the impact effect, the cub finishes a few steps if it is still running,
+        // then turns back and sneaks for the second half of the return.
+        private IEnumerator CubRun(CubController cub, Transform mother)
         {
-            cub.StopFollowing();
-            bool? reachedTurn = null;
-            if (cubTurnPoint != null && cub.TryMoveToPoint(cubTurnPoint.position, false, mother, arrived => reachedTurn = arrived,
-                turnRightOnArrival: true))
-                yield return new WaitUntil(() => reachedTurn.HasValue);
+            yield return null;
+            bool running = false;
+            if (cubTurnPoint != null)
+                running = cub.TryMoveToPoint(cubTurnPoint.position, true, null, _ => running = false);
 
-            if (reachedTurn == true) yield return new WaitForSeconds(CubPauseAfterTurning);
+            yield return new WaitUntil(() => Time.unscaledTime >= cubTurnAt);
+            Vector3 stop = cub.transform.position;
+            if (running)
+            {
+                Vector3 direction = Vector3.ProjectOnPlane(cubTurnPoint.position - stop, Vector3.up);
+                if (direction.sqrMagnitude < 0.0001f) direction = cub.transform.forward;
+                cub.CancelPointTrip();
+                stop += direction.normalized * CubStepsAfterImpact;
+            }
+            // a trip to the same spot only turns the cub toward the mother
+            yield return MoveCub(cub, stop, false, false, mother);
+            yield return ReturnToMother(cub, mother);
 
-            bool finished = false;
-            if (cubReturnPoint != null && cub.TryMoveToPoint(cubReturnPoint.position, false, mother, _ => finished = true, sneak: true))
-                yield return new WaitUntil(() => finished);
-
+            // the cub only sits down when the view moves to the mother's eyes
             cub.enabled = false;
             if (cub.TryGetComponent(out Rigidbody body)) body.isKinematic = true;
-            cub.PlayFarewellPose(tiltHead: false);
+            cubRun = null;
+        }
+
+        // The spot in front of the mother moves with her until she lies still, so the cub follows it:
+        // the first half of the way it runs, the second half it sneaks.
+        private IEnumerator ReturnToMother(CubController cub, Transform mother)
+        {
+            const float Near = 0.25f;
+            float halfway = FlatDistance(cub.transform.position, FarewellSpot(mother)) * 0.5f;
+            bool moving = false, blocked = false, sneaking = false, tripSneaks = false;
+            Vector3 target = Vector3.zero;
+            while (true)
+            {
+                Vector3 spot = FarewellSpot(mother);
+                float left = FlatDistance(cub.transform.position, spot);
+                sneaking |= left <= halfway;
+                if (moving && tripSneaks != sneaking)
+                {
+                    cub.CancelPointTrip();
+                    moving = false;
+                }
+
+                if (moving)
+                {
+                    if (FlatDistance(spot, target) > 0.1f)
+                    {
+                        target = spot;
+                        cub.RetargetPointTrip(spot);
+                    }
+                }
+                else if (left > Near && !(blocked && motherSettled))
+                {
+                    target = spot;
+                    tripSneaks = sneaking;
+                    moving = cub.TryMoveToPoint(spot, !sneaking, mother, arrived =>
+                    {
+                        moving = false;
+                        blocked = !arrived;
+                    }, sneak: sneaking);
+                    if (!moving) yield break;
+                }
+                else if (motherSettled)
+                {
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
+        private Vector3 FarewellSpot(Transform mother)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(mother.forward, Vector3.up).normalized;
+            return mother.position + Quaternion.AngleAxis(cubFarewellAngle, Vector3.up) * forward * cubFarewellDistance;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b) => Vector3.ProjectOnPlane(a - b, Vector3.up).magnitude;
+
+        private static IEnumerator MoveCub(CubController cub, Vector3 point, bool run, bool sneak, Transform faceOnArrival)
+        {
+            bool moving = true;
+            if (!cub.TryMoveToPoint(point, run, faceOnArrival, _ => moving = false, sneak: sneak)) yield break;
+            while (moving) yield return null;
         }
 
         private void OnEndingEvent(string name, TerrainCollider terrain, Vector3 position)
@@ -490,13 +484,13 @@ namespace StayClose.Game.Story
             }
         }
 
-        private void CreateEyes(RectTransform overlay, Canvas canvas)
+        private void CreateEyes(EndingScreen screen)
         {
             eyelids = new Material(eyelidMaterial);
-            UIFactory.Overlay("Eyelids", overlay, Color.black).GetComponent<Image>().material = eyelids;
+            screen.Eyelids.material = eyelids;
             eyelids.SetFloat(OpenProperty, 1f);
             if (Camera.main != null)
-                vision = BlurredVision.Create(Camera.main, canvas.transform, blurMaterial);
+                vision = BlurredVision.Create(Camera.main, screen.transform.parent, blurMaterial);
         }
 
         private IEnumerator LoseFocus()

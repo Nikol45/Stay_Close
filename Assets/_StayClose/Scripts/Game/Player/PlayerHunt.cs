@@ -58,11 +58,10 @@ namespace StayClose.Game.Player
         private float chargeTimer;
         private float nextPreviewTime;
 
-        private enum HuntGuidePhase { None, BeforeWheel, Wheel, BeforeRelease, Release, Cancel }
+        private enum HuntGuidePhase { None, BeforeWheel, Wheel, BeforeRelease, Release }
 
         private const float WheelPromptDelay = 0.5f;
         private HuntGuidePhase huntGuidePhase;
-        internal bool IsTeachingCancel => huntGuidePhase == HuntGuidePhase.Cancel;
         private float WheelPromptCharge => Mathf.Min(WheelPromptDelay, maxChargeTime * 0.6f);
         private float ReleasePromptCharge => Mathf.Lerp(WheelPromptCharge, maxChargeTime, 0.65f);
 
@@ -168,18 +167,10 @@ namespace StayClose.Game.Player
                 return;
             }
 
-            // Only the cancel lesson accepts left click while the guide is active.
-            if (GameInput.WasPounceCancelPressed() && (huntGuidePhase == HuntGuidePhase.None || IsTeachingCancel))
+            // Left click cancels aiming, but not during a hunt lesson.
+            if (GameInput.WasPounceCancelPressed() && huntGuidePhase == HuntGuidePhase.None)
             {
-                if (IsTeachingCancel)
-                    story.RecordHuntStep(StoryController.HuntCancelStep);
                 SetAiming(false);
-                return;
-            }
-
-            if (IsTeachingCancel)
-            {
-                if (nextPreviewTime == 0f) RefreshPreview();
                 return;
             }
 
@@ -248,11 +239,6 @@ namespace StayClose.Game.Player
                 {
                     huntGuidePhase = story.IsEventCompleted(StoryController.HuntWheelStep)
                         ? HuntGuidePhase.BeforeRelease : HuntGuidePhase.BeforeWheel;
-                }
-                else if (gameController != null && !story.IsEventCompleted(StoryController.HuntCancelStep))
-                {
-                    huntGuidePhase = HuntGuidePhase.Cancel;
-                    gameController.PauseForHuntGuide();
                 }
                 else
                 {

@@ -20,6 +20,22 @@ namespace StayClose.Game.Hunter
         internal const string StealObjectiveId = "Week4_StealLoot";
         internal const int TheftWeek = 4;
         internal const float StealReach = 2f;
+        // The mother may eat only one of the two stolen portions, the other one belongs to the cub.
+        internal const string MotherAtePortionEventId = "HunterLootMotherAtePortion";
+        private const string PortionItemId = "LargePreyPortion";
+
+        internal static bool IsPortion(ItemData food) => food != null && food.Id == PortionItemId;
+
+        internal static bool MotherAtePortion(StoryController story) =>
+            story != null && story.IsEventCompleted(MotherAtePortionEventId);
+
+        internal static string GetMotherEatRefusal(StoryController story, ItemData food) =>
+            IsPortion(food) && MotherAtePortion(story) ? "Túto porciu mäsa nechaj mláďaťu." : null;
+
+        internal static void ReportMotherAte(StoryController story, ItemData food)
+        {
+            if (IsPortion(food) && story != null) story.TryCompleteEvent(MotherAtePortionEventId);
+        }
         private static readonly List<HunterLoot> activeLoot = new();
         private readonly List<WorldItem> fallenPortions = new();
         internal static IReadOnlyList<HunterLoot> ActiveLoot => activeLoot;
@@ -30,6 +46,12 @@ namespace StayClose.Game.Hunter
         [SerializeField] private string objectiveId = StealObjectiveId;
         [SerializeField, TextArea] private string stolenSubtitle = "Les je už prázdny. Je čas vrátiť sa do brloha.";
         [SerializeField] private GameObject hangingModel;
+        [Tooltip("Upper piece tied to the rope. It falls as the last portion.")]
+        [SerializeField] private Transform topPortion;
+        [Tooltip("Lower piece hanging on the upper one. It falls as the first portion.")]
+        [SerializeField] private Transform bottomPortion;
+        [Tooltip("Sideways distance between the two fallen portions on the ground.")]
+        [SerializeField, Min(0f)] private float landingSpread = 0.35f;
         [SerializeField] private CapsuleCollider carcassCollider;
         [SerializeField, Min(0.1f)] private float pullDuration = 12f;
         [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
@@ -251,6 +273,7 @@ namespace StayClose.Game.Hunter
             if (!world.TrySpawnLoot(item, transform, out WorldItem fallen))
                 return;
             fallenPortions.Add(fallen);
+            DropFromRope(fallen, RemainingPortions > 1 ? bottomPortion : topPortion);
 
             pullProgress = 0f;
             nearEndSaved = false;
@@ -276,10 +299,74 @@ namespace StayClose.Game.Hunter
             SaveProgress();
         }
 
+        // The pickup starts where the hanging piece was and falls to its place on the ground.
+        private void DropFromRope(WorldItem fallen, Transform piece)
+        {
+            MeshFilter hanging = piece != null ? piece.GetComponentInChildren<MeshFilter>() : null;
+            MeshFilter model = FindSameMesh(fallen, hanging);
+            if (model == null)
+                return;
+
+            // the bottom piece lands to one side, the top piece to the other
+            Transform loot = fallen.transform;
+            float side = piece == bottomPortion ? 0.5f : -0.5f;
+            loot.SetPositionAndRotation(loot.position + transform.right * side * landingSpread,
+                Quaternion.AngleAxis(Random.Range(0f, 360f), loot.up) * loot.rotation);
+
+            Quaternion modelRotation = Quaternion.Inverse(loot.rotation) * model.transform.rotation;
+            Vector3 modelOffset = Quaternion.Inverse(loot.rotation) * (model.transform.position - loot.position);
+            Quaternion startRotation = hanging.transform.rotation * Quaternion.Inverse(modelRotation);
+            fallen.PlayFallFrom(hanging.transform.position - startRotation * modelOffset, startRotation);
+        }
+
+        private static MeshFilter FindSameMesh(WorldItem item, MeshFilter hanging)
+        {
+            if (hanging == null)
+                return null;
+            foreach (MeshFilter filter in item.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == hanging.sharedMesh)
+                    return filter;
+            }
+            return null;
+        }
+
+        // Before the theft week nothing hangs. The pieces disappear one by one and the empty rope stays.
         private void RefreshModel()
         {
+            bool shown = story != null && story.CurrentWeek >= hangingFromWeek;
+            int remaining = story != null ? RemainingPortions : portions;
             if (hangingModel != null)
-                hangingModel.SetActive(IsHanging);
+                hangingModel.SetActive(shown);
+            if (topPortion != null)
+                topPortion.gameObject.SetActive(remaining >= 1);
+            if (bottomPortion != null)
+                bottomPortion.gameObject.SetActive(remaining >= 2);
+            FitCarcassCollider(shown && remaining > 0);
+        }
+
+        // the grab area covers only the pieces that still hang
+        private void FitCarcassCollider(bool hanging)
+        {
+            if (carcassCollider == null)
+                return;
+            carcassCollider.enabled = hanging;
+            if (!hanging || topPortion == null)
+                return;
+
+            Renderer[] pieces = topPortion.GetComponentsInChildren<Renderer>();
+            if (pieces.Length == 0)
+                return;
+            Bounds bounds = pieces[0].bounds;
+            foreach (Renderer piece in pieces)
+                bounds.Encapsulate(piece.bounds);
+
+            Transform area = carcassCollider.transform;
+            Vector3 size = area.InverseTransformVector(bounds.size);
+            float radius = Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.z)) * 0.5f;
+            carcassCollider.center = area.InverseTransformPoint(bounds.center);
+            carcassCollider.radius = radius;
+            carcassCollider.height = Mathf.Max(Mathf.Abs(size.y), radius * 2f);
         }
     }
 }
