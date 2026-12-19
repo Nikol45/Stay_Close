@@ -21,7 +21,7 @@ Zodpovednosti systémov
 Riadenie a dáta
 - GameController: herný stav, pauza, otvorené panely, zlyhanie a návrat do menu.
 - GameClock: spoločný čas. WeekProgression: týždeň, úloha a odomykanie obsahu. GameInput: vstupy a povolenie ovládania/kamery.
-- GameSettings: hráčske nastavenia nezávislé od checkpointu (celková hlasitosť, citlivosť myši, príbehové titulky, pomoc), ukladané v PlayerPrefs. GameTypes: spoločné enumy a malé dátové typy.
+- GameSettings: hráčske nastavenia nezávislé od checkpointu (celková hlasitosť, citlivosť myši, príbehové titulky, pomoc, režim obrazovky v okne alebo na celej obrazovke), ukladané v PlayerPrefs. GameTypes: spoločné enumy a malé dátové typy.
 - GameConfig: registre predmetov a loot prefabov. WeekData, ItemData, PreyData, UpgradeData a DialogueData: definície príslušného obsahu.
 
 Postavy

@@ -1,4 +1,4 @@
-// spravuje nastavenia hlasitosti, myši, titulkov a pomoci
+// spravuje nastavenia hlasitosti, myši, titulkov, pomoci a obrazovky
 
 using UnityEngine;
 
@@ -10,6 +10,7 @@ namespace StayClose.Game.Core
         private const string MasterVolumeKey = "StayClose.MasterVolume";
         private const string MouseSensitivityKey = "StayClose.MouseSensitivity";
         private const string SubtitlesKey = "StayClose.ShowSubtitles";
+        private const string FullscreenKey = "StayClose.Fullscreen";
         private static bool? showControlHints;
 
         public static bool ShowControlHints
@@ -53,9 +54,31 @@ namespace StayClose.Game.Core
             set => PlayerPrefs.SetInt(SubtitlesKey, value ? 1 : 0);
         }
 
+        public static bool Fullscreen
+        {
+            get => PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreenMode == FullScreenMode.Windowed ? 0 : 1) != 0;
+            set
+            {
+                PlayerPrefs.SetInt(FullscreenKey, value ? 1 : 0);
+                ApplyScreenMode(value);
+                PlayerPrefs.Save();
+            }
+        }
+
         public static void Save() => PlayerPrefs.Save();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void ApplyVolume() => AudioListener.volume = MasterVolume;
+        private static void ApplySavedSettings()
+        {
+            AudioListener.volume = MasterVolume;
+            if (PlayerPrefs.HasKey(FullscreenKey)) ApplyScreenMode(Fullscreen);
+        }
+
+        private static void ApplyScreenMode(bool fullscreen)
+        {
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+#endif
+        }
     }
 }

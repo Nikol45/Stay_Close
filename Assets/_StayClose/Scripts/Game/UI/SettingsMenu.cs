@@ -1,4 +1,4 @@
-// Napojí posuvníky a prepínač v paneli Nastavenia na GameSettings.
+// Napojí posuvníky a prepínače v paneli Nastavenia na GameSettings.
 using System.Globalization;
 using StayClose.Game.Core;
 using UnityEngine;
@@ -11,9 +11,11 @@ namespace StayClose.Game.UI
         private Slider volume;
         private Slider sensitivity;
         private Toggle subtitles;
+        private Toggle fullscreen;
         private Text volumeValue;
         private Text sensitivityValue;
         private Text subtitlesValue;
+        private Text fullscreenValue;
 
         // the rows are found by name in the existing SettingsPanel
         internal static SettingsMenu Create(GameObject panel)
@@ -27,6 +29,8 @@ namespace StayClose.Game.UI
             menu.sensitivityValue = Find<Text>(block, "MouseSensitivity/Value");
             menu.subtitles = Find<Toggle>(block, "Subtitles/Toggle");
             menu.subtitlesValue = Find<Text>(block, "Subtitles/Value");
+            menu.fullscreen = Find<Toggle>(block, "ScreenMode/Toggle");
+            menu.fullscreenValue = Find<Text>(block, "ScreenMode/Toggle/Value");
             menu.Setup(Find<Button>(block, "Back"));
             return menu;
         }
@@ -58,9 +62,14 @@ namespace StayClose.Game.UI
                 subtitles.interactable = true;
                 subtitles.onValueChanged.AddListener(value => { GameSettings.ShowSubtitles = value; Refresh(); });
             }
+            if (fullscreen != null)
+            {
+                fullscreen.interactable = true;
+                fullscreen.onValueChanged.AddListener(value => { GameSettings.Fullscreen = value; Refresh(); });
+            }
 
             // arrows go down the rows, left and right change the slider value
-            Selectable[] order = { volume, sensitivity, subtitles, back };
+            Selectable[] order = { volume, sensitivity, subtitles, fullscreen, back };
             for (int i = 0; i < order.Length; i++)
             {
                 if (order[i] == null) continue;
@@ -84,6 +93,7 @@ namespace StayClose.Game.UI
             if (volume != null) volume.SetValueWithoutNotify(GameSettings.MasterVolume);
             if (sensitivity != null) sensitivity.SetValueWithoutNotify(GameSettings.MouseSensitivity);
             if (subtitles != null) subtitles.SetIsOnWithoutNotify(GameSettings.ShowSubtitles);
+            if (fullscreen != null) fullscreen.SetIsOnWithoutNotify(GameSettings.Fullscreen);
             Refresh();
         }
 
@@ -98,6 +108,8 @@ namespace StayClose.Game.UI
                 sensitivityValue.text = GameSettings.MouseSensitivity.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
             if (subtitlesValue != null)
                 subtitlesValue.text = GameSettings.ShowSubtitles ? "zapnuté" : "vypnuté";
+            if (fullscreenValue != null)
+                fullscreenValue.text = GameSettings.Fullscreen ? "Celá obrazovka" : "V okne";
         }
     }
 }
