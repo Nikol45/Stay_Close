@@ -46,14 +46,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d3a931fc20fc49c4281fa1a3b427f4d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Hunter.HunterLoot
-  hangingFromDay: 10
+  hangingFromWeek: 4
   lootItem: {fileID: 11400000, guid: eecaaa8a6a74542ebec74bd0f1a5ae8c, type: 2}
   portions: 2
-  objectiveId: Day10_StealLoot
+  objectiveId: Week4_StealLoot
   stolenSubtitle: "Les je u\u017e pr\u00e1zdny. Je \u010das vr\u00e1ti\u0165 sa do brloha."
   hangingModel: {fileID: 4509143526149632905}
   carcassCollider: {fileID: 4198651771304295733}
-  pullDuration: 30
+  pullDuration: 12
   progressLoss: 0.25
   secondPortionProgressLoss: 0.35
   releaseTolerance: 0.25

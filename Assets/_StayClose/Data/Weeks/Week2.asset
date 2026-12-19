@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b90a20bc64636054685001c1064d80d6, type: 3}
+  m_Name: Week2
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.WeekData
+  week: 2
+  tasks:
+  - id: Week2_FeedCub
+    title: "Nak\u0155m ml\u00e1\u010fa"
+    description: "Ulov nie\u010do pre ml\u00e1\u010fa.\nNak\u0155m ml\u00e1\u010fa."
+    goal: 3
+  - id: Week2_CubFollow
+    title: "Zavolaj ml\u00e1\u010fa"
+    description: "Stla\u010d [R] mimo brlohu a privolaj ml\u00e1\u010fa."
+    goal: 4
+  - id: Week2_CubToPond
+    title: "Prive\u010f ml\u00e1\u010fa k jazierku"
+    description: "Dove\u010f ml\u00e1\u010fa k jazierku, nech sa napije."
+    goal: 10
+  - id: Week2_CollectMaterials
+    title: "Pozbieraj materi\u00e1l"
+    description: "Nazbieraj 8 vetvi\u010diek a 4 kusy suchej tr\u00e1vy.\n?Vetvi\u010dky h\u013eadaj za brlohom, tr\u00e1vu na l\u00fake na severoz\u00e1pade. Pom\u00f4c\u0165 ti m\u00f4\u017ee \u010duch."
+    goal: 7
+    denUpgrade: 2
+  - id: Week2_UpgradeDen
+    title: "Vylep\u0161i brloh"
+    description: "Vr\u00e1\u0165 sa do brlohu a postav vylep\u0161enie V\u00e4\u010d\u0161\u00ed sklad."
+    goal: 8
+    denUpgrade: 2
+  - id: Week2_StockDen
+    title: "Dopl\u0148 z\u00e1soby"
+    description: "Ml\u00e1\u010fa u\u017e je pevn\u00fa potravu. Nech m\u00e1me \u010do jes\u0165, k\u00fdm si v brlohu odd\u00fdchneme."
+    goal: 9
+    requiredFood: 2

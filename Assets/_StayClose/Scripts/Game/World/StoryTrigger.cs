@@ -13,7 +13,7 @@ namespace StayClose.Game.World
     {
         [SerializeField] private string eventId;
         [SerializeField] private string objectiveId;
-        [SerializeField, Min(1)] private int fromDay = 1;
+        [SerializeField, Min(1)] private int fromWeek = 1;
         [SerializeField, TextArea] private string subtitle;
         [SerializeField] private bool requiresCub;
         [SerializeField, Min(0f)] private float cubRadius = 10f;
@@ -72,7 +72,7 @@ namespace StayClose.Game.World
 
         private void TryComplete()
         {
-            if (!enabled || story.CurrentDay < fromDay)
+            if (!enabled || !player.IsAlive() || story.CurrentWeek < fromWeek)
                 return;
 
             if (!string.IsNullOrEmpty(requiredEventId) && !story.IsEventCompleted(requiredEventId))

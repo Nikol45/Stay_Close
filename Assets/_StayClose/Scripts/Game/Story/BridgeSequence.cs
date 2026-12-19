@@ -109,6 +109,8 @@ namespace StayClose.Game.Story
         [Header("Nastup z brehu, vzdialenosti v metroch")]
         [SerializeField, Min(0.01f)] private float entryHalfWidth = 0.28f;
         [SerializeField, Min(0.01f)] private float entryHeightTolerance = 0.3f;
+        [Tooltip("Checkpoint pred kmeňom sa uloží raz, keď je matka na brehu v tomto okruhu od vstupu na kmeň.")]
+        [SerializeField, Min(0.5f)] private float approachCheckpointRadius = 5f;
 
         private Rigidbody body;
         private bool initialized;
@@ -119,6 +121,7 @@ namespace StayClose.Game.Story
         private bool dropStarted, dropping;
         private float dropTime, dropRecoveryTime;
         private AudioSource dropAudio;
+        private const float BankCrackStart = 1.55f;
         private ParticleSystem pebbles;
         private Transform dropEffects;
         private SaveManager saveManager;
@@ -150,6 +153,7 @@ namespace StayClose.Game.Story
         private bool onMoss;
         private float lateralOffset;
         private float slipSpeed;
+        private float approachSaveRetry;
 
         public bool IsActive { get; private set; }
         // Negative leans left, positive leans right, relative to the direction of crossing.
@@ -248,7 +252,7 @@ namespace StayClose.Game.Story
         private void OnTriggerStay(Collider other)
         {
             if (!enabled || !storyAllowsBoarding || IsActive || !IsMotherBody(other)) return;
-            bool valid = gameInput.GameplayEnabled && !gameController.IsPaused && !gameController.IsDayTransitionOpen
+            bool valid = gameInput.GameplayEnabled && !gameController.IsPaused && !gameController.IsWeekTransitionOpen
                 && !gameController.IsDenMenuOpen && !gameController.IsInventoryOpen && !gameController.IsTraversalActive
                 && mother.IsGrounded && !mother.IsMovementLocked && !mother.IsFlying && !mother.IsPouncing()
                 && motherStats != null && motherStats.IsAlive() && (cubStats == null || cubStats.IsAlive())
@@ -332,10 +336,33 @@ namespace StayClose.Game.Story
         {
             RavineCheckpoint checkpoint = start >= MidpointProgress ? RavineCheckpoint.Midpoint : RavineCheckpoint.Entrance;
             if (!StartCrossing(checkpoint, true, start)) return;
-            SaveCheckpoint(checkpoint);
+            // the entrance checkpoint is already saved a few steps before the log
+            if (checkpoint == RavineCheckpoint.Midpoint) SaveCheckpoint(checkpoint);
         }
 
-        private bool StartCrossing(RavineCheckpoint checkpoint, bool align, float? start = null)
+        // Saves the entrance checkpoint once, when the mother walks near the log on the bank.
+        // The mother keeps her own position, so loading puts her back where she stood.
+        private void UpdateApproachCheckpoint()
+        {
+            approachSaveRetry -= Time.deltaTime;
+            if (!initialized || IsActive || !storyAllowsBoarding || storyLogVisible == false || approachSaveRetry > 0f
+                || saveManager == null || saveManager.HasRavineCheckpoint) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (debugCrossing) return;
+#endif
+            if (!gameInput.GameplayEnabled || gameController.IsPaused || gameController.HasFailed
+                || !mother.IsGrounded || mother.IsFlying || motherStats == null || !motherStats.IsAlive()
+                || (cubStats != null && !cubStats.IsAlive())) return;
+
+            Vector3 entrance = PathPoint(0f);
+            Vector3 position = body.position;
+            // only on the bank in front of the log, not on the log itself
+            if (Vector3.Dot(position - entrance, PathHeading(0f)) > 0f) return;
+            if ((position - entrance).sqrMagnitude > approachCheckpointRadius * approachCheckpointRadius) return;
+            if (!saveManager.TryCreateRavineApproachCheckpoint()) approachSaveRetry = 1f;
+        }
+
+        private bool StartCrossing(RavineCheckpoint checkpoint, bool align, float? start = null, bool refillNeeds = true)
         {
             if (IsActive || !mother.BeginGuidedMovement(logCollider)) return false;
             IsActive = true;
@@ -349,8 +376,8 @@ namespace StayClose.Game.Story
             gameController.SetTraversalActive(true);
             entryPlayerStats = motherStats.CaptureState();
             entryCubStats = cubStats != null ? cubStats.CaptureState() : null;
-            motherStats.SetSequenceNeedsFrozen(true, checkpoint != RavineCheckpoint.Takeoff);
-            if (cubStats != null) cubStats.SetSequenceNeedsFrozen(true);
+            motherStats.SetSequenceNeedsFrozen(true, refillNeeds && checkpoint != RavineCheckpoint.Takeoff);
+            if (cubStats != null) cubStats.SetSequenceNeedsFrozen(true, refillNeeds);
             hudWasVisible = hud != null && hud.gameObject.activeSelf;
             inventoryWasVisible = inventory != null && inventory.IsHUDVisible;
             if (hud != null) hud.SetVisible(false);
@@ -360,16 +387,16 @@ namespace StayClose.Game.Story
             if (canvas == null && hud != null) canvas = hud.GetComponentInParent<Canvas>(true);
             if (canvas != null && balanceHUD == null)
                 balanceHUD = new BridgeBalanceHUD(canvas.rootCanvas, inventory != null ? inventory.UIFont : null);
-            BeginCubCrossing();
+            BeginCubCrossing(checkpoint == RavineCheckpoint.Takeoff);
             return true;
         }
 
         private const float MidpointProgress = 0.45f;
 
-        private static float ProgressAt(RavineCheckpoint checkpoint) => checkpoint switch
+        private float ProgressAt(RavineCheckpoint checkpoint) => checkpoint switch
         {
             RavineCheckpoint.Midpoint => MidpointProgress,
-            RavineCheckpoint.Takeoff => 1f,
+            RavineCheckpoint.Takeoff => MotherTakeoffProgress,
             _ => 0f
         };
 
@@ -408,38 +435,38 @@ namespace StayClose.Game.Story
 
         internal bool DebugStartPhase(string phase)
         {
-            if (phase is not ("start" or "midpoint" or "drop" or "jump" or "ending")) return false;
+            if (phase is not ("midpoint" or "drop" or "jump" or "ending")) return false;
             Initialize();
             if (!initialized) return false;
-            if (phase == "ending" && (ending == null || !TryGetLanding(out jumpLanding))) return false;
+            if (phase == "ending" && ending == null) return false;
             if (IsActive) ResetCrossing(true);
             debugCrossing = true;
-            var point = phase == "start" ? RavineCheckpoint.Entrance
-                : phase is "midpoint" or "drop" ? RavineCheckpoint.Midpoint : RavineCheckpoint.Takeoff;
-            ResumeCheckpoint(point, null, null);
+            var point = phase is "midpoint" or "drop" ? RavineCheckpoint.Midpoint : RavineCheckpoint.Takeoff;
+            ResumeCheckpoint(point, null, null, refillNeeds: true);
             if (!IsActive) { debugCrossing = false; return false; }
-            if (phase == "start")
-            {
-                // vstup na kmeň z konzoly sa správa ako bežný vstup a prepíše checkpoint z brlohu
-                debugCrossing = false;
-                SaveCheckpoint(RavineCheckpoint.Entrance);
-            }
             if (phase == "drop") BeginLogDrop();
             if (phase == "ending")
             {
+                if (!TryGetLanding(out jumpLanding))
+                {
+                    ResetCrossing(true);
+                    return false;
+                }
                 jumpRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(jumpLanding - body.position, Vector3.up));
                 reachedBank = true;
                 takeoffReady = false;
                 var camera = Camera.main != null ? Camera.main.GetComponent<PlayerCamera>() : null;
-                ReleaseCrossingCub();
-                ending.Play(gameController, mother, cubStats, camera, farBank, jumpLanding, jumpRotation, hud);
+                if (crossingCub != null)
+                    crossingCub.PlaceAt(GetCubLanding(jumpLanding), jumpRotation);
+                mother.MoveGuided(jumpLanding, jumpRotation, 0f, false);
+                PlayBankEnding(camera);
             }
             return true;
         }
 #endif
 
         internal void ResumeCheckpoint(RavineCheckpoint checkpoint, PlayerStatsSaveData savedEntryPlayerStats,
-            CubStatsSaveData savedEntryCubStats)
+            CubStatsSaveData savedEntryCubStats, bool refillNeeds = false)
         {
             Initialize();
             if (!initialized) return;
@@ -449,10 +476,10 @@ namespace StayClose.Game.Story
             if (!TryGetCheckpointPose(checkpoint, out PlayerMovementSaveData pose)) return;
             mother.SetMovementLocked(false);
             mother.Teleport(pose.position, pose.rotation);
-            if (!StartCrossing(checkpoint, false)) return;
+            if (!StartCrossing(checkpoint, false, refillNeeds: refillNeeds)) return;
             if (atTakeoff)
             {
-                dropStarted = takeoffReady = true;
+                dropStarted = true;
                 PlaceSequenceHunter(FindHunterGround(), body.position);
             }
             if (savedEntryPlayerStats != null) entryPlayerStats = savedEntryPlayerStats;
@@ -483,9 +510,6 @@ namespace StayClose.Game.Story
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                     if (!debugCrossing)
 #endif
-                    {
-                        if (saveManager != null) saveManager.CancelRavineEntranceCheckpoint();
-                    }
                     ResetCrossing(true);
                     return;
                 }
@@ -641,7 +665,12 @@ namespace StayClose.Game.Story
 
             Transform log = logCollider.transform;
             dropEffects.position = log.TransformPoint(new Vector3(0f, 0.65f, 0.49f));
-            if (bankCrack != null) dropAudio.Play();
+            if (bankCrack != null)
+            {
+                // only the second, louder crack of the recording
+                dropAudio.time = Mathf.Min(BankCrackStart, bankCrack.length - 0.05f);
+                dropAudio.Play();
+            }
             if (pebbles == null) return;
             pebbles.Play();
             for (int i = 0; i < 7; i++)
@@ -673,12 +702,14 @@ namespace StayClose.Game.Story
 
         private float NextPathProgress(float dt)
         {
-            if (aligning || progress >= 1f || !GameInput.IsTraversalForwardHeld()) return progress;
+            if (aligning || !GameInput.IsTraversalForwardHeld()) return progress;
+            float takeoffProgress = MotherTakeoffProgress;
+            if (progress >= takeoffProgress) return progress;
             float metersPerProgress = PathTangent(progress).magnitude;
             if (metersPerProgress <= 0.001f) return progress;
 
             float step = mother.StealthSpeed * dt / metersPerProgress;
-            return Mathf.MoveTowards(progress, 1f, step);
+            return Mathf.MoveTowards(progress, takeoffProgress, step);
         }
 
         private bool TryUpdateSlip(Vector3 pathPoint, Vector3 heading, float dt, float moss,
@@ -753,9 +784,15 @@ namespace StayClose.Game.Story
 
         private void Update()
         {
+            UpdateApproachCheckpoint();
             if (takeoffReady && !jumpingToBank && !falling && gameInput && gameInput.TraversalEnabled
                 && GameInput.WasJumpPressed())
                 jumpRequested = true;
+            if (IsActive && !reachedBank && !falling && Time.timeScale > 0f)
+            {
+                AdvanceCubBankJump(Time.unscaledDeltaTime);
+                if (jumpingToBank) AdvanceBankJump(Time.deltaTime);
+            }
             if (!IsActive || falling || dropping || IsHunterView || Time.timeScale <= 0f || !gameInput || !gameInput.TraversalEnabled) return;
             // Read presses in the input frame so a tap between physics ticks is still seen.
             int tap = GameInput.ReadTraversalBalanceTap();
@@ -879,6 +916,8 @@ namespace StayClose.Game.Story
         private void LateUpdate()
         {
             if (!IsActive || falling) return;
+            if (jumpingToBank && !reachedBank && Time.timeScale > 0f)
+                sequenceHunter?.AimRavineShot(PredictFinalShotTarget(), Time.unscaledDeltaTime);
             bool inputEnabled = Time.timeScale > 0f && gameInput && gameInput.TraversalEnabled;
             if (!inputEnabled) ClearBalanceInput();
             if (dropAudio != null)
@@ -890,6 +929,11 @@ namespace StayClose.Game.Story
             {
                 if (Time.timeScale <= 0f) hunterAudio.Pause();
                 else hunterAudio.UnPause();
+            }
+            if (shotAudio != null)
+            {
+                if (Time.timeScale <= 0f) shotAudio.Pause();
+                else shotAudio.UnPause();
             }
             bool visible = inputEnabled && !jumpingToBank && !reachedBank && !IsHunterView;
             balanceHUD?.Refresh(visible, Balance, takeoffReady, ShotWarningSide != 0 ? shotZone : Vector2.zero);

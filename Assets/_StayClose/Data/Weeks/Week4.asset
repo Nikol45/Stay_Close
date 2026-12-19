@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b90a20bc64636054685001c1064d80d6, type: 3}
+  m_Name: Week4
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.WeekData
+  week: 4
+  tasks:
+  - id: Week4_StealLoot
+    title: "Ukradni po\u013eovn\u00edkov \u00falovok"
+    description: "Ukradni koris\u0165, k\u00fdm po\u013eovn\u00edk sp\u00ed. Pozor, aby sa nezobudil."
+    goal: 0
+  - id: Week4_ReturnToDen
+    title: "Vr\u00e1\u0165 sa do brloha"
+    description: "Vr\u00e1\u0165 sa k ml\u00e1\u010fa\u0165u sk\u00f4r, ne\u017e b\u00farka zosilnie."
+    goal: 0
+  - id: Week4_Shelter
+    title: "Ukry sa pred b\u00farkou"
+    description: "Podr\u017e [E] pri brlohu a zaspi."
+    goal: 0
+  - id: Week4_ReachGorge
+    title: "N\u00e1jdi spadnut\u00fd strom"
+    description: "Cho\u010f s ml\u00e1\u010fa\u0165om ku zdroju zvuku padaj\u00faceho stromu."
+    goal: 0
+  - id: Week4_CrossLog
+    title: "Preve\u010f ml\u00e1\u010fa cez roklinu"
+    description: "Prejdi po kmeni s ml\u00e1\u010fa\u0165om."
+    goal: 0

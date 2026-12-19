@@ -35,6 +35,13 @@ namespace StayClose.Game.Inventory
         private WorldController world;
         private FoodDecay decay;
         public int SelectedSlot => selectedSlot;
+        // the small bar grows for a moment after scrolling or a pickup, only then its shortcuts work
+        private const float BarExpandTime = 4f;
+        private const float FullSatietyShare = 0.98f;
+        private float barExpandedUntil;
+        public bool IsBarExpanded => Time.time < barExpandedUntil;
+        public void ExpandBar() => barExpandedUntil = Time.time + BarExpandTime;
+        public bool IsTooFullToEat => stats != null && stats.GetSatiety() > stats.GetMaximumSatiety() * FullSatietyShare;
         public event Action SelectionChanged;
         public event Action HuntSucceeded;
         public GameConfig Config => gameConfig;
@@ -64,13 +71,19 @@ namespace StayClose.Game.Inventory
         {
             if (!CanUseItems() || GetContainer() == null || input == null || !(input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts))) return;
             for (int i = 0; i < GetContainer().GetCapacity(); i++)
-                if (GameInput.WasSlotPressed(i)) SelectSlot(i);
+                if (GameInput.WasSlotPressed(i))
+                {
+                    SelectSlot(i);
+                    if (input.GameplayEnabled) ExpandBar();
+                }
         }
 
         private void LateUpdate()
         {
-            if (GameInput.WasDropPressed() && input != null && (input.GameplayEnabled || (controller != null && controller.CanUseInventoryShortcuts)))
-                TryDrop(selectedSlot, 1);
+            bool windowShortcuts = controller != null && controller.CanUseInventoryShortcuts;
+            if (GameInput.WasDropPressed() && input != null && (windowShortcuts || (input.GameplayEnabled && IsBarExpanded))
+                && TryDrop(selectedSlot, 1) && !windowShortcuts)
+                ExpandBar();
 
             // give hunting priority even on the frame the button is released
             if (!CanUseItems() || container == null || input == null || !input.GameplayEnabled
@@ -85,7 +98,10 @@ namespace StayClose.Game.Inventory
             int direction = steps > 0 ? -1 : 1;
             for (int step = 0; step < Mathf.Min(Mathf.Abs(steps), container.GetCapacity()); step++)
                 SelectNextSlot(direction);
-            if (GameInput.WasEatPressed() && (interaction == null || !interaction.ReservesEatShortcut())) TryEat(selectedSlot);
+            if (steps != 0) ExpandBar();
+            if (!IsBarExpanded) return;
+            bool eatKey = GameInput.WasEatPressed() && (interaction == null || !interaction.ReservesEatShortcut());
+            if ((eatKey || GameInput.WasEatClickPressed()) && TryEat(selectedSlot)) ExpandBar();
         }
 
         private void SelectNextSlot(int direction)
@@ -132,7 +148,9 @@ namespace StayClose.Game.Inventory
         {
             if (!CanReceiveItems()) return false;
             if (decay != null) decay.UpdateFreshness();
-            return GetContainer()?.TryAdd(item) == true;
+            if (GetContainer()?.TryAdd(item) != true) return false;
+            ExpandBar();
+            return true;
         }
 
         internal void ReportSuccessfulHunt() => HuntSucceeded?.Invoke();
@@ -145,6 +163,7 @@ namespace StayClose.Game.Inventory
             ItemInstance item = worldItem.GetItem();
             if (item == null || item.IsSpoiled() || !container.TryAdd(item)) return false;
             worldItem.RemoveFromWorld();
+            ExpandBar();
             return true;
         }
 
@@ -153,8 +172,16 @@ namespace StayClose.Game.Inventory
             if (!CanUseItems() || GetContainer() == null) return false;
             if (decay != null) decay.UpdateFreshness();
             ItemInstance item = container.GetOldestFood(slotIndex);
-            if (item == null || !container.TryRemove(item)) return false;
+            if (item == null) return false;
+            if (IsTooFullToEat)
+            {
+                stats.Warn("Nie si hladná.");
+                return false;
+            }
+            if (!container.TryRemove(item)) return false;
             stats.ApplyFood(item.GetDefinition());
+            if (StayClose.Game.Presentation.AudioController.Instance != null)
+                StayClose.Game.Presentation.AudioController.Instance.PlayEat();
             return true;
         }
 

@@ -3,6 +3,7 @@
 using UnityEngine;
 using System;
 using StayClose.Game.Core;
+using StayClose.Game.Presentation;
 using StayClose.Game.Save;
 
 namespace StayClose.Game.Cub
@@ -33,10 +34,23 @@ namespace StayClose.Game.Cub
         [Header("Low Needs")]
         [Tooltip("Below this share of satiety or hydration the older cub is weak: it moves slower and cannot distract the hunter.")]
         [SerializeField, Range(0f, 1f)] private float lowNeedsThreshold = 0.3f;
+        // the cub starts whining when its lower need drops under this fraction
+        [SerializeField, Range(0f, 1f)] private float whineThreshold = 0.4f;
+
+        [Header("Audio")]
+        [SerializeField] private AudioVariants hurtCalls = new AudioVariants();
+        [SerializeField] private AudioVariants youngHungerCalls = new AudioVariants();
+        [SerializeField] private AudioClip hungerCall;
+        [Tooltip("Call of the older cub from its hiding place.")]
+        [SerializeField] private AudioClip hidingCall;
+        private AudioSource voice;
+        private float nextHurtCall;
+        private float nextHungerCall;
 
         private GameClock clock;
         private StayClose.Game.Player.PlayerStats mother;
         private CubController cub;
+        private CubCare care;
         private bool isDead;
         public bool NeedsFrozen { get; private set; }
 
@@ -55,9 +69,9 @@ namespace StayClose.Game.Cub
         }
 #endif
 
-        public void SetSequenceNeedsFrozen(bool frozen)
+        public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
-            if (frozen && !NeedsFrozen)
+            if (frozen && !NeedsFrozen && refill)
             {
                 health = GetMaximumHealth();
                 satiety = GetMaximumSatiety();
@@ -67,10 +81,12 @@ namespace StayClose.Game.Cub
         }
 
         public event Action Died;
+        public event Action<float> Damaged;
 
         private void Awake()
         {
             cub = GetComponent<CubController>();
+            care = GetComponent<CubCare>();
             health = Mathf.Clamp(health, 0f, GetMaximumHealth());
             satiety = Mathf.Clamp(satiety, 0f, GetMaximumSatiety());
             hydration = Mathf.Clamp(hydration, 0f, GetMaximumHydration());
@@ -99,12 +115,20 @@ namespace StayClose.Game.Cub
             if (NeedsFrozen || isDead || mother == null || mother.AreNeedsPaused || elapsedGameSeconds <= 0f)
                 return;
 
+            float previousLowestNeed = GetLowestNeedForCall();
             float gameHours = elapsedGameSeconds / 3600f;
             float satietyMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.satietyDrainMultiplier) : 1f;
             float hydrationMultiplier = cub != null ? Mathf.Max(0f, cub.CurrentCare.hydrationDrainMultiplier) : 1f;
             // use the mother's base drain rates and apply the multipliers for the cub's age
             satiety = Mathf.Max(0f, satiety - mother.GetSatietyDrainPerGameHour() * satietyMultiplier * gameHours);
             hydration = Mathf.Max(0f, hydration - mother.GetHydrationDrainPerGameHour() * hydrationMultiplier * gameHours);
+
+            // While the cub is on a quiet water trip, only hunger can trigger a needs call.
+            float lowestNeed = GetLowestNeedForCall();
+            bool crossedHunger = previousLowestNeed > whineThreshold && lowestNeed <= whineThreshold;
+            bool keepsWhining = lowestNeed <= whineThreshold && Time.time >= nextHungerCall;
+            if (cub != null && !cub.IsSleeping && (crossedHunger || keepsWhining))
+                PlayHungerCall();
 
             float damageMultiplier = NeedRules.EmptyNeedsDamage(satiety, hydration);
             if (damageMultiplier > 0f)
@@ -124,9 +148,44 @@ namespace StayClose.Game.Cub
         {
             if (NeedsFrozen || isDead)
                 return;
+            // Empty needs deal small damage every frame, a trap or a fall deals one big hit.
+            if (amount > 0f && Time.time >= nextHurtCall)
+            {
+                // whining from empty needs is 20 % quieter than a hit from a trap or a fall
+                PlayHurtCall(amount >= 1f ? 1f : 0.8f);
+                nextHurtCall = Time.time + (amount >= 1f ? 1.5f : 10f);
+            }
             health = Mathf.Max(0f, health - Mathf.Max(0f, amount));
+            if (amount > 0f) Damaged?.Invoke(amount);
             CheckDeath();
         }
+
+        private float GetLowestNeedForCall()
+        {
+            float hunger = satiety / GetMaximumSatiety();
+            return care != null && care.IsOnQuietWaterTrip ? hunger
+                : Mathf.Min(hunger, hydration / GetMaximumHydration());
+        }
+
+        private void PlayHungerCall()
+        {
+            PlayNeedCall();
+            nextHungerCall = Time.time + UnityEngine.Random.Range(25f, 40f);
+        }
+
+        // the same call as when the cub is hungry or thirsty
+        internal void PlayNeedCall()
+        {
+            AudioClip call = cub.CanNurse ? youngHungerCalls.Next() : hungerCall;
+            AudioController.PlaySpatial(ref voice, transform, call, 0.5f, maxDistance: 35f, pitch: AudioController.RandomPitch(0.08f));
+        }
+
+        internal void PlayHurtCall(float volumeScale = 1f) =>
+            AudioController.PlaySpatial(ref voice, transform, hurtCalls.Next(), 0.55f * volumeScale, maxDistance: 35f,
+                pitch: AudioController.RandomPitch(0.08f));
+
+        internal void PlayHidingCall() =>
+            AudioController.PlaySpatial(ref voice, transform, hidingCall, 0.8f, maxDistance: 60f);
 
         private void CheckDeath()
         {
@@ -159,8 +218,13 @@ namespace StayClose.Game.Cub
             float motherGain = food.SatietyRestore / Mathf.Max(1f, mother.GetMaximumSatiety());
             return motherGain / Mathf.Clamp(cub.CurrentCare.motherSatietyForFullMeal, 0.01f, 1f) * GetMaximumSatiety();
         }
-        internal bool CanSurviveSleep => mother == null
-            || (satiety > mother.GetSleepSatietyCost() && hydration > mother.GetSleepHydrationCost());
+        // the family can sleep only when the cub has at least half of its satiety and hydration
+        private const float SleepNeedsShare = 0.5f;
+        internal bool IsTooHungryToSleep => mother != null
+            && (satiety < GetMaximumSatiety() * SleepNeedsShare || satiety <= mother.GetSleepSatietyCost());
+        internal bool IsTooThirstyToSleep => mother != null
+            && (hydration < GetMaximumHydration() * SleepNeedsShare || hydration <= mother.GetSleepHydrationCost());
+        internal bool CanSurviveSleep => !IsTooHungryToSleep && !IsTooThirstyToSleep;
 
         public void ApplySleep(float portion = 1f)
         {

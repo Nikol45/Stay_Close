@@ -46,5 +46,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreySpawnPoint
   spawnId: 
   preyPrefab: {fileID: 0}
-  firstDay: 1
-  lastDay: 7
+  firstWeek: 1
+  lastWeek: 3

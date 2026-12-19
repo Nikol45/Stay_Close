@@ -90,7 +90,7 @@ namespace StayClose.Game.UI
             RectTransform panel = UIFactory.Box("PerformanceOverlay", transform, Vector2.zero, size, background, false);
             panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one;
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = UIFonts.Regular;
             metrics = UIFactory.Label(panel, font, string.Empty, Vector2.zero, size - new Vector2(24f, 16f),
                 17, TextAnchor.MiddleLeft);
         }

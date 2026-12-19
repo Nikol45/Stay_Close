@@ -22,6 +22,14 @@ namespace StayClose.Game.UI
         private Image itemIcon;
         private int displayedQuantity = -1;
         private float displayedWeight = float.NaN;
+        private bool wasOccupied;
+        private float popTime;
+        private const float PopDuration = 0.3f;
+        private ItemInstance shownItem;
+        private Image spoilIcon;
+        private float spoilTime;
+        private const float SpoilDuration = 0.9f;
+        private static readonly Color SpoilColor = new Color(0.45f, 0.3f, 0.12f, 1f);
 
         public void Refresh(ItemInstance item, int quantity)
         {
@@ -46,6 +54,18 @@ namespace StayClose.Game.UI
                 itemIcon.sprite = occupied ? item.GetDefinition().Icon : null;
                 itemIcon.gameObject.SetActive(occupied && itemIcon.sprite != null);
             }
+
+            // spoiled food just vanishes from the slot, so a brown copy of its icon fades out in its place
+            if (shownItem != null && shownItem.IsSpoiled() && itemIcon != null
+                && (!occupied || quantity < displayedQuantity))
+                StartSpoilEffect(shownItem.GetDefinition().Icon);
+            shownItem = occupied ? item : null;
+
+            // a new or bigger stack makes the icon pop, but not when the game just loaded
+            if (occupied && Application.isPlaying && Time.timeSinceLevelLoad > 1f
+                && (!wasOccupied || quantity > displayedQuantity))
+                popTime = PopDuration;
+            wasOccupied = occupied;
 
             quantityText.gameObject.SetActive(occupied);
             weightText.gameObject.SetActive(occupied);
@@ -73,6 +93,48 @@ namespace StayClose.Game.UI
             }
 
             RefreshSelection();
+        }
+
+        private void Update()
+        {
+            UpdateSpoilEffect();
+            if (itemIcon == null || popTime <= 0f)
+                return;
+            popTime = Mathf.Max(0f, popTime - Time.unscaledDeltaTime);
+            float progress = 1f - popTime / PopDuration;
+            itemIcon.rectTransform.localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(progress * Mathf.PI));
+        }
+
+        private void StartSpoilEffect(Sprite icon)
+        {
+            if (icon == null) return;
+            if (spoilIcon == null)
+            {
+                GameObject spoilObject = new GameObject("SpoilIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                spoilObject.transform.SetParent(transform, false);
+                spoilIcon = spoilObject.GetComponent<Image>();
+                spoilIcon.raycastTarget = false;
+                spoilIcon.preserveAspect = true;
+                spoilIcon.rectTransform.sizeDelta = itemIcon.rectTransform.sizeDelta;
+            }
+            spoilIcon.sprite = icon;
+            spoilIcon.gameObject.SetActive(true);
+            spoilTime = SpoilDuration;
+            UpdateSpoilEffect();
+        }
+
+        private void UpdateSpoilEffect()
+        {
+            if (spoilIcon == null || !spoilIcon.gameObject.activeSelf) return;
+            spoilTime = Mathf.Max(0f, spoilTime - Time.unscaledDeltaTime);
+            float progress = 1f - spoilTime / SpoilDuration;
+            // quickly turns brown, then shrinks, sinks a little and fades
+            Color color = Color.Lerp(Color.white, SpoilColor, Mathf.Clamp01(progress * 3f));
+            color.a = 1f - Mathf.Clamp01((progress - 0.3f) / 0.7f);
+            spoilIcon.color = color;
+            spoilIcon.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 0.75f, progress);
+            spoilIcon.rectTransform.anchoredPosition = itemIcon.rectTransform.anchoredPosition + Vector2.down * (6f * progress);
+            if (spoilTime <= 0f) spoilIcon.gameObject.SetActive(false);
         }
 
         public void ApplyLayout(InventoryPanel owner, float x)

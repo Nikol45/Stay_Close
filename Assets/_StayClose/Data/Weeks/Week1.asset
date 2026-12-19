@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b90a20bc64636054685001c1064d80d6, type: 3}
+  m_Name: Week1
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.WeekData
+  week: 1
+  tasks:
+  - id: Week1_Nurse
+    title: "Nakoj ml\u00e1\u010fa"
+    description: "Stla\u010d [F] pri ml\u00e1\u010fati a nakoj ho."
+    goal: 1
+  - id: Week1_Scent
+    title: "Pou\u017ei \u010duch"
+    description: "Stla\u010d [C] a vy\u0148uchaj koris\u0165 v okol\u00ed."
+    goal: 6
+  - id: Week1_CatchPrey
+    title: "Ulov zviera"
+    description: "Podr\u017e [MouseRight] a namier."
+    goal: 2
+  - id: Week1_FirstTripToPond
+    title: "Prv\u00e1 cesta k jazierku"
+    description: "N\u00e1jdi jazierko bl\u00edzko brlohu.\nStla\u010d [E] pri vode a napi sa."
+    goal: 0
+  - id: Week1_StockDen
+    title: "Dopl\u0148 z\u00e1soby"
+    description: "Ke\u010f si na p\u00e1r dn\u00ed odd\u00fdchneme v brlohu, budem potrebova\u0165 jedlo. Ml\u00e1\u010fa zatia\u013e pije mlieko."
+    goal: 9
+    requiredFood: 1

@@ -13,12 +13,12 @@ namespace StayClose.Game.UI
 
         public static DistractionCooldownIcon Create(Transform parent, Font font, InventoryPanel style, CubDistraction distraction)
         {
-            var icon = Build<DistractionCooldownIcon>(parent, font, style, "Odlákať poľovníka");
+            var icon = Build<DistractionCooldownIcon>(parent, font, style, ReadyText, "Odlákať poľovníka");
             icon.distraction = distraction;
             return icon;
         }
 
         protected override void Refresh() =>
-            ShowWithCooldown(ReadyText, distraction.GetProblem() == null, distraction.RemainingCooldown, distraction.Cooldown);
+            Show(distraction.GetProblem() == null, distraction.RemainingCooldown, distraction.Cooldown);
     }
 }

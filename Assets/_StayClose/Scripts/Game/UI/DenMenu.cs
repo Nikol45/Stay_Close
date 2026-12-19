@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using StayClose.Game.Core;
+using StayClose.Game.Cub;
 using StayClose.Game.Data;
 using StayClose.Game.Den;
 using StayClose.Game.Inventory;
@@ -13,12 +14,10 @@ namespace StayClose.Game.UI
 {
     public sealed class DenMenu : MonoBehaviour
     {
-        private enum Page { Home, Supplies, Sleep }
-
+        // The den menu is only the storage now, sleeping is a held E at the den entrance.
+        // The same window shows the older cub's inventory instead of the storage.
         [SerializeField] private GameObject root;
-        [SerializeField] private GameObject home;
         [SerializeField] private GameObject supplies;
-        [SerializeField] private GameObject sleep;
 
         [Header("Zásoby")]
         [SerializeField] private GameObject[] mouthSlotObjects;
@@ -47,18 +46,10 @@ namespace StayClose.Game.UI
         [SerializeField] private Text upgradeHint;
         [SerializeField] private Texture2D upgradeCursor;
 
-        [Header("Spánok")]
-        [SerializeField] private Button openSleepButton;
-        [SerializeField] private Text sleepTitle;
-        [SerializeField] private Text sleepEffects;
-        [SerializeField] private Text sleepProblems;
-        [SerializeField] private Button confirmSleepButton;
-
         private DenController den;
         private PlayerInventory inventory;
         private DenSupplySlot[] mouthSlots;
         private DenSupplySlot[] storageSlots;
-        private Page page;
         private DenSupplySlot dragSource;
         private List<ItemInstance> heldItems;
         private int mouthVersion = -1;
@@ -70,8 +61,21 @@ namespace StayClose.Game.UI
         private static readonly Color UpgradeBorder = new Color(0.59f, 0.69f, 0.62f, 0.38f);
         private float messageUntil;
         private static readonly CultureInfo Slovak = CultureInfo.GetCultureInfo("sk-SK");
+        // without the upgrades column the cub window is narrower, its content moves to the middle
+        private const float CubWindowWidth = 640f;
+        private const float CubContentShift = 164f;
+        private static readonly string[] UpgradeParts =
+            { "UpgradesHeading", "SoftBed", "LargerStorage", "CooledStorage", "Divider", "UpgradeHint" };
+        private static readonly string[] ShiftedParts = { "Title", "Mouth", "Storage", "Message" };
+        private readonly Dictionary<RectTransform, Vector2> denLayout = new();
+        private Vector2 denWindowSize;
+        private Text titleText;
+        private Text storageHeading;
+        private string denTitle;
+        private string denStorageHeading;
 
         internal bool IsOpen => root != null && root.activeSelf;
+        internal CubCare Cub { get; private set; }
 
         internal void Initialize(DenController controller, PlayerInventory playerInventory)
         {
@@ -79,6 +83,7 @@ namespace StayClose.Game.UI
             inventory = playerInventory;
             mouthSlots = InitializeSlots(mouthSlotObjects, false);
             storageSlots = InitializeSlots(storageSlotObjects, true);
+            CreateTrash();
             root.SetActive(false);
         }
 
@@ -96,8 +101,60 @@ namespace StayClose.Game.UI
         internal void Open()
         {
             if (inventory == null || !den.CanOpenMenu()) return;
+            Cub = null;
+            ApplyLayout();
             root.SetActive(true);
-            Show(Page.Home);
+            supplies.SetActive(true);
+            suppliesMessage.text = string.Empty;
+            Refresh();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        }
+
+        internal void OpenCub(CubCare cub)
+        {
+            if (inventory == null || cub == null || !cub.CanOpenInventory()) return;
+            Cub = cub;
+            ApplyLayout();
+            root.SetActive(true);
+            supplies.SetActive(true);
+            suppliesMessage.text = string.Empty;
+            Refresh();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        }
+
+        // hides the upgrades and renames the right side for the cub, the den gets its layout back
+        private void ApplyLayout()
+        {
+            var window = (RectTransform)supplies.transform;
+            if (titleText == null)
+            {
+                denWindowSize = window.sizeDelta;
+                foreach (string part in ShiftedParts)
+                    if (window.Find(part) is RectTransform rect) denLayout[rect] = rect.anchoredPosition;
+                foreach (string part in new[] { "Close", "BackArrow" })
+                    if (window.Find(part) is RectTransform rect) denLayout[rect] = rect.anchoredPosition;
+                titleText = window.Find("Title")?.GetComponent<Text>();
+                storageHeading = window.Find("Storage/Heading")?.GetComponent<Text>();
+                denTitle = titleText != null ? titleText.text : string.Empty;
+                denStorageHeading = storageHeading != null ? storageHeading.text : string.Empty;
+            }
+
+            bool cub = Cub != null;
+            mouthVersion = storageVersion = -1;
+            window.sizeDelta = cub ? new Vector2(CubWindowWidth, denWindowSize.y) : denWindowSize;
+            foreach (var pair in denLayout)
+            {
+                Vector2 position = pair.Value;
+                if (cub && (pair.Key.name == "Close" || pair.Key.name == "BackArrow"))
+                    position.x = Mathf.Sign(position.x) * (CubWindowWidth * 0.5f - (denWindowSize.x * 0.5f - Mathf.Abs(position.x)));
+                else if (cub)
+                    position.x += CubContentShift;
+                pair.Key.anchoredPosition = position;
+            }
+            foreach (string part in UpgradeParts)
+                window.Find(part)?.gameObject.SetActive(!cub);
+            if (titleText != null) titleText.text = cub ? "Mláďa" : denTitle;
+            if (storageHeading != null) storageHeading.text = cub ? "Nesie mláďa" : denStorageHeading;
         }
 
         internal void Close()
@@ -111,40 +168,41 @@ namespace StayClose.Game.UI
 
         public void Back()
         {
-            if (!IsOpen) return;
-            if (page == Page.Home) CloseDen();
-            else Show(Page.Home);
+            if (IsOpen) CloseDen();
         }
 
-        public void OpenSupplies()
+        private bool IsSuppliesOpen => IsOpen;
+        private ItemContainer Container(bool storage) =>
+            storage ? (Cub != null ? Cub.Inventory : den.GetStorage()) : inventory.GetContainer();
+
+        // one piece or the whole stack goes to the other side
+        internal void QuickMove(DenSupplySlot slot, bool wholeStack)
         {
-            if (!IsOpen) return;
-            Show(Page.Supplies);
+            int count = Container(slot.InStorage).GetSlot(slot.Index).Count;
+            if (!IsSuppliesOpen || dragSource != null || count == 0) return;
             suppliesMessage.text = string.Empty;
-        }
-
-        public void OpenSleep()
-        {
-            if (IsOpen) Show(Page.Sleep);
-        }
-
-        public void ConfirmSleep()
-        {
-            if (!IsOpen || page != Page.Sleep || !den.IsSleepAvailable(true) || den.GetSleepProblems().Length > 0) return;
-            CloseDen();
-            den.TrySleep();
-        }
-
-        private bool IsSuppliesOpen => IsOpen && page == Page.Supplies;
-        private ItemContainer Container(bool storage) => storage ? den.GetStorage() : inventory.GetContainer();
-
-        internal void QuickStore(DenSupplySlot slot)
-        {
-            if (!IsSuppliesOpen || dragSource != null || slot.InStorage || Container(false).GetSlot(slot.Index).Count == 0) return;
-            suppliesMessage.text = string.Empty;
-            if (!den.TryTransferToStorage(inventory, slot.Index))
-                ShowSuppliesMessage("Do zásob sa už nezmestí.");
+            int quantity = wholeStack ? count : 1;
+            bool moved;
+            if (Cub == null) moved = den.TryQuickMove(inventory, slot.InStorage, slot.Index, quantity);
+            else
+            {
+                den.UpdateFreshness();
+                moved = Container(slot.InStorage).TryTransferFitting(Container(!slot.InStorage), slot.Index, quantity, out ItemInstance given);
+                if (moved && !slot.InStorage && given.IsFood()) den.ServeFoodInCubInventory(Cub);
+            }
+            if (!moved)
+                ShowSuppliesMessage(slot.InStorage ? "Do papule sa už nezmestí."
+                    : Cub != null ? "Mláďa už viac neunesie." : "Do zásob sa už nezmestí.");
             RefreshSupplies();
+        }
+
+        private bool MoveSupply(bool fromStorage, bool toStorage, int targetSlot, IReadOnlyList<ItemInstance> pieces)
+        {
+            if (Cub == null) return den.TryMoveSupply(inventory, fromStorage, toStorage, targetSlot, pieces);
+            den.UpdateFreshness();
+            if (!Container(fromStorage).TryTransferItemsToSlot(Container(toStorage), targetSlot, pieces)) return false;
+            if (toStorage && !fromStorage && pieces[0].IsFood()) den.ServeFoodInCubInventory(Cub);
+            return true;
         }
 
         internal void BeginDrag(DenSupplySlot slot, Vector2 position)
@@ -167,6 +225,40 @@ namespace StayClose.Game.UI
             var parent = (RectTransform)dragPreview.transform.parent;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, position, null, out Vector2 point);
             dragPreview.rectTransform.anchoredPosition = point;
+            UIFactory.SetTrashState(trash, true, IsOverTrash(position));
+        }
+
+        private RectTransform trash;
+
+        // the bin sits in the bottom right corner, the upgrade hint above it gets a little narrower
+        private void CreateTrash()
+        {
+            if (trash != null || supplies == null) return;
+            var window = (RectTransform)supplies.transform;
+            if (window.Find("UpgradeHint") is RectTransform hint)
+            {
+                hint.sizeDelta -= new Vector2(50f, 0f);
+                hint.anchoredPosition -= new Vector2(25f, 0f);
+            }
+            trash = UIFactory.TrashBin(window, new Color(0.16f, 0.23f, 0.18f, 1f));
+            if (dragPreview != null && dragPreview.transform.parent == window)
+                trash.SetSiblingIndex(dragPreview.transform.GetSiblingIndex());
+        }
+
+        private bool IsOverTrash(Vector2 position) =>
+            trash != null && trash.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(trash, position, null);
+
+        // dropping the dragged pieces on the bin throws them away
+        internal bool TryDiscard(DenSupplySlot slot, Vector2 position)
+        {
+            if (slot != dragSource || !IsSuppliesOpen || !IsOverTrash(position)) return false;
+            den.UpdateFreshness();
+            bool removed = Container(slot.InStorage).TryRemoveRange(new List<ItemInstance>(heldItems));
+            if (!removed) ShowSuppliesMessage("Predmety sa nedajú vyhodiť.");
+            else StayClose.Game.Presentation.InterfaceAudio.PlayInventoryMove();
+            ClearDrag();
+            RefreshSupplies();
+            return true;
         }
 
         internal bool IsDragging => dragSource != null;
@@ -174,7 +266,7 @@ namespace StayClose.Game.UI
         internal void PlaceOne(DenSupplySlot target)
         {
             if (!IsSuppliesOpen || !IsDragging || target == dragSource) return;
-            if (!den.TryMoveSupply(inventory, dragSource.InStorage, target.InStorage, target.Index, new[] { heldItems[0] }))
+            if (!MoveSupply(dragSource.InStorage, target.InStorage, target.Index, new[] { heldItems[0] }))
             {
                 ShowSuppliesMessage("Predmety sa do tohto slotu nezmestia.");
                 return;
@@ -189,7 +281,7 @@ namespace StayClose.Game.UI
         {
             if (slot != dragSource) return;
             if (IsSuppliesOpen && target != null && target != slot
-                && !den.TryMoveSupply(inventory, slot.InStorage, target.InStorage, target.Index, heldItems))
+                && !MoveSupply(slot.InStorage, target.InStorage, target.Index, heldItems))
                 ShowSuppliesMessage("Predmety sa do tohto slotu nezmestia.");
             ClearDrag();
             if (IsSuppliesOpen) RefreshSupplies();
@@ -197,6 +289,7 @@ namespace StayClose.Game.UI
 
         private void ClearDrag()
         {
+            UIFactory.SetTrashState(trash, false, false);
             dragSource = null;
             heldItems = null;
             dragPreview.gameObject.SetActive(false);
@@ -204,7 +297,7 @@ namespace StayClose.Game.UI
 
         public void Contribute(int index)
         {
-            if (!IsSuppliesOpen || den.Upgrades == null || index < 0 || index >= den.Upgrades.Recipes.Count) return;
+            if (!IsSuppliesOpen || Cub != null || den.Upgrades == null || index < 0 || index >= den.Upgrades.Recipes.Count) return;
             den.Upgrades.TryContribute(den.Upgrades.Recipes[index]);
             RefreshSupplies();
         }
@@ -212,43 +305,16 @@ namespace StayClose.Game.UI
         internal void Refresh()
         {
             if (!IsOpen) return;
-            if (page == Page.Supplies)
-            {
-                if (Time.unscaledTime >= messageUntil && suppliesMessage.text.Length > 0) suppliesMessage.text = string.Empty;
-                RefreshSupplies();
-                RefreshUpgradeHover();
-                BlinkReadyUpgrades();
-            }
-            if (page == Page.Home || page == Page.Sleep)
-            {
-                string action = den.CanShelter ? "Ukryť sa pred búrkou" : "Spánok";
-                SetLabel(openSleepButton, action);
-                if (page == Page.Sleep)
-                {
-                    sleepTitle.text = action;
-                    sleepEffects.text = den.GetSleepSuppliesSummary();
-                    sleepProblems.text = den.GetSleepProblems();
-                    SetLabel(confirmSleepButton, action);
-                    confirmSleepButton.interactable = den.IsSleepAvailable(true) && sleepProblems.text.Length == 0;
-                }
-            }
-        }
-
-        private void Show(Page next)
-        {
-            page = next;
-            home.SetActive(next == Page.Home);
-            supplies.SetActive(next == Page.Supplies);
-            sleep.SetActive(next == Page.Sleep);
-            if (next != Page.Supplies) ClearDrag();
-            if (next != Page.Supplies) ShowUpgradeHover(-1);
-            Refresh();
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            if (Time.unscaledTime >= messageUntil && suppliesMessage.text.Length > 0) suppliesMessage.text = string.Empty;
+            RefreshSupplies();
+            if (Cub != null) return;
+            RefreshUpgradeHover();
+            BlinkReadyUpgrades();
         }
 
         internal bool ShowSuppliesMessage(string message)
         {
-            if (!IsOpen || page != Page.Supplies) return false;
+            if (!IsOpen) return false;
             suppliesMessage.text = message;
             messageUntil = Time.unscaledTime + 3f;
             return true;
@@ -257,7 +323,7 @@ namespace StayClose.Game.UI
         private void RefreshSupplies()
         {
             ItemContainer mouth = inventory.GetContainer();
-            ItemContainer storage = den.GetStorage();
+            ItemContainer storage = Container(true);
             mouthWeight.text = $"{Weight(mouth.GetTotalWeight())} / {Weight(inventory.CarryingCapacityKg)} kg";
             storageWeight.text = $"{Weight(storage.GetTotalWeight())} kg";
             for (int i = 0; i < mouthSlots.Length; i++) mouthSlots[i].Refresh(mouth);
@@ -274,7 +340,8 @@ namespace StayClose.Game.UI
             if (mouthVersion == mouth.ContentsVersion && storageVersion == storage.ContentsVersion) return;
             mouthVersion = mouth.ContentsVersion;
             storageVersion = storage.ContentsVersion;
-            RefreshUpgrades();
+            // the cub window has no upgrades, refreshing them would show their rows again
+            if (Cub == null) RefreshUpgrades();
         }
 
         internal static string Weight(float value) => value.ToString("0.##", Slovak);
@@ -390,12 +457,6 @@ namespace StayClose.Game.UI
                 if (complete) color.a = Mathf.Lerp(0.1f, 1f, Mathf.PingPong(Time.unscaledTime * 2.5f, 1f));
                 upgradeRows[i].arrow.color = color;
             }
-        }
-
-        private static void SetLabel(Button button, string text)
-        {
-            Text label = button.GetComponentInChildren<Text>(true);
-            if (label.text != text) label.text = text;
         }
     }
 }

@@ -68,7 +68,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.StoryTrigger
   eventId: 
   objectiveId: 
-  fromDay: 1
+  fromWeek: 1
   subtitle: 
   requiresCub: 0
   cubRadius: 10

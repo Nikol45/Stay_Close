@@ -24,6 +24,7 @@ namespace StayClose.Game.UI
         private void Awake()
         {
             promptText = GetComponent<TMP_Text>();
+            UIFonts.ApplyPromptFont(promptText);
             
             promptText.text = string.Empty;
             
@@ -73,7 +74,7 @@ namespace StayClose.Game.UI
         private bool HasInteractionPrompt()
         {
             return playerInteraction != null && playerInteraction.isActiveAndEnabled &&
-                !string.IsNullOrWhiteSpace(playerInteraction.GetPrompt());
+                (playerInteraction.IsAtDen || !string.IsNullOrWhiteSpace(playerInteraction.GetPrompt()));
         }
 
         private void LateUpdate()

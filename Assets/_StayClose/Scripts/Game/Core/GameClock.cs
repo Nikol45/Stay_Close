@@ -22,6 +22,9 @@ namespace StayClose.Game.Core
         private bool isRunning = true;
         private float deltaTime;
 
+        // Time.time of the last loaded save
+        internal float RestoredAt { get; private set; } = float.NegativeInfinity;
+
         private void Awake()
         {
             timeOfDay = morningHour;
@@ -65,6 +68,9 @@ namespace StayClose.Game.Core
 
         internal float GetHoursSinceMorning() => Mathf.Repeat(timeOfDay - morningHour, 24f);
 
+        // seconds of play since the mother woke up this morning
+        internal float GetPlaySecondsSinceMorning() => GetHoursSinceMorning() * dayDurationSeconds / 24f;
+
         internal void SetTimeOfDay(float hour) => timeOfDay = Mathf.Repeat(hour, 24f);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal void DebugAdvance(float seconds) => AdvanceTime(seconds);
@@ -94,6 +100,7 @@ namespace StayClose.Game.Core
             timeOfDay = Mathf.Repeat(data.timeOfDay, 24f);
             elapsedTime = Mathf.Max(0f, data.elapsedTime);
             deltaTime = 0f;
+            RestoredAt = Time.time;
         }
 
         private void AdvanceTime(float gameSeconds)

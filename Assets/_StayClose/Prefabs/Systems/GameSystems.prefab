@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 8000000000000000001}
   - component: {fileID: 8000000000000000002}
   - component: {fileID: 7800000000002}
+  - component: {fileID: 7800000000003}
   - component: {fileID: 1068158021860791344}
   m_Layer: 0
   m_Name: GameSystems
@@ -65,9 +66,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8337f996afe0d4a4997f5d9eaee89e07, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.DayProgression
-  playableDays: 0100000004000000070000000a000000
-  currentDay: 1
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.World.WeekProgression
+  currentWeek: 1
 --- !u!114 &5126489338412263910
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -123,8 +123,82 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4ce5525e6916a9f4ab6080ff199e6c48, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.AudioController
+  playerSteps:
+    clips:
+    - {fileID: 8300000, guid: 873ee4202a8b401f9eeb90adbcdb149d, type: 3}
+    - {fileID: 8300000, guid: be25e5ecf70c28e4a9afb788cbce722d, type: 3}
+    - {fileID: 8300000, guid: 854aa27601f3491296593ccd5c1c4cec, type: 3}
+    - {fileID: 8300000, guid: 6d732eafbfc546be97182df83af613ae, type: 3}
+    - {fileID: 8300000, guid: 4d3211ec2077437a85de6f43a3462a35, type: 3}
+    - {fileID: 8300000, guid: d45e88c765a745579e970f1dbc829b30, type: 3}
+    - {fileID: 8300000, guid: 6efa7b1049464293bf421026381b55ae, type: 3}
+    - {fileID: 8300000, guid: 38944f3d58e644538f12af2c3565e29d, type: 3}
   softGroundStep: {fileID: 8300000, guid: 873ee4202a8b401f9eeb90adbcdb149d, type: 3}
   footstepVolume: 0.12
+  landing: {fileID: 8300000, guid: 9c3008a0875e3cd4eb7e96b740803828, type: 3}
+  collapse: {fileID: 8300000, guid: e05edacded9645243988272903eaa9ba, type: 3}
+  sniff: {fileID: 8300000, guid: 90850f59652308040a3cd7013e30c510, type: 3}
+  callFollow: {fileID: 8300000, guid: e64d1bce66e7897409e1b04b22c913b0, type: 3}
+  callWait: {fileID: 8300000, guid: 947077543c0e4cb2802d60a9e6475aa0, type: 3}
+  eat: {fileID: 8300000, guid: f301ee5083c31c14b935614abc1638ef, type: 3}
+  drink: {fileID: 8300000, guid: dc8634d3811a63d478a1ca2573e7af24, type: 3}
+  meatTear: {fileID: 8300000, guid: c4fe4f6bf271cb947b4aff9f9b26ed84, type: 3}
+  nursing: {fileID: 8300000, guid: 15047cada2c14d29bc98e9a606ada288, type: 3}
+  trapSnap: {fileID: 8300000, guid: 5e20bfd8f9cf83a4b8433a5ea21be6ba, type: 3}
+--- !u!114 &7800000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4778280001927214614}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8f9637943aa45769c9e9e2915e27643, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.AmbienceController
+  forestDay: {fileID: 8300000, guid: 999219f52a5b14044b60759ee53fd222, type: 3}
+  forestVolume: 0.4
+  crickets: {fileID: 8300000, guid: d27fa7b452386f24cbc3eea04229c347, type: 3}
+  cricketsVolume: 0.35
+  rain: {fileID: 8300000, guid: 70a703d01c6239849a4401ec3dad1873, type: 3}
+  rainVolume: 0.6
+  frogChorus: {fileID: 8300000, guid: 3390d6d42ab472342ae81006fd56b718, type: 3}
+  lakeChorusPoints:
+  - {x: 233, y: 30.5, z: 99}
+  - {x: 258, y: 30.5, z: 135}
+  - {x: 247, y: 30.5, z: 60}
+  pondChorusPoint: {x: 131, y: 30.5, z: 76}
+  owl: {fileID: 8300000, guid: 5c0bf32029cbdf6478c47942ec93ea7c, type: 3}
+  owlInterval: {x: 25, y: 60}
+  owlCallsPerNight: 3
+  chainsaw:
+    clips:
+    - {fileID: 8300000, guid: 38ca89806c15418b82d0eec9655423ae, type: 3}
+    - {fileID: 8300000, guid: b04a0a7e3708416b81b3a6f33fad60f6, type: 3}
+    - {fileID: 8300000, guid: f452fb81d5fb4c698d92670f96e0ece3, type: 3}
+    - {fileID: 8300000, guid: dfc56d497def4faaba66031950e3fd24, type: 3}
+  loggingTreeFall:
+    clips:
+    - {fileID: 8300000, guid: 9029eb8a579fb9d4d90f23786a1d5fa1, type: 3}
+    - {fileID: 8300000, guid: 5c5db21b76531b94f85badb999f0644e, type: 3}
+  loggingPoint: {x: 195, y: 45, z: 85}
+  loggingVolume: 0.35
+  loggingMinDistance: 35
+  loggingMaxDistance: 200
+  week2Logging:
+  - 120
+  - 300
+  week3Logging:
+  - 90
+  - 210
+  - 330
+  week4Logging:
+  - 45
+  - 105
+  - 165
+  - 225
+  - 285
 --- !u!114 &1068158021860791344
 MonoBehaviour:
   m_ObjectHideFlags: 0

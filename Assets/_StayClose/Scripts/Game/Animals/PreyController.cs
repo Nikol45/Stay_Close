@@ -4,6 +4,7 @@ using StayClose.Game.Data;
 using StayClose.Game.Player;
 using StayClose.Game.Presentation;
 using StayClose.Game.Core;
+using StayClose.Game.Hunter;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
 using StayClose.Game.World;
@@ -18,6 +19,24 @@ namespace StayClose.Game.Animals
         [Tooltip("Movement, sight and hearing are set in the assigned PreyData asset.")]
         [SerializeField] private PreyData data;
 
+        [Header("Audio")]
+        [SerializeField] private AudioVariants idleCalls = new AudioVariants();
+        [Tooltip("Random pause between idle calls in seconds.")]
+        [SerializeField] private Vector2 idleCallInterval = new Vector2(6f, 14f);
+        [Tooltip("Idle calls play only when the mother is closer than this.")]
+        [SerializeField, Min(1f)] private float callDistance = 25f;
+        [Tooltip("Multiplies the volume of idle and alarm calls.")]
+        [SerializeField, Range(0f, 2f)] private float callVolume = 1f;
+        [SerializeField] private AudioVariants alarmCalls = new AudioVariants();
+        [Tooltip("Played where the prey was caught. Empty uses the alarm calls.")]
+        [SerializeField] private AudioVariants catchCalls = new AudioVariants();
+        [SerializeField, Range(0.5f, 1.5f)] private float catchPitch = 1f;
+        [SerializeField] private AudioClip waterSplash;
+        private AudioSource voice;
+        private float nextCall;
+        // keeps a whole flock or pond from calling at the same moment
+        private static float lastIdleCall;
+
         [Header("Navigation")]
         [SerializeField, Min(1f)]
         private float fallbackFleeDistance = 4f;
@@ -29,6 +48,8 @@ namespace StayClose.Game.Animals
         [SerializeField]
         private float modelYawOffset = 180f;
         [SerializeField] private Animator animator;
+        [Tooltip("The idle walk goes at most 90 degrees left or right of where the animal looks, never back.")]
+        [SerializeField] private bool wanderAhead;
 
         [Header("Burrow")]
         [SerializeField, Min(0.1f)] private float burrowDangerRadius = 5f;
@@ -40,6 +61,10 @@ namespace StayClose.Game.Animals
         private Collider playerBody;
         private Collider cubBody;
         private Transform cub;
+        private CoopDefenses chickenYard;
+        private bool playerOnYardNavigation, cubOnYardNavigation;
+        private const float YardEdgeInset = 0.2f;
+        private const float YardNavigationTolerance = 0.45f;
         private Transform[] burrows = new Transform[0];
         private Transform burrow;
         private bool isBurrowDetour;
@@ -102,6 +127,7 @@ namespace StayClose.Game.Animals
 
         private bool initialized;
         private bool isWandering;
+        private Vector3 idleTurn;
         private bool isFleeing;
         private bool caught;
         private bool catchBlocked;
@@ -166,6 +192,7 @@ namespace StayClose.Game.Animals
             caught = false;
             isWandering = false;
             isFleeing = false;
+            idleTurn = Vector3.zero;
 
             ClearDetection();
             ResetEscapePace();
@@ -183,7 +210,8 @@ namespace StayClose.Game.Animals
             if (!initialized || !IsAgentReady() || isHiding || IsWaterEscaping || (frogController != null && frogController.IsShoreHopping))
                 return;
 
-            FaceDirection(agent.velocity);
+            // standing still it can slowly turn to the side before the next walk
+            FaceDirection(agent.velocity.sqrMagnitude > 0.01f ? agent.velocity : idleTurn);
         }
 
         private void UpdateAnimation()
@@ -224,7 +252,9 @@ namespace StayClose.Game.Animals
                 return;
 
             Quaternion rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(0f, modelYawOffset, 0f);
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, rotation, agent.angularSpeed * Time.deltaTime);
+            // the turn slows down near the end so it never stops abruptly
+            float turnSpeed = Mathf.Min(agent.angularSpeed, Quaternion.Angle(transform.rotation, rotation) * 5f + 20f);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, rotation, turnSpeed * Time.deltaTime);
         }
 
         private void Update()
@@ -333,8 +363,21 @@ namespace StayClose.Game.Animals
             if (threat != null && (frogController == null || !frogController.IsShoreHopping))
             {
                 if (isWandering) BeginPause();
+                idleTurn = Vector3.zero;
                 FaceDirection(threat.position - transform.position);
                 return;
+            }
+
+            if (idleCalls.HasClips && Time.time >= nextCall)
+            {
+                bool near = IsActive(player) && FlatDistanceSquared(transform.position, player.position) < callDistance * callDistance;
+                if (nextCall > 0f && near && Time.time - lastIdleCall > 0.7f)
+                {
+                    AudioController.PlaySpatial(ref voice, transform, idleCalls.Next(), Random.Range(0.27f, 0.35f) * callVolume,
+                        maxDistance: callDistance, pitch: AudioController.RandomPitch(0.1f));
+                    lastIdleCall = Time.time;
+                }
+                nextCall = Time.time + Random.Range(idleCallInterval.x, idleCallInterval.y);
             }
 
             if (data.EscapeMode == PreyEscapeMode.Water)
@@ -482,6 +525,10 @@ namespace StayClose.Game.Animals
 
         private static float RandomIn(Vector2 range) => Random.Range(range.x, range.y);
 
+        // where the animal's head looks, without the model offset
+        private Vector3 LookDirection => Vector3.ProjectOnPlane(
+            Quaternion.AngleAxis(-modelYawOffset, Vector3.up) * transform.forward, Vector3.up).normalized;
+
         private void BeginPause()
         {
             StopAgent();
@@ -499,14 +546,25 @@ namespace StayClose.Game.Animals
                 Vector2 offset = Random.insideUnitCircle * data.WanderRadius;
 
                 Vector3 candidate = homePosition + new Vector3(offset.x, 0f, offset.y);
+                if (wanderAhead)
+                    candidate = transform.position + Quaternion.AngleAxis(Random.Range(-90f, 90f), Vector3.up)
+                        * LookDirection * Random.Range(0.5f, data.WanderRadius);
 
                 if (TryMoveTo(candidate, data.Hops ? data.HopSpeed : data.WanderingSpeed, true))
                 {
                     isWandering = true;
+                    idleTurn = Vector3.zero;
                     hopTimer = RandomIn(data.HopTime);
 
                     return;
                 }
+            }
+
+            // at the edge of its area it first turns 90 degrees toward home, then walks on
+            if (wanderAhead)
+            {
+                Vector3 side = Vector3.Cross(Vector3.up, LookDirection);
+                idleTurn = Vector3.Dot(side, homePosition - transform.position) >= 0f ? side : -side;
             }
 
             // if we can't find a valid point, pause and try again later
@@ -522,6 +580,10 @@ namespace StayClose.Game.Animals
 
             isWandering = false;
             isFleeing = true;
+            if (voice != null) voice.Stop();
+            AudioController.PlaySpatial(ref voice, transform, alarmCalls.Next(), 0.6f * callVolume,
+                maxDistance: 35f, pitch: AudioController.RandomPitch(0.08f));
+            nextCall = 0f;
 
             ResetEscapePace();
             StartEscapeRun();
@@ -1010,14 +1072,14 @@ namespace StayClose.Game.Animals
         private bool TryFleeWithoutBurrow()
         {
             Vector3 current = transform.position;
-            Transform threat = player;
+            Transform threat = IsRelevantThreat(player) ? player : null;
 
-            if (IsActive(cub) && (!IsActive(threat) || FlatDistanceSquared(current, cub.position) < FlatDistanceSquared(current, threat.position)))
+            if (IsRelevantThreat(cub) && (threat == null || FlatDistanceSquared(current, cub.position) < FlatDistanceSquared(current, threat.position)))
             {
                 threat = cub;
             }
 
-            if (!IsActive(threat))
+            if (threat == null)
                 return false;
 
             Vector3 away = current - threat.position;
@@ -1078,7 +1140,7 @@ namespace StayClose.Game.Animals
 
         private bool HasThreatClearance(Vector3[] corners, Transform threat, bool allowCloserStart = false)
         {
-            if (!IsActive(threat))
+            if (!IsRelevantThreat(threat))
                 return true;
 
             Vector2 center = new Vector2(threat.position.x, threat.position.z);
@@ -1179,20 +1241,31 @@ namespace StayClose.Game.Animals
 
         private Transform UpdateDetection()
         {
-            if (catchBlocked)
+            if (catchBlocked && chickenYard == null)
             {
                 ClearDetection();
                 return null;
             }
 
-            bool seesPlayer = CanSeeTarget(player, out bool playerClose);
+            if (chickenYard != null)
+            {
+                playerOnYardNavigation = IsOnYardNavigation(player);
+                cubOnYardNavigation = IsOnYardNavigation(cub);
+            }
+
+            bool playerClose = false;
+            bool cubClose = false;
+            bool playerInRange = IsRelevantThreat(player);
+            bool seesPlayer = playerInRange && CanSeeTarget(player, out playerClose);
             if (seesPlayer && suspicion <= 0f && playerMovement != null && playerMovement.IsHiddenInGrass())
             {
                 seesPlayer = false;
                 playerClose = false;
             }
-            bool seesCub = CanSeeTarget(cub, out bool cubClose);
-            FootstepDetection footsteps = playerMovement != null
+            bool seesCub = IsRelevantThreat(cub) && CanSeeTarget(cub, out cubClose);
+            // frogs are deaf, they notice the fox only by sight
+            bool deaf = data.EscapeMode == PreyEscapeMode.Water;
+            FootstepDetection footsteps = playerInRange && playerMovement != null && !deaf
                 ? playerMovement.GetFootstepDetection(transform.position, data.DetectionDistance, data.CloseSightRange)
                 : FootstepDetection.None;
             bool hearsPlayer = footsteps != FootstepDetection.None;
@@ -1220,6 +1293,21 @@ namespace StayClose.Game.Animals
             if (seesPlayer || hearsPlayer) return player;
             return seesCub ? cub : null;
         }
+
+        internal void SetChickenYard(CoopDefenses yard) => chickenYard = yard;
+
+        private bool IsOnYardNavigation(Transform target)
+        {
+            if (!IsActive(target) || !chickenYard.IsInsideYard(target.position, YardEdgeInset))
+                return false;
+
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            return NavMesh.SamplePosition(target.position, out NavMeshHit hit, YardNavigationTolerance, filter)
+                && chickenYard.IsInsideYard(hit.position, YardEdgeInset);
+        }
+
+        private bool IsRelevantThreat(Transform threat) => IsActive(threat) && (chickenYard == null
+            || (threat == player ? playerOnYardNavigation : cubOnYardNavigation));
 
         private void FinishEscape(bool showIndicatorDecay)
         {
@@ -1347,7 +1435,10 @@ namespace StayClose.Game.Animals
 
         public void SetCatchBlocked(bool blocked) => catchBlocked = blocked;
 
-        public bool TryCatch()
+        public bool TryCatch() => TryCatch(null);
+
+        // the cub puts its catch into its own inventory, otherwise the loot goes to the mother
+        internal bool TryCatch(ItemContainer catcher)
         {
             if (!CanBeCaught())
                 return false;
@@ -1358,9 +1449,12 @@ namespace StayClose.Game.Animals
                 return false;
             }
             var item = new ItemInstance(data.LootItem);
-            SceneReferences.TryFindUnique<PlayerInventory>(SceneReferences.PlayerTag, this, out var inventory, false);
+            PlayerInventory inventory = null;
+            if (catcher == null)
+                SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out inventory, false);
             caught = true;
-            if (inventory == null || !inventory.TryReceiveLoot(item))
+            bool stored = catcher != null ? catcher.TryAdd(item) : inventory != null && inventory.TryReceiveLoot(item);
+            if (!stored)
             {
                 if (!SceneReferences.TryFindUnique<WorldController>(SceneReferences.SystemsTag, this, out var world)
                     || !world.TrySpawnLoot(item, transform, out _))
@@ -1372,15 +1466,21 @@ namespace StayClose.Game.Animals
 
             gameObject.SetActive(false);
             if (inventory != null) inventory.ReportSuccessfulHunt();
+            // the prey is destroyed, so the sound plays from its own object
+            AudioClip death = catchCalls.HasClips ? catchCalls.Next() : alarmCalls.Next();
+            AudioController.PlayAt(death, transform.position, 0.8f, 20f, catchPitch * AudioController.RandomPitch(0.06f));
             Destroy(gameObject);
             return true;
         }
 
+        internal void PlayWaterSplash() =>
+            AudioController.PlayAt(waterSplash, transform.position, 0.6f, 20f, AudioController.RandomPitch(0.08f));
+
         private float ThreatDistanceSquared(Vector3 point)
         {
-            float distance = IsActive(player) ? FlatDistanceSquared(point, player.position) : Mathf.Infinity;
+            float distance = IsRelevantThreat(player) ? FlatDistanceSquared(point, player.position) : Mathf.Infinity;
 
-            if (IsActive(cub))
+            if (IsRelevantThreat(cub))
             {
                 distance = Mathf.Min(distance, FlatDistanceSquared(point, cub.position));
             }

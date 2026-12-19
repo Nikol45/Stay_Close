@@ -1,4 +1,5 @@
 using StayClose.Game.Core;
+using StayClose.Game.Cub;
 using StayClose.Game.Den;
 using StayClose.Game.Inventory;
 using UnityEngine;
@@ -34,6 +35,14 @@ namespace StayClose.Game.UI
             game.RefreshInputState();
         }
 
+        // the older cub's inventory uses the same window as the storage
+        internal void OpenCub(CubCare cub)
+        {
+            if (!IsAvailable || IsOpen()) return;
+            menu.OpenCub(cub);
+            game.RefreshInputState();
+        }
+
         public void Close()
         {
             if (menu == null || !menu.IsOpen) return;
@@ -51,7 +60,8 @@ namespace StayClose.Game.UI
         private void LateUpdate()
         {
             if (!IsOpen()) return;
-            if (den.CanOpenMenu()) menu.Refresh();
+            bool canStayOpen = menu.Cub != null ? menu.Cub.CanOpenInventory() : den.CanOpenMenu();
+            if (canStayOpen) menu.Refresh();
             else Close();
         }
 

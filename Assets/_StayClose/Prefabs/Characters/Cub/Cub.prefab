@@ -1498,6 +1498,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bfbbb30afe100254a88b2b75276f12a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubStats
+  youngHungerCalls:
+    clips:
+    - {fileID: 8300000, guid: c14278f4e4275844faf96c60ece745b8, type: 3}
+    - {fileID: 8300000, guid: 0d7a0040e4d6920419f323f47393198a, type: 3}
+  hungerCall: {fileID: 8300000, guid: 2a8eb94c27570fd4196f2b4094113449, type: 3}
   health: 100
   satiety: 100
   hydration: 100
@@ -1508,6 +1513,13 @@ MonoBehaviour:
   healthRecoveryThreshold: 0.9
   healthRecoveryPerGameHour: 2
   sleepHealthRestore: 30
+  hurtCalls:
+    clips:
+    - {fileID: 8300000, guid: 6dbdc24ab2ad83a4c9033a8c49335d97, type: 3}
+    - {fileID: 8300000, guid: 9ad15d7159b3aa442884d18363b4a88d, type: 3}
+    - {fileID: 8300000, guid: 83858dc5cfb4b2d46afc107c4d123495, type: 3}
+    - {fileID: 8300000, guid: 7cf30a5f85c225649bc940d6aa31398f, type: 3}
+  hidingCall: {fileID: 8300000, guid: 26c030c60e072f943a5cd05f50b915e1, type: 3}
 --- !u!114 &7901000000002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1520,9 +1532,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9c122b9f8ed08424fa51fa4b95c3c71e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubController
-  olderFromDay: 4
-  companionFromDay: 7
-  followCallRange: 8
+  olderFromWeek: 2
+  companionFromWeek: 3
+  denCallRange: 8
+  outsideCallRange: 30
   followStartDistance: 1.8
   followStopDistance: 1.2
   followRunDistance: 5
@@ -1565,6 +1578,9 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Cub.CubCare
   careDistance: 2
+  independentDrinkingThreshold: 0.5
+  waterSearchRetryDelay: 10
+  independentDrinkingRange: 30
 --- !u!114 &7901000000004
 MonoBehaviour:
   m_ObjectHideFlags: 0

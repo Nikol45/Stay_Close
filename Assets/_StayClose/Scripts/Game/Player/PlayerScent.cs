@@ -35,6 +35,8 @@ namespace StayClose.Game.Player
         [Header("Scent Trail")]
         [SerializeField, Min(1f)] private float trailSearchRadius = 60f;
         [SerializeField, Min(0.5f)] private float trailArrivalDistance = 1.5f;
+        [Tooltip("The visible trail starts this far from the middle of the fox.")]
+        [SerializeField, Min(0f)] private float trailStartDistance = 0.5f;
 
         private readonly List<ScentTarget> targets = new List<ScentTarget>();
         private PlayerController playerController;
@@ -128,6 +130,8 @@ namespace StayClose.Game.Player
             }
 
             cooldownHintRequested = false;
+            if (AudioController.Instance != null)
+                AudioController.Instance.PlaySniff();
             
             float pulseDuration = Mathf.Max(0.1f, revealDuration);
             
@@ -215,7 +219,19 @@ namespace StayClose.Game.Player
             }
 
             trail ??= new ScentTrail(trailMaterial);
-            trail.Show(origin, trailedPrey, alpha, Time.deltaTime);
+            trail.Show(BodyCenter(origin), trailedPrey, trailStartDistance, alpha, Time.deltaTime);
+        }
+
+        // the trail leads from the middle of the body, not from the pivot near the nose
+        private Vector3 BodyCenter(Vector3 fallback) =>
+            TryGetComponent(out BoxCollider body) ? body.bounds.center : fallback;
+
+        internal void RestoreCooldown(float remaining)
+        {
+            StopScent();
+            DisposeTracks();
+            trailedPrey = null;
+            nextScentTime = Time.time + Mathf.Clamp(remaining, 0f, Cooldown);
         }
 
         public void StopScent()

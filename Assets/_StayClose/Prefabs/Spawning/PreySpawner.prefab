@@ -44,4 +44,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8fff3a8b11b164e4d8849cc976b56ee9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreySpawner
-  preyDisappearsOnDay: 10
+  preyDisappearsInWeek: 4

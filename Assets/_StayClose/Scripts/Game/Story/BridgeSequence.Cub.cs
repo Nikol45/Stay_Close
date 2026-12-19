@@ -1,4 +1,5 @@
 using StayClose.Game.Cub;
+using StayClose.Game.Presentation;
 using UnityEngine;
 
 namespace StayClose.Game.Story
@@ -12,8 +13,9 @@ namespace StayClose.Game.Story
         [SerializeField, Min(0f)] private float cubSlipPush = 0.5f;
 
         private const float CubReachDistance = 0.1f;
-        private const float CubBankJumpDuration = 0.7f;
         private const float CubBankJumpHeight = 0.5f;
+        private const float CubBankJumpDuration = 0.65f;
+        private const float CubFinalApproach = 0.75f;
 
         private CubController crossingCub;
         private bool cubOnLog;
@@ -23,17 +25,21 @@ namespace StayClose.Game.Story
         private float cubOffsetVelocity;
         private float cubLean;
         private float cubLeanVelocity;
-        private bool cubJumpingToBank;
-        private bool cubOnBank;
-        private float cubJumpTime;
+        private bool cubReachedBank;
+        private float cubJumpElapsed;
         private Vector3 cubJumpStart;
         private Vector3 cubJumpEnd;
+        private Quaternion cubJumpRotation;
+        private Rigidbody cubJumpBody;
+        private RigidbodyInterpolation cubJumpInterpolation;
+        private Animator cubJumpAnimator;
+        private AnimatorUpdateMode cubJumpUpdateMode;
 
         private float MetersPerProgress => Mathf.Max(PathTangent(progress).magnitude, 0.01f);
 
-        private void BeginCubCrossing()
+        private void BeginCubCrossing(bool atTakeoff)
         {
-            cubJumpingToBank = cubOnBank = false;
+            cubReachedBank = false;
             crossingCub = cubStats != null && cubStats.IsAlive() ? cubStats.GetComponent<CubController>() : null;
             if (crossingCub == null || !crossingCub.CanFollow)
             {
@@ -41,7 +47,21 @@ namespace StayClose.Game.Story
                 return;
             }
 
-            cubLeads = cubOnLog && IsCubAtLogPoint(0.5f) && cubProgress > progress;
+            if (atTakeoff)
+            {
+                cubProgress = 1f;
+                cubOffset = cubOffsetVelocity = cubLean = cubLeanVelocity = 0f;
+                cubOnLog = true;
+                if (TryGetLanding(out Vector3 motherLanding))
+                {
+                    cubReachedBank = true;
+                    crossingCub.PlaceAt(GetCubLanding(motherLanding), Quaternion.LookRotation(PathHeading(1f), Vector3.up));
+                }
+                else if (TryGetCubLogPoint(out Vector3 position))
+                    crossingCub.PlaceAt(position, Quaternion.LookRotation(PathHeading(1f), Vector3.up));
+            }
+
+            cubLeads = atTakeoff || (cubOnLog && IsCubAtLogPoint(0.5f) && cubProgress > progress);
             if (!cubLeads)
                 PlaceCubBehindMother();
 
@@ -62,32 +82,18 @@ namespace StayClose.Game.Story
 
         private void UpdateCrossingCub(float dt)
         {
-            if (crossingCub == null)
+            if (crossingCub == null || cubReachedBank || cubJumpBody != null)
                 return;
 
-            if (cubOnBank)
-            {
-                FaceMotherFromBank(dt);
-                return;
-            }
-            if (cubJumpingToBank)
-            {
-                AdvanceCubBankJump(dt);
-                return;
-            }
-            if (cubLeads && cubProgress >= 1f && TryGetCubLanding(out cubJumpEnd))
-            {
-                BeginCubBankJump();
-                return;
-            }
-
-            cubOffset = Mathf.SmoothDamp(cubOffset, lateralOffset, ref cubOffsetVelocity, cubSlideDelay, Mathf.Infinity, dt);
-            cubLean = Mathf.SmoothDamp(cubLean, GetBodyLeanAngle(Balance), ref cubLeanVelocity, cubSlideDelay, Mathf.Infinity, dt);
+            bool finalApproach = progress >= CubFinalApproach;
+            bool atTip = cubProgress >= 1f;
+            cubOffset = Mathf.SmoothDamp(cubOffset, atTip ? 0f : lateralOffset, ref cubOffsetVelocity, cubSlideDelay, Mathf.Infinity, dt);
+            cubLean = Mathf.SmoothDamp(cubLean, atTip ? 0f : GetBodyLeanAngle(Balance), ref cubLeanVelocity, cubSlideDelay, Mathf.Infinity, dt);
 
             Vector3 current = crossingCub.transform.position;
             Vector3 target = current;
             float gap = cubTrailDistance / MetersPerProgress;
-            float wantedProgress = Mathf.Min(1f, cubLeads ? progress + gap : progress - gap);
+            float wantedProgress = finalApproach ? 1f : Mathf.Min(1f, cubLeads ? progress + gap : progress - gap);
             if (cubOnLog || wantedProgress >= cubProgress)
             {
                 cubOnLog |= IsCubAtLogPoint(CubReachDistance);
@@ -98,55 +104,78 @@ namespace StayClose.Game.Story
             }
 
             Vector3 next = Vector3.MoveTowards(current, target, cubLogSpeed * 2f * dt);
+            if (atTip && cubOnLog && dropStarted && !dropping && !crossingCub.IsReactingToSlip
+                && TryGetCubLogPoint(out Vector3 tip) && Vector3.Distance(current, tip) <= 0.03f
+                && TryGetLanding(out Vector3 motherLanding))
+            {
+                BeginCubBankJump(GetCubLanding(motherLanding));
+                return;
+            }
             Quaternion rotation = Quaternion.LookRotation(PathHeading(cubProgress), Vector3.up)
                 * Quaternion.AngleAxis(-cubLean, Vector3.forward);
-            crossingCub.MoveOnLog(next, rotation, Vector3.ProjectOnPlane(next - current, Vector3.up).magnitude / dt);
+            float speed = Vector3.ProjectOnPlane(next - current, Vector3.up).magnitude / dt;
+            crossingCub.MoveOnLog(next, rotation, speed);
         }
 
-        private bool TryGetCubLanding(out Vector3 landing)
+        private Vector3 GetCubLanding(Vector3 motherLanding)
         {
-            landing = default;
             Vector3 heading = PathHeading(1f);
             Vector3 right = Vector3.Cross(Vector3.up, heading);
-            if (!TryFindBankEdge(out Vector3 edge)
-                || !TryGetBankGround(edge + heading * 1.3f + right * 0.5f, out RaycastHit ground))
-                return false;
+            Vector3 bankPoint = motherLanding + heading * 1.3f + right * 0.5f;
+            if (TryGetBankGround(bankPoint, out RaycastHit ground) && ground.normal.y >= 0.68f)
+                return ground.point + Vector3.up * crossingCub.FeetOffset;
 
-            landing = ground.point + Vector3.up * crossingCub.FeetOffset;
-            return true;
+            return motherLanding + Vector3.up * (crossingCub.FeetOffset + mother.GuidedFootOffset - surfaceOffset);
         }
 
-        private void BeginCubBankJump()
+        private void BeginCubBankJump(Vector3 landing)
         {
-            cubJumpingToBank = true;
-            cubJumpTime = 0f;
+            cubJumpElapsed = 0f;
             cubJumpStart = crossingCub.transform.position;
+            cubJumpEnd = landing;
+            Vector3 heading = Vector3.ProjectOnPlane(cubJumpEnd - cubJumpStart, Vector3.up);
+            cubJumpRotation = Quaternion.LookRotation(heading, Vector3.up);
+            cubJumpBody = crossingCub.GetComponent<Rigidbody>();
+            cubJumpInterpolation = cubJumpBody.interpolation;
+            cubJumpBody.interpolation = RigidbodyInterpolation.None;
+            cubJumpAnimator = crossingCub.GetComponentInChildren<Animator>();
+            if (cubJumpAnimator != null)
+            {
+                cubJumpUpdateMode = cubJumpAnimator.updateMode;
+                cubJumpAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            }
             crossingCub.SetWalking(false);
             crossingCub.BeginLeapPose();
         }
 
         private void AdvanceCubBankJump(float dt)
         {
-            cubJumpTime += dt;
-            float progress = Mathf.Clamp01(cubJumpTime / CubBankJumpDuration);
-            Vector3 position = Vector3.Lerp(cubJumpStart, cubJumpEnd, progress)
-                + Vector3.up * (CubBankJumpHeight * 4f * progress * (1f - progress));
-            Vector3 flight = Vector3.ProjectOnPlane(cubJumpEnd - cubJumpStart, Vector3.up);
-            crossingCub.MoveOnLog(position, Quaternion.LookRotation(flight), 0f);
-            crossingCub.PlayLeapFlight(progress);
-            if (progress < 1f)
+            if (crossingCub == null || cubJumpBody == null)
                 return;
 
-            cubJumpingToBank = false;
-            cubOnBank = true;
-            crossingCub.PlayFarewellPose(tiltHead: false);
+            cubJumpElapsed += dt;
+            float flight = Mathf.Clamp01(cubJumpElapsed / CubBankJumpDuration);
+            Vector3 position = Vector3.Lerp(cubJumpStart, cubJumpEnd, flight)
+                + Vector3.up * (CubBankJumpHeight * 4f * flight * (1f - flight));
+            crossingCub.transform.SetPositionAndRotation(position, cubJumpRotation);
+            cubJumpBody.position = position;
+            cubJumpBody.rotation = cubJumpRotation;
+            crossingCub.PlayLeapFlight(flight);
+            if (flight >= 1f)
+            {
+                cubReachedBank = true;
+                if (cubJumpAnimator != null)
+                    ActorAnimation.BlendToAction(cubJumpAnimator, ActorAnimation.IdleState, 0.12f);
+                RestoreCubJumpSettings();
+            }
         }
 
-        private void FaceMotherFromBank(float dt)
+        private void RestoreCubJumpSettings()
         {
-            Quaternion towardMother = Quaternion.LookRotation(Vector3.ProjectOnPlane(body.position - cubJumpEnd, Vector3.up));
-            crossingCub.MoveOnLog(cubJumpEnd,
-                Quaternion.RotateTowards(crossingCub.transform.rotation, towardMother, 270f * dt), 0f);
+            if (cubJumpBody != null) cubJumpBody.interpolation = cubJumpInterpolation;
+            if (cubJumpAnimator != null) cubJumpAnimator.updateMode = cubJumpUpdateMode;
+            cubJumpBody = null;
+            cubJumpAnimator = null;
         }
 
         private bool TryGetCubLogPoint(out Vector3 position)
@@ -165,15 +194,17 @@ namespace StayClose.Game.Story
 
         private void PlayCubSlip()
         {
-            if (crossingCub == null)
+            if (crossingCub == null || cubReachedBank || cubJumpBody != null)
                 return;
 
             cubOffsetVelocity += RandomSide() * cubSlipPush;
             crossingCub.PlaySlipReaction(crackDelay + dropDuration + 0.3f);
+            if (cubStats != null) cubStats.PlayHurtCall();
         }
 
         private void ReleaseCrossingCub()
         {
+            RestoreCubJumpSettings();
             if (crossingCub == null)
                 return;
 

@@ -7,17 +7,17 @@ namespace StayClose.Game.Animals
     {
         [SerializeField] private string spawnId;
         [SerializeField] private PreyController preyPrefab;
-        [SerializeField, Min(1)] private int firstDay = 1;
-        [SerializeField, Min(1)] private int lastDay = 7;
+        [SerializeField, Min(1)] private int firstWeek = 1;
+        [SerializeField, Min(1)] private int lastWeek = 3;
 
         public string SpawnId => spawnId;
         public PreyController PreyPrefab => preyPrefab;
 
-        public bool IsActiveOnDay(int day) => day >= firstDay && day <= lastDay;
+        public bool IsActiveInWeek(int week) => week >= firstWeek && week <= lastWeek;
 
         private void OnValidate()
         {
-            lastDay = Mathf.Max(firstDay, lastDay);
+            lastWeek = Mathf.Max(firstWeek, lastWeek);
         }
 
         private void OnDrawGizmos()

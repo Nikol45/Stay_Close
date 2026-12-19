@@ -445,7 +445,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.ActorAnimation
   animator: {fileID: 8034796319629647571}
   playerController: {fileID: 9106428045199874351}
-  nursingCubOffset: {x: -0.34, y: 0, z: 0.09}
+  nursingCubOffset: {x: -0.28, y: 0, z: 0.09}
   walkReferenceSpeed: 0.51
   stealthReferenceSpeed: 0.48
   runReferenceSpeed: 1.82
@@ -515,13 +515,11 @@ MonoBehaviour:
   satietyDrainPerGameHour: 5
   hydrationDrainPerGameHour: 7.5
   healthDamagePerGameHour: 50
-  lowStatThreshold: 20
   healthRecoveryThreshold: 0.8
   healthRecoveryPerSecond: 0.2
   sleepHealthRestore: 30
   sleepSatietyCost: 25
   sleepHydrationCost: 30
-  deathRecoveryValue: 50
 --- !u!114 &5470505512265547565
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1760,9 +1758,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a19561ebaedf4ac0a0e1ade66d141e98, type: 2}
   - {fileID: 11400000, guid: 8e4b50d77eab47f48e30b9e6b782905c, type: 2}
   - {fileID: 11400000, guid: 1c987508b4c14e1093ac42cf42be0605, type: 2}
-  pointDays:
-  - 4
-  - 7
+  pointWeeks:
+  - 2
+  - 3
   quietStepNoiseMultiplier: 0.6
   longerLeapRangeMultiplier: 1.25
   enduranceStaminaMultiplier: 1.15

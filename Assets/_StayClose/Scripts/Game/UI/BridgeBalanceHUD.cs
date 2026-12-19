@@ -7,7 +7,7 @@ namespace StayClose.Game.UI
     {
         private readonly RectTransform panel;
         private readonly RectTransform marker, shotZone;
-        private readonly Text hint;
+        private readonly RectTransform hint;
         private readonly RectTransform jumpPrompt;
         private readonly Text jumpTitle;
 
@@ -26,16 +26,20 @@ namespace StayClose.Game.UI
             marker = UIFactory.Box("Balance Marker", track, Vector2.zero, new Vector2(10f, 24f), UIFactory.TextColor, false);
             UIFactory.Border(marker, UIFactory.WindowColor, 1f);
 
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            hint = UIFactory.Label(panel, font, "A / D - rovnováha    W - zakrádanie",
-                new Vector2(0f, -18f), new Vector2(504f, 26f), 19);
+            // the balance keys sit at the ends of the bar, the hint below only tells how to go on
+            ControlIcons.Create(panel, "A", 28f, font).anchoredPosition = new Vector2(-257f, 17f);
+            ControlIcons.Create(panel, "D", 28f, font).anchoredPosition = new Vector2(257f, 17f);
+            hint = new GameObject("Walk Hint", typeof(RectTransform)).GetComponent<RectTransform>();
+            hint.SetParent(panel, false);
+            hint.anchoredPosition = new Vector2(0f, -18f);
+            ControlIcons.Create(hint, "W", 24f, font).anchoredPosition = new Vector2(-143f, 0f);
+            UIFactory.Label(hint, font, "Podrž a opatrne kráčaj vpred", Vector2.zero, new Vector2(256f, 26f), 19);
             jumpPrompt = UIFactory.Box("Ravine Jump Prompt", canvas.transform, new Vector2(0f, 105f),
                 new Vector2(540f, 132f), new Color(0.07f, 0.09f, 0.08f, 0.92f), false);
             UIFactory.Border(jumpPrompt, new Color(1f, 0.74f, 0.31f), 2f);
             jumpTitle = UIFactory.Label(jumpPrompt, font, "SKOČ!", new Vector2(0f, 27f),
                 new Vector2(500f, 58f), 48, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIFactory.Label(jumpPrompt, font, "Medzerník", new Vector2(0f, -30f),
-                new Vector2(500f, 42f), 29, TextAnchor.MiddleCenter, FontStyle.Bold);
+            ControlIcons.Create(jumpPrompt, "Space", 38f, font).anchoredPosition = new Vector2(0f, -30f);
             jumpPrompt.gameObject.SetActive(false);
             panel.gameObject.SetActive(false);
         }

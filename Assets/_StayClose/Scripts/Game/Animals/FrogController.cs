@@ -810,6 +810,7 @@ namespace StayClose.Game.Animals
         private void Submerge(float duration)
         {
             transform.position = waterPosition;
+            if (prey != null) prey.PlayWaterSplash();
             
             if (renderers != null)
             {

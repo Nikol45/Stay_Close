@@ -91,13 +91,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 592dc7fb7ae6ffd4593fdd542a429947, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
+  idleCalls:
+    clips:
+    - {fileID: 8300000, guid: c4f02969d779fd94c8abfe064ea553ca, type: 3}
+    - {fileID: 8300000, guid: 95814e9f50854ca6abface37ee07afea, type: 3}
+    - {fileID: 8300000, guid: 6be93f5d577b4520834ee3ac590c2f34, type: 3}
+    - {fileID: 8300000, guid: d98846a470f34e0689b93eea4f837937, type: 3}
+  alarmCalls:
+    clips:
+    - {fileID: 8300000, guid: 2c403d223365e7c428a1d81b310c2dff, type: 3}
+    - {fileID: 8300000, guid: 5dc0e0dd610b444abf8ee7655a60c714, type: 3}
+    - {fileID: 8300000, guid: f2e18e51e6de45b1ab5c5f4a273d7b05, type: 3}
+    - {fileID: 8300000, guid: e63b671ba99e4e23b968cf1f5878fa09, type: 3}
+    - {fileID: 8300000, guid: 37c58686be2a4d0d86001c3c53e416fc, type: 3}
   data: {fileID: 11400000, guid: 42e1a1df74e439a4793381ca38ffe3a2, type: 2}
   fallbackFleeDistance: 4
   threatAvoidanceRadius: 1.5
-  modelYawOffset: 180
+  modelYawOffset: 0
+  wanderAhead: 1
   animator: {fileID: 0}
   burrowDangerRadius: 5
   burrowEmergeDuration: 0.6
+  idleCallInterval: {x: 5, y: 14}
+  callDistance: 25
+  callVolume: 0.75
 --- !u!114 &8873246281802981881
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -160,7 +177,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b8962e00b8a5cf64bade612a836089f5, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.00000004371139
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b8962e00b8a5cf64bade612a836089f5, type: 3}
       propertyPath: m_LocalRotation.x
@@ -168,7 +185,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b8962e00b8a5cf64bade612a836089f5, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b8962e00b8a5cf64bade612a836089f5, type: 3}
       propertyPath: m_LocalRotation.z

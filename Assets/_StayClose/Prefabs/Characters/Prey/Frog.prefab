@@ -163,12 +163,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 592dc7fb7ae6ffd4593fdd542a429947, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Animals.PreyController
+  idleCalls:
+    clips:
+    - {fileID: 8300000, guid: f160d3a521791f24a8f075f13b931f07, type: 3}
+    - {fileID: 8300000, guid: b355a743c9534c8e9aa56a2a6821a208, type: 3}
+    - {fileID: 8300000, guid: 8ebc5451658f4092bcca427c4996a31b, type: 3}
+    - {fileID: 8300000, guid: f852629bada346d9945ce8e69b904336, type: 3}
+    - {fileID: 8300000, guid: 8fac161ba3374dd88a9cfebbf95e43fc, type: 3}
   data: {fileID: 11400000, guid: ad38a024885ef6b4cb369a38775c1dd8, type: 2}
   burrowDangerRadius: 5
   fallbackFleeDistance: 8
   threatAvoidanceRadius: 1.5
   modelYawOffset: 180
   burrowEmergeDuration: 0.6
+  idleCallInterval: {x: 8, y: 20}
+  callDistance: 15
+  catchCalls:
+    clips:
+    - {fileID: 8300000, guid: f160d3a521791f24a8f075f13b931f07, type: 3}
+    - {fileID: 8300000, guid: b355a743c9534c8e9aa56a2a6821a208, type: 3}
+    - {fileID: 8300000, guid: 8ebc5451658f4092bcca427c4996a31b, type: 3}
+    - {fileID: 8300000, guid: f852629bada346d9945ce8e69b904336, type: 3}
+    - {fileID: 8300000, guid: 8fac161ba3374dd88a9cfebbf95e43fc, type: 3}
+  catchPitch: 1.3
+  waterSplash: {fileID: 8300000, guid: e4f77e361a1f40c46ab7546df4e220a8, type: 3}
 --- !u!114 &6531226115100409290
 MonoBehaviour:
   m_ObjectHideFlags: 0

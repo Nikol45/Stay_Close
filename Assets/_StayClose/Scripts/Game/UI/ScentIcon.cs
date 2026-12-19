@@ -14,7 +14,7 @@ namespace StayClose.Game.UI
 
         public static ScentIcon Create(Transform parent, Font font, InventoryPanel style, PlayerScent scent, CubCallIcon callIcon)
         {
-            var icon = Build<ScentIcon>(parent, font, style, "Čuchanie");
+            var icon = Build<ScentIcon>(parent, font, style, ReadyText, "Čuchanie");
             icon.scent = scent;
             icon.callIcon = callIcon;
             return icon;
@@ -23,7 +23,7 @@ namespace StayClose.Game.UI
         protected override void Refresh()
         {
             Place(callIcon != null && callIcon.IsShown ? 1 : 0, 0);
-            ShowWithCooldown(ReadyText, scent.CanSniff, scent.CooldownRemaining, scent.Cooldown);
+            Show(scent.CanSniff, scent.CooldownRemaining, scent.Cooldown);
         }
     }
 }

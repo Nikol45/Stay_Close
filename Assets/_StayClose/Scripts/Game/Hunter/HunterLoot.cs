@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
+using StayClose.Game.Presentation;
 using StayClose.Game.Data;
 using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
@@ -16,20 +17,21 @@ namespace StayClose.Game.Hunter
     {
         public const string StolenEventId = "HunterLootStolen";
         internal const string FirstPortionEventId = "HunterLootFirstPortionStolen";
-        internal const string StealObjectiveId = "Day10_StealLoot";
-        internal const int TheftDay = 10;
+        internal const string StealObjectiveId = "Week4_StealLoot";
+        internal const int TheftWeek = 4;
         internal const float StealReach = 2f;
         private static readonly List<HunterLoot> activeLoot = new();
+        private readonly List<WorldItem> fallenPortions = new();
         internal static IReadOnlyList<HunterLoot> ActiveLoot => activeLoot;
 
-        [SerializeField, Min(1)] private int hangingFromDay = TheftDay;
+        [SerializeField, Min(1)] private int hangingFromWeek = TheftWeek;
         [SerializeField] private ItemData lootItem;
         [SerializeField, Range(1, 2)] private int portions = 2;
         [SerializeField] private string objectiveId = StealObjectiveId;
         [SerializeField, TextArea] private string stolenSubtitle = "Les je už prázdny. Je čas vrátiť sa do brloha.";
         [SerializeField] private GameObject hangingModel;
         [SerializeField] private CapsuleCollider carcassCollider;
-        [SerializeField, Min(0.1f)] private float pullDuration = 30f;
+        [SerializeField, Min(0.1f)] private float pullDuration = 12f;
         [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
         [SerializeField, Min(0f)] private float progressLoss = 0.25f;
         [SerializeField, Min(0f)] private float secondPortionProgressLoss = 0.35f;
@@ -45,10 +47,19 @@ namespace StayClose.Game.Hunter
         private float watchedPullTime;
         private bool alertedDuringPull;
         private bool waitForRelease;
+        // The hunter chased the fox during the first portion. Then the loot breaks quietly, otherwise
+        // the loud fall wakes him. A death returns the value of the checkpoint.
+        private bool huntedDuringTheft;
+        private bool nearEndSaved;
+        private const float FirstPortionCheckpointShare = 0.99f;
 
         internal static bool IsBeingPulled => activeLoot.Exists(loot => loot.puller != null);
 
         internal static bool IsTheftUnderway => activeLoot.Exists(loot => loot.ShowsProgress);
+
+        // a broken off portion still lies on the ground below the cabin
+        internal static bool IsLootOnGround => activeLoot.Exists(loot =>
+            loot.fallenPortions.Exists(piece => piece != null && piece.isActiveAndEnabled));
 
         internal static bool IsFullyStolen(StoryController story) => story.IsEventCompleted(StolenEventId);
 
@@ -57,9 +68,11 @@ namespace StayClose.Game.Hunter
 
         private int RemainingPortions => story.IsEventCompleted(StolenEventId) ? 0
             : portions - (story.IsEventCompleted(FirstPortionEventId) ? 1 : 0);
-        private bool IsHanging => story != null && story.CurrentDay >= hangingFromDay
+        private bool IsHanging => story != null && story.CurrentWeek >= hangingFromWeek
             && RemainingPortions > 0;
         internal float PullProgress => pullProgress;
+        internal bool HuntedDuringTheft => huntedDuringTheft;
+        private bool StealsFirstPortion => IsHanging && CurrentPortion == 1;
         internal float PullShare => Mathf.Clamp01(pullProgress / pullDuration);
         internal bool ShowsProgress => IsHanging && (puller != null || pullProgress > 0f);
         internal string HunterStatus => !IsHunterSleeping ? "Poľovník nespí"
@@ -131,9 +144,9 @@ namespace StayClose.Game.Hunter
             if (!IsHanging)
                 return string.Empty;
             if (waitForRelease)
-                return "Pusť E a podrž ho znova.";
+                return "[E] Pusť a podrž znova.";
 
-            return $"E - Ukradnúť porciu {CurrentPortion}/{portions}";
+            return $"[E] Podrž na krádež porcie {CurrentPortion}/{portions}";
         }
 
         public override void Interact(PlayerInteraction player)
@@ -142,23 +155,25 @@ namespace StayClose.Game.Hunter
                 return;
 
             bool starting = puller == null && pullProgress <= 0f && CurrentPortion == 1;
+            if (puller == null) AudioController.Instance?.StartMeatTear();
             puller = player;
-            if (starting && IsHunterSleeping)
+            if (starting)
                 SaveProgress();
         }
 
+        // after loading a theft checkpoint the hunter always sleeps
         private void SaveProgress()
         {
             if (saves != null)
-                saves.CreateCheckpointOutsideDen();
+                saves.CreateCheckpointOutsideDen(hunterAsleep: true);
         }
 
         private void Update()
         {
             if (!GameInput.IsInteractHeld())
                 waitForRelease = false;
-            if (saves != null && hunter != null && hunter.IsSleeping)
-                saves.CalmHunterAfterTheft(hunter);
+            if (StealsFirstPortion && pullProgress > 0f && hunter != null && hunter.IsChasing)
+                huntedDuringTheft = true;
             if (puller == null)
             {
                 if (pullProgress > 0f)
@@ -181,7 +196,21 @@ namespace StayClose.Game.Hunter
 
             pullProgress += Time.deltaTime;
             if (pullProgress >= pullDuration)
-                TakePortion(puller.GetInventory());
+            {
+                TakePortion();
+                return;
+            }
+
+            bool nearEnd = pullProgress >= pullDuration * FirstPortionCheckpointShare;
+            if (StealsFirstPortion && nearEnd && !nearEndSaved)
+            {
+                nearEndSaved = true;
+                SaveProgress();
+            }
+            else if (!nearEnd)
+            {
+                nearEndSaved = false;
+            }
         }
 
         private void LoseProgress()
@@ -192,6 +221,7 @@ namespace StayClose.Game.Hunter
 
         private void StopPulling()
         {
+            if (puller != null) AudioController.Instance?.StopMeatTear();
             puller = null;
             watchedPullTime = 0f;
             alertedDuringPull = false;
@@ -202,34 +232,48 @@ namespace StayClose.Game.Hunter
             StopPulling();
             waitForRelease = GameInput.IsInteractHeld();
             pullProgress = WorldController.Finite(progress) ? Mathf.Clamp(progress, 0f, pullDuration) : 0f;
+            nearEndSaved = pullProgress >= pullDuration * FirstPortionCheckpointShare;
         }
 
-        private void TakePortion(PlayerInventory inventory)
+        internal void RestoreTheftState(float progress, bool hunted)
+        {
+            huntedDuringTheft = hunted;
+            RestorePullProgress(progress);
+        }
+
+        // Each portion breaks off and falls to the ground as a pickup.
+        private void TakePortion()
         {
             StopPulling();
             waitForRelease = true;
 
             var item = new ItemInstance(lootItem);
-            bool received = inventory != null && inventory.TryReceiveLoot(item);
-            if (!received && !world.TrySpawnLoot(item, transform, out _))
+            if (!world.TrySpawnLoot(item, transform, out WorldItem fallen))
                 return;
+            fallenPortions.Add(fallen);
 
-            string dropped = received ? string.Empty : "Porcia spadla na zem. ";
             pullProgress = 0f;
+            nearEndSaved = false;
             if (RemainingPortions > 1)
             {
-                story.TryCompleteEvent(FirstPortionEventId, dropped + "Prvá porcia je tvoja. Poľovník niečo začul, schovaj sa!");
-                if (hunter != null)
-                    hunter.InvestigateLoot(transform.position);
-                SaveProgress();
+                // without an earlier chase the falling half wakes the hunter
+                bool loud = !huntedDuringTheft;
+                story.TryCompleteEvent(FirstPortionEventId, loud
+                    ? "Korisť sa zlomila a polovica s buchotom spadla na zem. Poľovník sa zobudil, uteč!"
+                    : "Korisť sa zlomila a polovica potichu spadla na zem. Zober ju.");
+                if (loud)
+                {
+                    AudioController.Instance?.PlayLootFall(transform.position);
+                    if (hunter != null)
+                        hunter.WakeToChase();
+                }
                 return;
             }
 
-            story.TryCompleteEvent(StolenEventId, dropped + stolenSubtitle);
+            // the second half falls quietly and the hunter keeps sleeping
+            story.TryCompleteEvent(StolenEventId, stolenSubtitle);
             story.CompleteObjective(objectiveId);
             SaveProgress();
-            if (hunter != null)
-                hunter.ReportLootTheft(transform.position);
         }
 
         private void RefreshModel()

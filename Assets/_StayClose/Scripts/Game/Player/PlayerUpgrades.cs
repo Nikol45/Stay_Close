@@ -16,8 +16,8 @@ namespace StayClose.Game.Player
     {
         [Tooltip("Vylepsenia matky, ktore sa daju odomknut za body.")]
         [SerializeField] private UpgradeData[] upgrades = new UpgradeData[0];
-        [Tooltip("Dni podla GDD, na zaciatku ktorych matka ziska bod. Bod z nehratelneho dna sa prideli v najblizsom dalsom hratelnom dni.")]
-        [SerializeField] private int[] pointDays = { 4, 7 };
+        [Tooltip("Tyzdne, na zaciatku ktorych matka ziska bod.")]
+        [SerializeField] private int[] pointWeeks = { 2, 3 };
 
         [Header("Tichy krok")]
         [Tooltip("Nasobok vzdialenosti, z ktorej korist matku zacuje.")]
@@ -32,11 +32,11 @@ namespace StayClose.Game.Player
 
         private readonly HashSet<PlayerUpgradeType> unlocked = new HashSet<PlayerUpgradeType>();
         private int availablePoints;
-        private int lastRewardedDay;
+        private int lastRewardedWeek;
         private PlayerController controller;
         private PlayerHunt hunt;
         private PlayerStats stats;
-        private DayProgression dayProgression;
+        private WeekProgression weekProgression;
 
         internal int UnlockVersion { get; private set; }
         public IReadOnlyList<UpgradeData> Upgrades => upgrades;
@@ -50,28 +50,28 @@ namespace StayClose.Game.Player
 
         private void Start()
         {
-            if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression))
-                dayProgression.DayStarted += GrantPointsForDay;
+            if (SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out weekProgression))
+                weekProgression.WeekStarted += GrantPointsForWeek;
 
             ApplyEffects();
         }
 
         private void OnDestroy()
         {
-            if (dayProgression != null)
-                dayProgression.DayStarted -= GrantPointsForDay;
+            if (weekProgression != null)
+                weekProgression.WeekStarted -= GrantPointsForWeek;
         }
 
-        // prideli body za vsetky dni, ktore uz nastali a este neboli odmenene
-        private void GrantPointsForDay(int day)
+        // prideli body za vsetky tyzdne, ktore uz nastali a este neboli odmenene
+        private void GrantPointsForWeek(int week)
         {
-            foreach (int pointDay in pointDays)
+            foreach (int pointWeek in pointWeeks)
             {
-                if (pointDay > lastRewardedDay && pointDay <= day)
+                if (pointWeek > lastRewardedWeek && pointWeek <= week)
                     availablePoints++;
             }
 
-            lastRewardedDay = Mathf.Max(lastRewardedDay, day);
+            lastRewardedWeek = Mathf.Max(lastRewardedWeek, week);
         }
 
         public bool CanUnlock(UpgradeData upgrade)
@@ -96,21 +96,21 @@ namespace StayClose.Game.Player
 
         public int GetAvailablePoints() => availablePoints;
 
-        public int TotalUpgradeCount => pointDays.Length;
+        public int TotalUpgradeCount => pointWeeks.Length;
 
-        public int RemainingUpgradeCount => Mathf.Max(0, pointDays.Length - unlocked.Count);
+        public int RemainingUpgradeCount => Mathf.Max(0, pointWeeks.Length - unlocked.Count);
 
         public PlayerUpgradesSaveData CaptureState() => new PlayerUpgradesSaveData
         {
             availablePoints = availablePoints,
-            lastRewardedDay = lastRewardedDay,
+            lastRewardedWeek = lastRewardedWeek,
             unlocked = new List<PlayerUpgradeType>(unlocked)
         };
 
         public void RestoreState(PlayerUpgradesSaveData data)
         {
             availablePoints = Mathf.Max(0, data.availablePoints);
-            lastRewardedDay = Mathf.Max(0, data.lastRewardedDay);
+            lastRewardedWeek = Mathf.Max(0, data.lastRewardedWeek);
             unlocked.Clear();
             unlocked.UnionWith(data.unlocked);
             UnlockVersion++;

@@ -22,6 +22,9 @@ namespace StayClose.Game.Interaction
         [SerializeField, Min(4f)] private float aimCircleSize = 16f;
         [Tooltip("Neviditelna oblast vyberu lootu voci priemeru viditelneho kruzku.")]
         [SerializeField, Min(1f)] private float lootAimMultiplier = 2f;
+        [Tooltip("How long E is held at the den entrance before the family goes to sleep.")]
+        [SerializeField, Min(0.1f)] private float sleepHoldTime = 1f;
+        private float sleepHold = -1f;
 
         public float GetAimCircleDiameter(Camera camera) => aimCircleSize * camera.pixelHeight / 1080f;
 
@@ -64,17 +67,67 @@ namespace StayClose.Game.Interaction
 
         private CubCare GetCubToNurse() => HasSharedDenPrompt() ? nearbyCub : currentTarget as CubCare;
 
+        // At the den entrance E (held) sleeps, R opens the storage and F nurses the cub when it is close,
+        // an older cub opens its inventory.
+        public bool IsAtDen => currentTarget != null && nearbyDen != null
+            && (currentTarget == nearbyDen || HasSharedDenPrompt());
+        internal DenController Den => nearbyDen;
+        internal bool CanNurseAtDen => IsAtDen && GetCubToNurse() != null;
+        internal float SleepHoldProgress => sleepHold < 0f ? 0f : Mathf.Clamp01(sleepHold / sleepHoldTime);
+
+        // the cub is not called with R while R opens the den storage
+        public bool ReservesFollowShortcut() => CanUseInteraction() && IsAtDen;
+
         private void LateUpdate()
         {
             if (!CanUseInteraction())
             {
+                sleepHold = -1f;
                 SetTarget(null);
                 return;
             }
 
             UpdateTarget();
+            if (IsAtDen)
+            {
+                UpdateDenActions();
+                return;
+            }
+
+            sleepHold = -1f;
             if (GameInput.WasInteractPressed() || (currentTarget is HunterLoot && GameInput.IsInteractHeld()))
                 InteractWithTarget();
+            else if (GameInput.WasEatPressed())
+                GetCubToNurse()?.Interact(this);
+        }
+
+        private void UpdateDenActions()
+        {
+            // a refused sleep says why right away, not after the hold
+            if (GameInput.WasInteractPressed())
+            {
+                string refusal = nearbyDen.GetSleepRefusal();
+                if (refusal.Length > 0) nearbyDen.RefuseSleep(refusal);
+                else
+                {
+                    nearbyDen.WarnIfShelteringWithLowNeeds();
+                    sleepHold = 0f;
+                }
+            }
+
+            if (sleepHold >= 0f)
+            {
+                if (!GameInput.IsInteractHeld())
+                    sleepHold = -1f;
+                else if ((sleepHold += Time.deltaTime) >= sleepHoldTime)
+                {
+                    sleepHold = -1f;
+                    nearbyDen.TrySleep();
+                }
+            }
+
+            if (GameInput.WasFollowPressed())
+                nearbyDen.OpenStorage();
             else if (GameInput.WasEatPressed())
                 GetCubToNurse()?.Interact(this);
         }
@@ -82,7 +135,7 @@ namespace StayClose.Game.Interaction
         public PlayerStats GetPlayerStats() => playerStats;
         public PlayerInventory GetInventory() => inventory;
         public Interactable GetTarget() => currentTarget;
-        public string GetPrompt() => HasSharedDenPrompt() ? "E - Brloh    F - Nakojiť"
+        public string GetPrompt() => IsAtDen ? string.Empty
             : currentTarget != null ? currentTarget.GetPrompt(this) : string.Empty;
 
         public bool TryInteract()
@@ -96,12 +149,7 @@ namespace StayClose.Game.Interaction
 
         private bool InteractWithTarget()
         {
-            if (currentTarget == null) return false;
-            if (HasSharedDenPrompt())
-            {
-                nearbyDen.Interact(this);
-                return true;
-            }
+            if (currentTarget == null || IsAtDen) return false;
             if (currentTarget is WorldItem item)
                 return GameInput.IsEatModifierHeld() ? item.TryEat(playerStats) : TryPickup(item);
 

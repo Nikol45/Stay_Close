@@ -11,6 +11,7 @@ using StayClose.Game.UI;
 using StayClose.Game.World;
 using StayClose.Game.Data;
 using StayClose.Game.Inventory;
+using StayClose.Game.Presentation;
 
 namespace StayClose.Game.Player
 {
@@ -50,8 +51,6 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 5f;
         [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 7.5f;
         [SerializeField, Min(0f)] private float healthDamagePerGameHour = 50f;
-        [Tooltip("Pod touto hodnotou je potreba povazovana za nizku.")]
-        [SerializeField, Min(0f)] private float lowStatThreshold = 20f;
 
         [Header("Health Recovery")]
         [SerializeField, Range(0f, 1f)] private float healthRecoveryThreshold = 0.8f;
@@ -63,13 +62,13 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)] private float sleepHydrationCost = 30f;
 
         [Header("Death")]
-        [Tooltip("Nizke statistiky po restarte doplni aspon na tuto hodnotu.")]
-        [SerializeField, Min(0f)] private float deathRecoveryValue = 50f;
         [Tooltip("Pod touto vyskou matka vypadla zo sveta a zomrie.")]
         [SerializeField] private float fallOutHeight = -30f;
+        [Tooltip("Sekundy animacie smrti po smrtelnom vystrele polovnika, kym obrazovka zacne tmavnut.")]
+        [SerializeField, Min(0f)] private float deathAnimationDelay = 1.2f;
 
         private GameClock clock;
-        private DayProgression dayProgression;
+        private WeekProgression weekProgression;
         private SaveManager saveManager;
         private GameController gameController;
         private PlayerInventory inventory;
@@ -78,6 +77,8 @@ namespace StayClose.Game.Player
         private float staminaCapacityMultiplier = 1f;
         private float staminaRecoveryMultiplier = 1f;
         private bool isDead = false;
+        // the hunter's bullet took the last health, so the fox plays her death before the screen fades
+        private bool killedByShot;
         private bool isExhausted = false;
         public bool NeedsFrozen { get; private set; }
 
@@ -118,12 +119,26 @@ namespace StayClose.Game.Player
         }
         private CursorLockMode cursorLockBeforeDeath;
         private bool cursorVisibleBeforeDeath;
-        private bool ravineDeath, respawning;
-        private float timeScaleBeforeRavineDeath;
+        private bool respawning;
+        private float timeScaleBeforeDeath;
 
         private StormJourney storm;
 
         public event Action Drank;
+        // amount of health lost in one hit, also tiny ticks from empty needs
+        public event Action<float> Damaged;
+        // short warnings above the inventory, such as too little stamina
+        public event Action<string> WarningShown;
+        private float nextStaminaWarning;
+
+        internal void Warn(string text) => WarningShown?.Invoke(text);
+
+        internal void WarnLowStamina()
+        {
+            if (Time.unscaledTime < nextStaminaWarning) return;
+            nextStaminaWarning = Time.unscaledTime + 2f;
+            Warn("Máš málo staminy.");
+        }
 
         private void Awake()
         {
@@ -146,7 +161,7 @@ namespace StayClose.Game.Player
             storm = FindFirstObjectByType<StormJourney>();
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock) ||
-                !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression) ||
+                !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out weekProgression) ||
                 !SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out saveManager))
             {
                 enabled = false;
@@ -265,9 +280,16 @@ namespace StayClose.Game.Player
 
         private IEnumerator DeathSequence()
         {
+            gameController?.ResumeFromHuntGuide();
             // stop all physics movement instantly
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb != null) rb.linearVelocity = Vector3.zero;
+
+            // after a deadly shot the fox first falls, the screen fades while she lies down
+            ActorAnimation actor = killedByShot ? GetComponent<ActorAnimation>() : null;
+            killedByShot = false;
+            if (actor != null && actor.PlayDeath())
+                yield return new WaitForSeconds(deathAnimationDelay);
 
             // fade to black over 2 seconds
             GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
@@ -279,17 +301,16 @@ namespace StayClose.Game.Player
             cursorVisibleBeforeDeath = Cursor.visible;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (ravineDeath && hud != null)
+            if (hud != null)
             {
-                timeScaleBeforeRavineDeath = Time.timeScale;
+                timeScaleBeforeDeath = Time.timeScale > 0f ? Time.timeScale : 1f;
                 Time.timeScale = 0f;
+                hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this);
             }
-            if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, ravineDeath);
         }
 
         internal void DieInRavine()
         {
-            ravineDeath = true;
             health = 0f;
             CheckDeath();
         }
@@ -311,25 +332,24 @@ namespace StayClose.Game.Player
         private IEnumerator RespawnSequence()
         {
             GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
-            bool restored = saveManager != null && (ravineDeath ? saveManager.TryRestoreLatestCheckpoint() : saveManager.TryRestoreAfterMotherDeath());
-            if (ravineDeath && !restored)
+            bool restored = false;
+            try { restored = saveManager != null && saveManager.TryRestoreLatestCheckpoint(); }
+            catch (Exception exception) { Debug.LogError("Checkpoint sa nepodarilo obnoviť: " + exception.Message, this); }
+            if (!restored)
             {
-                if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this, true,
+                if (hud != null) hud.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this,
                     "Uloženie sa nepodarilo načítať.");
                 respawning = false;
                 yield break;
             }
-            bool wasRavineDeath = ravineDeath;
-            ravineDeath = false;
-            if (hud != null) hud.HideDeathMenu();
 
+            if (hud != null) hud.HideDeathMenu();
             Cursor.lockState = cursorLockBeforeDeath;
             Cursor.visible = cursorVisibleBeforeDeath;
 
-            if (!wasRavineDeath) RestoreAfterDeath();
-
-            if (hud != null) yield return StartCoroutine(hud.FadeIn(2f, wasRavineDeath));
-            if (wasRavineDeath) Time.timeScale = timeScaleBeforeRavineDeath;
+            if (hud != null) yield return StartCoroutine(hud.FadeIn(2f, true));
+            Time.timeScale = timeScaleBeforeDeath;
+            gameController?.RefreshInputState();
             respawning = false;
         }
 
@@ -368,7 +388,11 @@ namespace StayClose.Game.Player
             // sprinting and regular jumps respect the exhaustion lock
             if (!CanUseStamina()) return false;
             float cost = GetStaminaCost(amount);
-            if (!IsCreativeMode && !HasStamina(cost)) return false;
+            if (!IsCreativeMode && !HasStamina(cost))
+            {
+                WarnLowStamina();
+                return false;
+            }
 
             SpendStamina(cost);
             return true;
@@ -394,9 +418,7 @@ namespace StayClose.Game.Player
                 SpendDailyEnergy(cost * Mathf.Max(0f, restCostPerStaminaPoint));
             }
             if (stamina <= 0.5f)
-            {
                 isExhausted = true;
-            }
         }
 
         public bool TrySpendCareResources(float satietyCost, float energyCost)
@@ -419,10 +441,12 @@ namespace StayClose.Game.Player
             dailyEnergy = Mathf.Clamp(dailyEnergy - Mathf.Max(0f, amount), 0f, maximumDailyEnergy);
         }
 
-        public void TakeDamage(float amount)
+        public void TakeDamage(float amount, bool fromHunterShot = false)
         {
             if (IsCreativeMode || NeedsFrozen) return;
             health = Mathf.Max(0, health - amount);
+            if (health <= 0f && !isDead) killedByShot = fromHunterShot;
+            if (amount > 0f) Damaged?.Invoke(amount);
         }
 
         internal bool CanSurviveSleep => satiety > GetSleepSatietyCost() && hydration > GetSleepHydrationCost();
@@ -446,22 +470,6 @@ namespace StayClose.Game.Player
 
         internal void RestoreSleepHealth(float portion, float multiplier) =>
             health = Mathf.Min(maxHealth, health + Mathf.Max(0f, sleepHealthRestore * multiplier) * portion);
-
-        public void RestoreAfterDeath()
-        {
-            isDead = false;
-            isExhausted = false;
-            health = RaiseIfLow(health, maxHealth);
-            satiety = RaiseIfLow(satiety, maxSatiety);
-            hydration = RaiseIfLow(hydration, maxHydration);
-            stamina = RaiseIfLow(stamina, StaminaCapacity);
-            dailyEnergy = RaiseIfLow(dailyEnergy, maximumDailyEnergy);
-        }
-
-        private float RaiseIfLow(float value, float maximum)
-        {
-            return value < lowStatThreshold ? Mathf.Min(maximum, deathRecoveryValue) : value;
-        }
 
         public void SetDayEnergyLimit(float maximum) => maximumDailyEnergy = maximum;
 

@@ -3,6 +3,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using StayClose.Game.Presentation;
 
 namespace StayClose.Game.UI
 {
@@ -24,6 +25,9 @@ namespace StayClose.Game.UI
         private bool interactable;
         private float highlight;
 
+        // the mouse is over the button or the keyboard selected it
+        internal bool IsHighlighted => hovered || selected;
+
         internal static void AddTo(Button button, Text label)
         {
             RectTransform highlight = UIFactory.Overlay("Highlight", button.transform, Color.clear);
@@ -38,6 +42,7 @@ namespace StayClose.Game.UI
         private void Awake()
         {
             button = GetComponent<Button>();
+            button.onClick.AddListener(InterfaceAudio.PlayClick);
         }
 
         private void OnEnable()
@@ -87,6 +92,7 @@ namespace StayClose.Game.UI
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(null);
             hovered = true;
+            if (button.IsInteractable()) InterfaceAudio.PlayHover();
         }
 
         public void OnPointerExit(PointerEventData eventData)
@@ -99,6 +105,8 @@ namespace StayClose.Game.UI
         public void OnSelect(BaseEventData eventData)
         {
             selected = true;
+            // keyboard and gamepad navigation, a mouse click also selects the button
+            if (eventData is AxisEventData) InterfaceAudio.PlayHover();
         }
 
         public void OnDeselect(BaseEventData eventData)

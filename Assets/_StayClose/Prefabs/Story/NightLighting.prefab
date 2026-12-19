@@ -62,4 +62,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 25557d3334d2485a926406df31ad9bc4, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Story.StormJourney
-  treeFall: {fileID: 8300000, guid: a9425bec33a742ac9157c6d240e49f3b, type: 3}
+  thunderStrike: {fileID: 8300000, guid: 39ce8695f0e844b2a6a8a6ea79b89d8b, type: 3}
+  treeFall: {fileID: 8300000, guid: 5c5db21b76531b94f85badb999f0644e, type: 3}

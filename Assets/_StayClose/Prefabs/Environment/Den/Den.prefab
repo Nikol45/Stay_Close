@@ -399,4 +399,4 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ca64aae1a8884e9d9bf9ee04aae9ab4b, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.UI.DayTransitionScreen
+  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.UI.WeekTransitionScreen

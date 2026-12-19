@@ -28,21 +28,23 @@ namespace StayClose.Game.UI
         private Text[] directionLabels;
         private RectTransform denMarker;
         private RectTransform goalMarker;
-        private StoryController story;
+        private GameHUD hud;
         private Transform mother;
         private Transform coop;
         private DenController den;
         private CubController cub;
         private HunterLoot loot;
         private BridgeSequence bridge;
+        private string lastTaskId;
+        private float pulseTime;
 
-        internal static void Create(Transform parent, Font font, StoryController story, PlayerStats mother)
+        internal static void Create(Transform parent, Font font, GameHUD hud, PlayerStats mother)
         {
             if (diamondSprite == null) diamondSprite = CreateDiamondSprite();
             RectTransform bar = UIFactory.Box("Compass", parent, new Vector2(0f, -40f), new Vector2(Width, 26f), new Color(0f, 0f, 0f, 0.4f), false);
             bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f);
             var compass = bar.gameObject.AddComponent<CompassBar>();
-            compass.story = story;
+            compass.hud = hud;
             compass.mother = mother.transform;
             compass.directionLabels = System.Array.ConvertAll(Directions,
                 direction => UIFactory.Label(bar, font, direction.Name, Vector2.zero, new Vector2(24f, 24f), 15));
@@ -56,6 +58,7 @@ namespace StayClose.Game.UI
             RectTransform diamond = UIFactory.Box("Diamond", marker, Vector2.zero, Vector2.one * MarkerSize, color, false);
             diamond.GetComponent<Image>().sprite = diamondSprite;
             UIFactory.Label(marker, font, name, new Vector2(0f, labelHeight), new Vector2(80f, 20f), 13).color = color;
+            marker.gameObject.SetActive(false);
             return marker;
         }
 
@@ -106,10 +109,30 @@ namespace StayClose.Game.UI
                 directionLabels[i].rectTransform.anchoredPosition = new Vector2(offset, 0f);
             }
 
-            Vector3? goal = FindGoal();
+            WeekTask task = hud.VisibleObjective;
+            Vector3? goal = FindGoal(task);
             PlaceMarker(goalMarker, goal, heading);
+            PulseNewGoal(task?.Id);
             bool goalInDen = den != null && goal == den.EntrancePosition;
             PlaceMarker(denMarker, den != null && !goalInDen ? den.EntrancePosition : null, heading);
+        }
+
+        // A new task makes its marker beat three times so the player notices where to go.
+        private void PulseNewGoal(string taskId)
+        {
+            if (taskId != lastTaskId)
+            {
+                pulseTime = taskId != null ? 1.2f : 0f;
+                lastTaskId = taskId;
+            }
+            if (pulseTime <= 0f)
+            {
+                goalMarker.localScale = Vector3.one;
+                return;
+            }
+            pulseTime -= Time.unscaledDeltaTime;
+            float left = Mathf.Clamp01(pulseTime / 1.2f);
+            goalMarker.localScale = Vector3.one * (1f + 0.6f * left * Mathf.Abs(Mathf.Sin((1f - left) * Mathf.PI * 3f)));
         }
 
         private void PlaceMarker(RectTransform marker, Vector3? target, float heading)
@@ -127,12 +150,13 @@ namespace StayClose.Game.UI
         private static float GetOffset(float angle, float heading) =>
             Mathf.DeltaAngle(heading, angle) / VisibleAngle * Width;
 
-        private Vector3? FindGoal()
+        private Vector3? FindGoal(WeekTask task)
         {
             Vector3? home = den != null ? den.EntrancePosition : null;
-            DayTask task = story.CurrentObjective;
             if (task == null)
-                return story.CanSleep ? home : null;
+                return hud.ShowsSleepHint ? home : null;
+            if (task.Id == StoryController.CabinTask && cub != null && !cub.IsFollowing)
+                return cub.transform.position;
             if (triggerGoals.TryGetValue(task.Id, out Vector3 place))
                 return place;
 
@@ -144,7 +168,7 @@ namespace StayClose.Game.UI
                 _ => task.Goal switch
                 {
                     TaskGoal.Nurse or TaskGoal.CubFollow => cub != null ? cub.transform.position : null,
-                    TaskGoal.FeedCub or TaskGoal.BuildDenUpgrade => home,
+                    TaskGoal.FeedCub or TaskGoal.BuildDenUpgrade or TaskGoal.StockDen => home,
                     TaskGoal.StealChicken => coop != null ? coop.position : null,
                     _ => null
                 }

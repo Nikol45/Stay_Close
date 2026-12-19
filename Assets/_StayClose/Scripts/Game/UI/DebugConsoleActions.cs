@@ -22,7 +22,7 @@ namespace StayClose.Game.UI
 {
     internal interface IDebugStoryTravel
     {
-        string RunDebugStoryPhase(string phase, DayProgression day, GameClock clock, out bool started);
+        string RunDebugStoryPhase(string phase, WeekProgression weeks, GameClock clock, out bool started);
         void PrepareDebugBridge();
     }
 
@@ -32,14 +32,16 @@ namespace StayClose.Game.UI
         {
             public string Message { get; }
             public bool CloseConsole { get; }
+            public bool CubWasTeleported { get; }
 
-            private Result(string message, bool closeConsole)
+            private Result(string message, bool closeConsole, bool cubWasTeleported = false)
             {
                 Message = message;
                 CloseConsole = closeConsole;
+                CubWasTeleported = cubWasTeleported;
             }
 
-            public static Result Success(string message) => new Result(message, true);
+            public static Result Success(string message, bool cubWasTeleported = false) => new Result(message, true, cubWasTeleported);
             public static Result KeepOpen(string message) => new Result(message, false);
         }
 
@@ -55,7 +57,7 @@ namespace StayClose.Game.UI
             PlayerController fox = Find<PlayerController>();
             uint foxTeleports = fox != null ? fox.TeleportVersion : 0;
             Result result = Run(command, arguments, config, console);
-            if (fox != null && fox.TeleportVersion != foxTeleports && command != "checkpoint")
+            if (fox != null && fox.TeleportVersion != foxTeleports && command != "checkpoint" && !result.CubWasTeleported)
                 BringCub(fox);
             return result;
         }
@@ -93,7 +95,7 @@ namespace StayClose.Game.UI
                 "give" or "take" or "drop" or "freshness" or "clear-items" => Items(command, args, config, fox, den),
                 "spawn" => Spawn(args, config, fox),
                 "tp" => Teleport(first, fox, den, hunter),
-                "day" or "time" or "advance" or "clock" => ChangeTime(command, first, clock, fox, cub),
+                "week" or "time" or "advance" or "clock" => ChangeTime(command, first, clock, fox, cub),
                 "set" or "refill" or "freeze" or "fail" => Needs(command, args, fox, cub),
                 "cub" => Cub(first, second),
                 "hunter" when hunter != null && first is "pause" or "resume" => Set(() => hunter.DebugSetPaused(first == "pause")),
@@ -235,10 +237,14 @@ namespace StayClose.Game.UI
             if (clock == null) return Missing;
             switch (command)
             {
-                case "day":
-                    if (!int.TryParse(value, out int day) || Find<DayProgression>()?.DebugSetDay(day) != true) return Invalid;
+                case "week":
+                    if (!int.TryParse(value, out int week) || Find<WeekProgression>()?.DebugSetWeek(week) != true) return Invalid;
                     clock.SetTimeOfDay(6);
-                    if (Find<CubController>() is CubController companion) companion.DebugStage = null;
+                    if (Find<CubController>() is CubController companion)
+                    {
+                        companion.DebugStage = null;
+                        companion.RefreshGrowth();
+                    }
                     return Done;
                 case "time":
                     if (!TimeSpan.TryParseExact(value, @"hh\:mm", CultureInfo.InvariantCulture, out TimeSpan time)) return Invalid;
@@ -353,19 +359,21 @@ namespace StayClose.Game.UI
         {
             var storm = FindStoryTravel();
             if (storm == null)
-                return Result.KeepOpen("Táto scéna nemá príbehovú búrku. Spusti SharedWorld alebo Novú hru z hlavného menu.");
+                return Result.KeepOpen("Táto scéna nemá príbehovú búrku. Spusti MainWorld alebo Novú hru z hlavného menu.");
 
-            var day = Find<DayProgression>();
+            var weeks = Find<WeekProgression>();
             var clock = Find<GameClock>();
-            string message = storm.RunDebugStoryPhase(phase, day, clock, out bool started);
-            return started ? Result.Success(message) : Result.KeepOpen(message);
+            string message = storm.RunDebugStoryPhase(phase, weeks, clock, out bool started);
+            return started ? Result.Success(message, cubWasTeleported: phase == "bridge") : Result.KeepOpen(message);
         }
 
         private static Result Bridge(string phase)
         {
+            if (phase == "start") return Story("bridge");
+
             var bridge = Find<BridgeSequence>();
             if (bridge == null) return Missing;
-            if (phase is "start" or "midpoint" or "drop" or "jump" or "ending")
+            if (phase is "midpoint" or "drop" or "jump" or "ending")
                 FindStoryTravel()?.PrepareDebugBridge();
             return bridge.DebugStartPhase(phase) ? Done : Result.KeepOpen("Fázu sa nepodarilo spustiť.");
         }
@@ -404,7 +412,7 @@ namespace StayClose.Game.UI
             {
                 "fox" when stats != null => $"HP {stats.GetHealth():0.#} | hlad {stats.GetSatiety():0.#} | voda {stats.GetHydration():0.#} | stamina {stats.GetStamina():0.#} | odpočinok {stats.GetRest():0.#}",
                 "cub" when cub != null => $"HP {cub.GetHealth():0.#} | hlad {cub.GetSatiety():0.#} | voda {cub.GetHydration():0.#}",
-                "clock" when clock != null => $"{DayProgression.WeekLabel(Find<DayProgression>()?.GetCurrentDay() ?? 1)} | hodina {clock.GetTimeOfDay():0.00}",
+                "clock" when clock != null => $"{WeekProgression.WeekLabel(Find<WeekProgression>()?.GetCurrentWeek() ?? 1)} | hodina {clock.GetTimeOfDay():0.00}",
                 "hunter" when hunter != null => hunter.DebugStatus,
                 "bridge" when Find<BridgeSequence>() is BridgeSequence bridge => $"Aktívny: {bridge.IsActive} | rovnováha {bridge.Balance:0.00}",
                 "inventory" => ContainerStatus(fox?.GetComponent<PlayerInventory>()?.GetContainer()),

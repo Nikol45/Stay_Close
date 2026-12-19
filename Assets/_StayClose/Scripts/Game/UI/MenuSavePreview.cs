@@ -7,14 +7,17 @@ namespace StayClose.Game.UI
     [DisallowMultipleComponent]
     public sealed class MenuSavePreview : MonoBehaviour
     {
-        [SerializeField] private string scenePath = "Assets/_StayClose/Scenes/SharedWorld.unity";
+        [SerializeField] private string scenePath = "Assets/_StayClose/Scenes/MainWorld.unity";
         [SerializeField] private Canvas canvas;
         [SerializeField] private Texture2D defaultPreview;
         [SerializeField] private Texture2D stormPreview;
         [SerializeField] private Texture2D bridgePreview;
+        [Tooltip("Checkpoints at the hunter's cabin and during the loot theft.")]
+        [SerializeField] private Texture2D hunterPreview;
         [SerializeField] private GameObject[] fallbackBackdrop;
         private RawImage image;
         private AspectRatioFitter fitter;
+        private bool showsCheckpoint;
 
         private void Start()
         {
@@ -26,7 +29,8 @@ namespace StayClose.Game.UI
             fitter = image.GetComponent<AspectRatioFitter>();
             foreach (GameObject backdrop in fallbackBackdrop)
                 if (backdrop != null) backdrop.SetActive(false);
-            ShowPreview(false);
+            // the menu may have chosen the picture before the image existed
+            ShowPreview(showsCheckpoint);
         }
 
         private void LateUpdate()
@@ -37,15 +41,20 @@ namespace StayClose.Game.UI
 
         internal void ShowPreview(bool checkpoint)
         {
+            showsCheckpoint = checkpoint;
             if (image == null) return;
             SaveData data = null;
             bool hasCheckpoint = checkpoint && TryGetCheckpoint(out data);
             // checkpoint na kmeni (vstup alebo stred) nemá plynulý prechod, iba fotku do kruhu
             bool bridge = hasCheckpoint && (data.ravineCheckpoint == RavineCheckpoint.Entrance
                 || data.ravineCheckpoint == RavineCheckpoint.Midpoint);
-            bool storm = hasCheckpoint && data.progress != null && data.progress.currentDay == 10
+            bool storm = hasCheckpoint && data.progress != null && data.progress.currentWeek == StayClose.Game.World.WeekProgression.WeekCount
                 && data.story?.completedEvents?.Contains("StormNight") == true;
+            SaveKind kind = hasCheckpoint ? SaveManager.DescribeCheckpoint(data).Kind : SaveKind.Morning;
+            bool hunter = kind == SaveKind.HunterCabin || kind == SaveKind.LootTheft
+                || kind == SaveKind.LootFirstPortion || kind == SaveKind.LootStolen;
             image.texture = bridge && bridgePreview != null ? bridgePreview
+                : hunter && hunterPreview != null ? hunterPreview
                 : storm && stormPreview != null ? stormPreview : defaultPreview;
             image.enabled = image.texture != null;
             if (image.texture != null) FitImage();

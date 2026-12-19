@@ -49,6 +49,8 @@ namespace StayClose.Game.World
         private float night;
         private float dusk;
         private float evening;
+        private Light lightning;
+        private Coroutine flash;
 
         private void Start()
         {
@@ -144,6 +146,59 @@ namespace StayClose.Game.World
         }
 
         internal void SetEvening(float amount) => evening = amount;
+
+        internal float StormAmount => stormActive ? stormAmount : 0f;
+        internal float RainAmount => stormActive ? Mathf.InverseLerp(0.24f, 1f, stormAmount) : 0f;
+        // darkening after the theft or by the storm
+        internal bool IsGloomy => evening > 0f || StormAmount > 0f;
+
+        // Short double flash of a lightning from the given direction.
+        internal void FlashLightning(Vector3 direction)
+        {
+            if (lightning == null)
+            {
+                var flashObject = new GameObject("Lightning");
+                flashObject.transform.SetParent(transform, false);
+                lightning = flashObject.AddComponent<Light>();
+                lightning.type = LightType.Directional;
+                lightning.color = new Color(0.78f, 0.86f, 1f);
+                lightning.shadows = LightShadows.None;
+                lightning.intensity = 0f;
+            }
+            // the light shines from above the ravine toward the mother
+            lightning.transform.rotation = Quaternion.LookRotation((-direction.normalized - Vector3.up * 1.5f).normalized);
+            if (flash != null) StopCoroutine(flash);
+            flash = StartCoroutine(Flash());
+        }
+
+        internal void ResetTransientLighting()
+        {
+            if (flash != null) StopCoroutine(flash);
+            flash = null;
+            if (lightning != null) lightning.enabled = false;
+
+            if (fade != null) StopCoroutine(fade);
+            fade = null;
+            brightness = 1f;
+            if (ready) ApplyWeather();
+        }
+
+        private IEnumerator Flash()
+        {
+            float[] times = { 0f, 0.05f, 0.12f, 0.18f, 0.24f, 0.6f };
+            float[] levels = { 0f, 3f, 0.4f, 2.2f, 1.2f, 0f };
+            lightning.enabled = true;
+            for (float time = 0f; time < times[times.Length - 1]; time += Time.deltaTime)
+            {
+                int i = 1;
+                while (times[i] < time) i++;
+                lightning.intensity = Mathf.Lerp(levels[i - 1], levels[i], Mathf.InverseLerp(times[i - 1], times[i], time));
+                yield return null;
+            }
+            lightning.intensity = 0f;
+            lightning.enabled = false;
+            flash = null;
+        }
 
         internal void ClearStorm()
         {

@@ -17,9 +17,13 @@ namespace StayClose.Game.UI
         private Image background;
         private Image shade;
         private Text label;
+        private CanvasGroup keycap;
         private Text caption;
         private Color backgroundColor;
         private Color textColor;
+        private bool wasCoolingDown;
+        private float readyPop;
+        private const float ReadyPopDuration = 0.45f;
 
         public RectTransform Frame { get; private set; }
 
@@ -27,7 +31,7 @@ namespace StayClose.Game.UI
 
         protected abstract void Refresh();
 
-        protected static T Build<T>(Transform parent, Font font, InventoryPanel style, string captionText) where T : ActionIcon
+        protected static T Build<T>(Transform parent, Font font, InventoryPanel style, string key, string captionText) where T : ActionIcon
         {
             filledCircle ??= CreateCircleSprite(-1f);
             ringCircle ??= CreateCircleSprite(CircleResolution * 0.5f - 1f - RingThickness);
@@ -52,21 +56,25 @@ namespace StayClose.Game.UI
             icon.shade.fillMethod = Image.FillMethod.Radial360;
             icon.shade.fillOrigin = (int)Image.Origin360.Top;
             icon.label = UIFactory.Label(frame, font, string.Empty, Vector2.zero, new Vector2(Size, Size), 34, TextAnchor.MiddleCenter, FontStyle.Bold);
+            icon.keycap = ControlIcons.Create(frame, key, 44f, font).gameObject.AddComponent<CanvasGroup>();
             icon.caption = UIFactory.Label(frame, font, captionText, new Vector2(0f, -Size / 2f - 22f), new Vector2(170f, 40f), 16);
             icon.caption.color = style.TextColor;
             return icon;
         }
 
-        protected void Show(string text, bool available, float shadeShare = 0f)
+        protected void Show(bool available, float remaining = 0f, float cooldown = 0f)
         {
+            // the icon pops and glows once when the ability is ready again
+            bool coolingDown = remaining > 0f;
+            if (wasCoolingDown && !coolingDown && available) readyPop = ReadyPopDuration;
+            wasCoolingDown = coolingDown;
             background.color = available ? backgroundColor : DisabledColor;
+            keycap.alpha = available ? 1f : 0.55f;
+            if (keycap.gameObject.activeSelf == coolingDown) keycap.gameObject.SetActive(!coolingDown);
             label.color = available ? textColor : Color.white;
-            label.text = text;
-            shade.fillAmount = shadeShare;
+            label.text = coolingDown ? Mathf.CeilToInt(remaining) + " s" : string.Empty;
+            shade.fillAmount = cooldown > 0f ? remaining / cooldown : 0f;
         }
-
-        protected void ShowWithCooldown(string key, bool available, float remaining, float cooldown) =>
-            Show(remaining > 0f ? Mathf.CeilToInt(remaining) + " s" : key, available, cooldown > 0f ? remaining / cooldown : 0f);
 
         internal void Place(int column, int row)
         {
@@ -85,6 +93,22 @@ namespace StayClose.Game.UI
                 Frame.gameObject.SetActive(shown);
             if (shown)
                 Refresh();
+            AnimateReady(shown);
+        }
+
+        private void AnimateReady(bool shown)
+        {
+            if (readyPop <= 0f)
+            {
+                if (Frame.localScale.x != 1f) Frame.localScale = Vector3.one;
+                return;
+            }
+            readyPop = shown ? readyPop - Time.unscaledDeltaTime : 0f;
+            float progress = 1f - Mathf.Clamp01(readyPop / ReadyPopDuration);
+            // up to 1.3 times bigger and back, with a bright flash at the start
+            float scale = 1f + 0.3f * Mathf.Sin(progress * Mathf.PI);
+            Frame.localScale = Vector3.one * scale;
+            if (shown) background.color = Color.Lerp(background.color, Color.white, 1f - progress);
         }
 
         private static Sprite CreateCircleSprite(float holeRadius)

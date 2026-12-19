@@ -165,11 +165,10 @@ namespace StayClose.Game.Interaction
         {
             used = true;
             StartCoroutine(SnapJaws());
+            AudioController.Instance?.PlayTrap(transform.position);
 
             if (hunter != null)
                 hunter.HearTrap(transform.position);
-
-            Debug.Log("Trap triggered.", this);
         }
 
         private IEnumerator SnapJaws()

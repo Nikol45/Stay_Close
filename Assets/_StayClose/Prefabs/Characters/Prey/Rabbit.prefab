@@ -137,6 +137,11 @@ MonoBehaviour:
   animator: {fileID: 8875415579435256714}
   burrowDangerRadius: 5
   burrowEmergeDuration: 0.6
+  catchCalls:
+    clips:
+    - {fileID: 8300000, guid: 0509c3949cbf943499c432517bb39d43, type: 3}
+    - {fileID: 8300000, guid: e364cfd2ef1001d438d3132d1c913036, type: 3}
+  catchPitch: 0.75
 --- !u!114 &6531226115100409290
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -18,8 +18,33 @@ namespace StayClose.Game.UI
 
         public static Font FindFont(Object context)
         {
-            return SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, context, out InventoryPanel inventory)
-                ? inventory.UIFont : null;
+            if (SceneReferences.TryFindUnique(SceneReferences.InventoryPanelTag, context, out InventoryPanel inventory)
+                && inventory.UIFont != null)
+                return inventory.UIFont;
+            return UIFonts.Regular;
+        }
+
+        internal static readonly Color TrashIdleColor = new Color(1f, 1f, 1f, 0.55f);
+        internal static readonly Color TrashReadyColor = new Color(1f, 1f, 1f, 0.95f);
+        internal static readonly Color TrashHoverColor = new Color(0.95f, 0.45f, 0.35f, 1f);
+
+        // a bin in the bottom right corner of an inventory window, dragged items dropped on it are thrown away
+        internal static RectTransform TrashBin(Transform parent, Color frame)
+        {
+            RectTransform bin = Box("Trash", parent, Vector2.zero, new Vector2(44f, 44f), frame);
+            bin.anchorMin = bin.anchorMax = bin.pivot = new Vector2(1f, 0f);
+            bin.anchoredPosition = new Vector2(-10f, 10f);
+            Image icon = Box("Icon", bin, Vector2.zero, new Vector2(30f, 30f), TrashIdleColor, false).GetComponent<Image>();
+            icon.sprite = Resources.Load<Sprite>("UI/Trash");
+            icon.preserveAspect = true;
+            return bin;
+        }
+
+        internal static void SetTrashState(RectTransform bin, bool dragging, bool hovered)
+        {
+            if (bin == null) return;
+            Image icon = bin.Find("Icon")?.GetComponent<Image>();
+            if (icon != null) icon.color = hovered ? TrashHoverColor : dragging ? TrashReadyColor : TrashIdleColor;
         }
 
         public static RectTransform Box(string name, Transform parent, Vector2 position, Vector2 size, Color color, bool raycastTarget = true)
@@ -69,9 +94,15 @@ namespace StayClose.Game.UI
             var root = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
             root.transform.SetParent(parent, false);
             var label = root.GetComponent<Text>();
-            label.font = font;
+            Font styledFont = style switch
+            {
+                FontStyle.Bold => UIFonts.Bold,
+                FontStyle.Italic => UIFonts.Italic,
+                _ => null
+            };
+            label.font = styledFont != null ? styledFont : (font != null ? font : UIFonts.Regular);
+            label.fontStyle = styledFont != null ? FontStyle.Normal : style;
             label.fontSize = fontSize;
-            label.fontStyle = style;
             label.alignment = alignment;
             label.color = TextColor;
             label.raycastTarget = false;
@@ -87,7 +118,7 @@ namespace StayClose.Game.UI
             RectTransform rect = Box(text, parent, position, size, color ?? ButtonColor);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.GetComponent<Image>();
-            Label(rect, font, text, Vector2.zero, size - new Vector2(10, 2), fontSize);
+            Label(rect, UIFonts.Heading != null ? UIFonts.Heading : font, text, Vector2.zero, size - new Vector2(10, 2), fontSize);
             button.onClick.AddListener(onClick);
             return button;
         }

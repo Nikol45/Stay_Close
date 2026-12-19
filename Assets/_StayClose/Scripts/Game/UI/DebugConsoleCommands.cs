@@ -52,12 +52,12 @@ namespace StayClose.Game.UI
             new Command("clear-items", "items", "/clear-items <inventory | storage>", "Vyprázdni zvolený kontajner.", "inventory storage"),
             new Command("drop", "items", "/drop <predmet> [počet = 1]", "Vytvorí loot na zemi pred matkou.", "@items", "1 2 5 11"),
             new Command("freshness", "items", "/freshness <predmet> <0-100%> [inventory | storage]", "Nastaví čerstvosť vybraného druhu v kontajneri.", "@food", "5% 25% 50% 90% 100%", "inventory storage"),
-            new Command("day", "time", "/day <1 | 4 | 7 | 10>", "Pripraví týždeň 1 až 4 podľa interného čísla.", "1 4 7 10"),
+            new Command("week", "time", "/week <1 | 2 | 3 | 4>", "Pripraví 1. až 4. týždeň.", "1 2 3 4"),
             new Command("time", "time", "/time <HH:MM>", "Nastaví hodinu a svetlo.", "06:00 12:00 18:00 22:00"),
             new Command("advance", "time", "/advance <trvanie>", "Posunie herný čas so započítaním potrieb a kazenia.", "10m 30m 1h 3h 24h"),
             new Command("clock", "time", "/clock <freeze | resume>", "Zastaví alebo obnoví herné hodiny.", "freeze resume"),
             new Command("tp", "travel", "/tp <cieľ>", "Home je pred brlohom, hunter je pri poľovníkovi a log je na brehu pred kmeňom. Back vráti predošlú pozíciu.", "back coop cub home hunter log pond"),
-            new Command("set", "time", "/set <day | time | advance | clock | stats | refill | freeze | upgrade>", "Nastaví týždeň, čas, potreby alebo vylepšenia.", "cub fox", "@stats", "0 15 20 50 100"),
+            new Command("set", "time", "/set <week | time | advance | clock | stats | refill | freeze | upgrade>", "Nastaví týždeň, čas, potreby alebo vylepšenia.", "cub fox", "@stats", "0 15 20 50 100"),
             new Command("items", "items", "/items <give | take | drop | freshness | clear | storage>", "Nástroje pre inventár, loot a sklad."),
             new Command("ai", "hunting", "/ai <hunter | alarm | trap>", "Nástroje pre poľovníka, poplach a pasce."),
             new Command("debug", "debug", "/debug <status | inspect | show | fly | fail>", "Diagnostika a testovanie zlyhania."),
@@ -72,7 +72,7 @@ namespace StayClose.Game.UI
             new Command("storage", "den", "/storage <cooling | size> <hodnota>", "Nastaví chladenie alebo kapacitu skladu.", "cooling size", "@storage"),
             new Command("upgrade", "den", "/upgrade <vylepšenie>", "Sprístupní vybrané vylepšenie.", "cooled-storage endurance larger-storage longer-leap quiet-step soft-bed"),
             new Command("story", "story", "/story <steal | storm | bridge | ending>", "Spustí vybranú časť príbehu."),
-            new Command("bridge", "story", "/bridge <start | midpoint | drop | jump>", "Pripraví polohu a stav pre vybranú fázu kmeňa.", "drop jump midpoint start"),
+            new Command("bridge", "story", "/bridge <start | midpoint | drop | jump>", "Start presunie obe líšky na breh počas búrky. Ostatné voľby spustia vybranú fázu prechodu.", "drop jump midpoint start"),
             new Command("ending", "story", "/ending play", "Spustí záverečnú rozlúčku.", "play"),
             new Command("checkpoint", "save", "/checkpoint <save | load>", "Uloží alebo obnoví samostatný debug checkpoint.", "load save"),
             new Command("fail", "save", "/fail <fox | cub>", "Spustí zlyhanie pre vybranú postavu.", "cub fox"),
@@ -87,7 +87,7 @@ namespace StayClose.Game.UI
 
         private static string[] Subcommands(string group) => group switch
         {
-            "set" => Split("day time advance clock stats refill freeze upgrade"),
+            "set" => Split("week time advance clock stats refill freeze upgrade"),
             "items" => Split("give take drop freshness clear storage"),
             "ai" => Split("hunter alarm trap"),
             "debug" => Split("status inspect show fly fail"),
@@ -209,7 +209,7 @@ namespace StayClose.Game.UI
             query = query.Trim().ToLowerInvariant();
             if (query.Length == 0)
             {
-                var overview = new StringBuilder("NÁPOVEDA\n/set day 10   Nastav 4. týždeň\n/set time 22:00   Nastav čas\n/story steal   Začni pri krádeži mäsa\n\n");
+                var overview = new StringBuilder("NÁPOVEDA\n/set week 4   Nastav 4. týždeň\n/set time 22:00   Nastav čas\n/story steal   Začni pri krádeži mäsa\n\n");
                 foreach (var topic in Topics)
                     overview.AppendLine($"/help {topic.Id}   {topic.Title}");
                 return overview.Append("/help all   Všetky príkazy\n/help /tp   Detail príkazu").ToString();

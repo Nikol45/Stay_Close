@@ -21,11 +21,37 @@ namespace StayClose.Game.Story
     public class StoryController : MonoBehaviour
     {
         private const string OpeningEventId = "DenOpening";
+        internal const string FirstHuntTask = "Week1_CatchPrey";
+        internal const string CabinTask = "Week3_FindCabin";
+        internal const string CabinCallStep = "CabinGuideCubCalled";
+        internal const string HuntAimStep = "GuideHuntAim";
+        internal const string HuntWheelStep = "GuideHuntWheel";
+        internal const string HuntReleasePrompt = "GuideHuntReleasePrompt";
+        internal const string HuntReleaseStep = "GuideHuntManualRelease";
+        internal const string HuntCancelStep = "GuideHuntCancel";
+        internal const string HuntHideStep = "GuideHuntHideInGrass";
+        internal const string FeedCubTask = "Week2_FeedCub";
+        internal const string FeedCubHuntStep = "Week2_FeedCub_Hunted";
+        internal const string UpgradeDenTask = "Week2_UpgradeDen";
+        private const string CubDrankEventId = "CubFirstPondVisit";
+        // a minute after the hunt steps without a catch, a scent reminder appears once for a few seconds
+        private const float ScentHintDelay = 60f;
+        private const float ScentHintDuration = 5f;
+        private const float ScentHintUsedDuration = 1.2f;
+        private float scentHintAt = float.PositiveInfinity;
+        private float scentHintUntil = float.NegativeInfinity;
+        private bool scentHintShown;
+        internal bool ShowsScentHint => Time.time < scentHintUntil && CurrentObjective?.Id == FirstHuntTask;
+        internal bool ScentHintUsed { get; private set; }
+        internal float ObjectiveRevealTime => objectiveRevealAt;
+
         private const string FirstHuntEventId = "FirstSuccessfulHunt";
         private const string ChickenStolenEventId = "ChickenStolen";
-        private const int ChickenTheftDay = 7;
+        private const int ChickenTheftWeek = 3;
+        private const string EarlyChickenTheftPrefix = "ChickenStolenInWeek";
+        private const float ObjectiveRevealDelay = 1f;
 
-        [SerializeField] private DayData[] days = new DayData[0];
+        [SerializeField] private WeekData[] weeks = new WeekData[0];
         [SerializeField, TextArea] private string sleepMessage = "Všetky úlohy sú splnené. Môžeš sa ísť vyspať.";
 
         [Header("Opening")]
@@ -40,54 +66,82 @@ namespace StayClose.Game.Story
 
         private readonly HashSet<string> completedEvents = new HashSet<string>();
         private readonly HashSet<string> completedObjectives = new HashSet<string>();
-        private DayProgression dayProgression;
-        private DayTransitionScreen storyScreen;
+        private WeekProgression weekProgression;
+        private DenController den;
+        private GameInput gameInput;
+        private WeekTransitionScreen storyScreen;
         private GameController gameController;
         private PlayerController playerMovement;
         private PlayerScent playerScent;
         private PlayerInventory playerInventory;
         private HunterLoot hunterLoot;
+        private StormJourney storm;
         private CubController cub;
         private CubCare cubCare;
         private DenUpgrades denUpgrades;
         private SaveManager saveManager;
+        private WeekTask pendingStockTask;
+        private readonly WeekTask coopEscapeObjective = new("CoopEscape", "Prejdi cez bráničku, keď si sa tam bugol.");
+        private bool coopEscapeActive;
+        internal WeekTask HudObjective => coopEscapeActive ? coopEscapeObjective : CurrentObjective;
 
         public event Action ProgressChanged;
+        public event Action<string> ObjectiveCompleted;
         public event Action<string> SubtitleRequested;
+        // An infinite deadline means the first movement input has not arrived yet.
+        private float objectiveRevealAt = float.PositiveInfinity;
+        internal bool HidesObjective => (den != null && den.IsSleeping) || (!coopEscapeActive && Time.time < objectiveRevealAt);
 
-        public int CurrentDay => dayProgression != null ? dayProgression.GetCurrentDay() : 1;
+        public int CurrentWeek => weekProgression != null ? weekProgression.GetCurrentWeek() : 1;
 
         public string SleepMessage => sleepMessage;
+        internal int StoredFoodCount => den != null ? den.CountStoredFood() : 0;
 
-        public DayTask CurrentObjective
+        // pieces of food the current week asks to keep in the storage before sleeping
+        internal int RequiredStoredFood
         {
             get
             {
-                DayData day = CurrentDayData;
-                if (day == null)
+                WeekData week = CurrentWeekData;
+                if (week == null) return 0;
+                foreach (WeekTask task in week.Tasks)
+                    if (task != null && task.Goal == TaskGoal.StockDen) return task.RequiredFood;
+                return 0;
+            }
+        }
+
+        public WeekTask CurrentObjective
+        {
+            get
+            {
+                WeekData week = CurrentWeekData;
+                if (week == null)
                     return null;
 
-                foreach (DayTask task in day.Tasks)
+                foreach (WeekTask task in week.Tasks)
                 {
-                    if (task != null && !completedObjectives.Contains(task.Id))
-                        return task;
+                    if (task == null) continue;
+                    bool complete = task.Goal == TaskGoal.StockDen
+                        ? den == null || StoredFoodCount >= task.RequiredFood
+                        : completedObjectives.Contains(task.Id);
+                    if (!complete) return task;
                 }
 
                 return null;
             }
         }
 
-        public bool CanSleep => CurrentDayData != null && CurrentObjective == null
-            && dayProgression != null && dayProgression.CanEndDay();
+        public bool CanSleep => CurrentWeekData != null && CurrentObjective == null
+            && weekProgression != null && weekProgression.CanEndWeek();
 
-        private DayData CurrentDayData
+        private WeekData CurrentWeekData
         {
             get
             {
-                foreach (DayData day in days)
+                foreach (WeekData week in weeks)
                 {
-                    if (day != null && day.Day == CurrentDay)
-                        return day;
+                    if (week != null && week.Week == CurrentWeek)
+                        return week;
                 }
 
                 return null;
@@ -96,22 +150,38 @@ namespace StayClose.Game.Story
 
         private void Awake()
         {
-            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression);
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out weekProgression);
+            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             hunterLoot = FindFirstObjectByType<HunterLoot>();
+            storm = FindFirstObjectByType<StormJourney>();
         }
 
         private IEnumerator Start()
         {
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out storyScreen, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
+            if (gameController != null) gameInput = gameController.GetComponent<GameInput>();
             FindTaskSources();
 
+            // the opening text appears right away, while the fox is still waking up
             yield return null;
-            if (storyScreen != null && storyScreen.TryGetComponent(out DenController den))
-                yield return new WaitWhile(() => den.IsSleeping);
 
             if (TryCompleteEvent(OpeningEventId) && storyScreen != null)
                 storyScreen.TryShowOpening(openingPages);
+        }
+
+        private void DeferObjectiveReveal() => objectiveRevealAt = float.PositiveInfinity;
+
+        private void UpdateObjectiveReveal()
+        {
+            if (!float.IsPositiveInfinity(objectiveRevealAt) || !completedEvents.Contains(OpeningEventId)
+                || (den != null && den.IsSleeping) || (storyScreen != null && storyScreen.IsOpen)
+                || (gameInput != null && !gameInput.GameplayEnabled)
+                || (playerMovement != null && playerMovement.IsMovementLocked) || Time.timeScale <= 0f)
+                return;
+
+            if (GameInput.ReadMovement() != Vector2.zero)
+                objectiveRevealAt = Time.time + ObjectiveRevealDelay;
         }
 
         private void FindTaskSources()
@@ -133,20 +203,25 @@ namespace StayClose.Game.Story
             if (cubCare != null)
             {
                 cubCare.Fed += HandleCubFed;
+                cubCare.Drank += HandleCubDrank;
                 cubCare.NursedToFull += HandleCubNursed;
             }
+            if (denUpgrades != null)
+                denUpgrades.Built += HandleDenUpgradeBuilt;
         }
 
         private void OnEnable()
         {
-            if (dayProgression != null)
-                dayProgression.DayStarted += HandleDayStarted;
+            if (weekProgression != null)
+                weekProgression.WeekStarted += HandleWeekStarted;
+            if (den != null) den.WokeUp += DeferObjectiveReveal;
         }
 
         private void OnDisable()
         {
-            if (dayProgression != null)
-                dayProgression.DayStarted -= HandleDayStarted;
+            if (weekProgression != null)
+                weekProgression.WeekStarted -= HandleWeekStarted;
+            if (den != null) den.WokeUp -= DeferObjectiveReveal;
         }
 
         private void OnDestroy()
@@ -156,20 +231,71 @@ namespace StayClose.Game.Story
             if (cubCare != null)
             {
                 cubCare.Fed -= HandleCubFed;
+                cubCare.Drank -= HandleCubDrank;
                 cubCare.NursedToFull -= HandleCubNursed;
             }
+            if (denUpgrades != null)
+                denUpgrades.Built -= HandleDenUpgradeBuilt;
         }
 
         private void Update()
         {
-            DayTask task = CurrentObjective;
+            UpdateObjectiveReveal();
+            WeekTask task = CurrentObjective;
+            UpdateStockObjective(task);
+            if (task?.Id == CabinTask && CubIsFollowing)
+                completedEvents.Add(CabinCallStep);
+            // food carried in the mouth counts as the catch for the cub
+            if (task?.Id == FeedCubTask && playerInventory != null
+                && playerInventory.GetContainer().GetItems().Exists(item => item.IsFood()))
+                TryCompleteEvent(FeedCubHuntStep);
+            // hiding in tall grass counts as soon as the fox crouches there, not only after the catch
+            if (playerMovement != null && playerMovement.IsHiddenInGrass())
+                RecordHuntStep(HuntHideStep);
+            UpdateScentHint(task);
             if (task != null && IsGoalActive(task))
                 CompleteObjective(task.Id);
         }
 
-        private bool IsGoalActive(DayTask task)
+        private void UpdateScentHint(WeekTask task)
         {
-            if (task.Id == "Day1_FirstTripToPond")
+            if (scentHintShown)
+            {
+                // sniffing while the reminder is visible ticks it off, then it leaves a little sooner
+                if (!ScentHintUsed && ShowsScentHint && playerScent != null && playerScent.IsScentActive)
+                {
+                    ScentHintUsed = true;
+                    scentHintUntil = Time.time + ScentHintUsedDuration;
+                }
+                return;
+            }
+            if (task?.Id != FirstHuntTask || !completedEvents.Contains(HuntCancelStep) || HidesObjective)
+                return;
+            if (float.IsPositiveInfinity(scentHintAt))
+                scentHintAt = Time.time + ScentHintDelay;
+            if (Time.time < scentHintAt)
+                return;
+
+            scentHintShown = true;
+            scentHintUntil = Time.time + ScentHintDuration;
+        }
+
+        private void UpdateStockObjective(WeekTask current)
+        {
+            WeekTask stockTask = current?.Goal == TaskGoal.StockDen ? current : null;
+            if (stockTask == pendingStockTask) return;
+
+            WeekTask previousStockTask = pendingStockTask;
+            pendingStockTask = stockTask;
+            bool filled = previousStockTask != null && current == null;
+            if (filled) ObjectiveCompleted?.Invoke(previousStockTask.Title);
+            ProgressChanged?.Invoke();
+            if (filled && CanSleep) SubtitleRequested?.Invoke(sleepMessage);
+        }
+
+        private bool IsGoalActive(WeekTask task)
+        {
+            if (task.Id == "Week1_FirstTripToPond")
                 return IsEventCompleted("FirstPondVisit");
             if (task.Id == HunterLoot.StealObjectiveId)
                 return HunterLoot.IsFullyStolen(this);
@@ -189,7 +315,9 @@ namespace StayClose.Game.Story
 
         private void HandleSuccessfulHunt()
         {
-            if (CurrentDay != 1)
+            if (CurrentObjective?.Id == FeedCubTask)
+                TryCompleteEvent(FeedCubHuntStep);
+            if (CurrentWeek != 1)
                 return;
 
             TryCompleteEvent(FirstHuntEventId);
@@ -198,22 +326,105 @@ namespace StayClose.Game.Story
 
         internal void ReportChickenTheft()
         {
-            if (CurrentDay == ChickenTheftDay)
+            if (CurrentWeek == ChickenTheftWeek)
                 TryCompleteEvent(ChickenStolenEventId);
+            // a chicken taken in the first or second week makes the hunter cover the yard with a net the next week
+            else if (CurrentWeek < ChickenTheftWeek)
+                TryCompleteEvent(EarlyChickenTheftPrefix + CurrentWeek);
+        }
+
+        // True when a chicken was stolen in an earlier week and the fox survived until the save kept it.
+        internal bool ChickenStolenInEarlierWeek()
+        {
+            foreach (string eventId in completedEvents)
+            {
+                if (eventId.StartsWith(EarlyChickenTheftPrefix)
+                    && int.TryParse(eventId.Substring(EarlyChickenTheftPrefix.Length), out int week)
+                    && week < CurrentWeek)
+                    return true;
+            }
+            return false;
         }
 
         private void HandleCubFed() => CompleteGoal(TaskGoal.FeedCub);
+
+        private void HandleCubDrank()
+        {
+            if (CurrentObjective?.Goal != TaskGoal.CubDrink) return;
+            TryCompleteEvent(CubDrankEventId);
+            CompleteGoal(TaskGoal.CubDrink);
+        }
+
+        // any finished upgrade completes the task, a different one only earns a remark
+        private void HandleDenUpgradeBuilt(UpgradeData recipe)
+        {
+            WeekTask task = CurrentObjective;
+            if (task == null || task.Goal != TaskGoal.BuildDenUpgrade || recipe == null) return;
+            if (recipe.DenUpgrade != task.DenUpgrade)
+            {
+                // the HUD shows the remark under the finished task for a few seconds
+                string wanted = FindUpgradeName(task.DenUpgrade) ?? "To pravé vylepšenie";
+                objectiveRemark = recipe.DenUpgrade switch
+                {
+                    DenUpgradeType.SoftBed => $"{wanted} to síce nie je, ale aspoň sa nám bude mäkšie spať.",
+                    DenUpgradeType.CooledStorage => $"{wanted} to síce nie je, ale aspoň nám jedlo dlhšie vydrží čerstvé.",
+                    _ => $"{wanted} to síce nie je, ale aj {recipe.DisplayName} sa zíde."
+                };
+            }
+            CompleteGoal(TaskGoal.BuildDenUpgrade);
+            objectiveRemark = null;
+        }
+
+        private string objectiveRemark;
+
+        internal string TakeObjectiveRemark()
+        {
+            string remark = objectiveRemark;
+            objectiveRemark = null;
+            return remark;
+        }
+
+        internal string FindUpgradeName(DenUpgradeType upgrade)
+        {
+            if (denUpgrades == null) return null;
+            foreach (UpgradeData recipe in denUpgrades.Recipes)
+                if (recipe != null && recipe.DenUpgrade == upgrade)
+                    return recipe.DisplayName;
+            return null;
+        }
 
         private void HandleCubNursed() => CompleteGoal(TaskGoal.Nurse);
 
         private void CompleteGoal(TaskGoal goal)
         {
-            DayTask task = CurrentObjective;
+            WeekTask task = CurrentObjective;
             if (task != null && task.Goal == goal)
-                CompleteObjective(task.Id);
+                FinishObjective(task, task.Id);
+        }
+
+        internal DenUpgrades QuestDenUpgrades => denUpgrades;
+        internal bool CubIsFollowing => cub != null && cub.IsFollowing;
+        internal bool CubCameAlong => CubIsFollowing && playerMovement != null
+            && Vector3.Distance(cub.transform.position, playerMovement.transform.position) < 30f;
+        internal string CubCallRangeHint => cub != null ? cub.CallRangeHint : null;
+
+        internal bool IsFirstHuntActive => !HidesObjective && CurrentObjective?.Id == FirstHuntTask;
+
+        internal bool RecordHuntStep(string step)
+        {
+            if (!IsFirstHuntActive || !completedEvents.Add(step)) return false;
+            ProgressChanged?.Invoke();
+            return true;
         }
 
         public bool IsEventCompleted(string eventId) => completedEvents.Contains(eventId);
+
+        // in the first week only frogs live until every hunt step except the catch is done, or the hunt task itself
+        internal bool OnlyFrogsSpawn => CurrentWeek == 1 && !completedObjectives.Contains(FirstHuntTask) && !HuntStepsDone;
+
+        private bool HuntStepsDone => completedEvents.Contains(HuntAimStep) && completedEvents.Contains(HuntWheelStep)
+            && completedEvents.Contains(HuntReleaseStep) && completedEvents.Contains(HuntCancelStep)
+            && completedEvents.Contains(HuntHideStep);
 
         public bool TryCompleteEvent(string eventId, string subtitle = null)
         {
@@ -231,15 +442,34 @@ namespace StayClose.Game.Story
             return true;
         }
 
+        internal void SetCoopEscapeObjective(bool active, bool completed = false)
+        {
+            if (coopEscapeActive == active) return;
+            if (completed) ObjectiveCompleted?.Invoke(coopEscapeObjective.Title);
+            coopEscapeActive = active;
+            ProgressChanged?.Invoke();
+        }
+
+        // tasks waiting for the cub to drink ignore triggers and finish only through HandleCubDrank
         public void CompleteObjective(string objectiveId)
         {
-            DayTask current = CurrentObjective;
-            if (string.IsNullOrEmpty(objectiveId) || current == null || current.Id != objectiveId)
+            WeekTask current = CurrentObjective;
+            if (current == null || current.Goal == TaskGoal.CubDrink) return;
+            FinishObjective(current, objectiveId);
+        }
+
+        private void FinishObjective(WeekTask current, string objectiveId)
+        {
+            if (string.IsNullOrEmpty(objectiveId) || current == null || current.Id != objectiveId || current.Goal == TaskGoal.StockDen)
                 return;
 
             if (!completedObjectives.Add(objectiveId))
                 return;
 
+            // Show the original check mark even when the next task is the live storage goal.
+            WeekTask next = CurrentObjective;
+            pendingStockTask = next?.Goal == TaskGoal.StockDen ? next : null;
+            ObjectiveCompleted?.Invoke(current.Title);
             ProgressChanged?.Invoke();
 
             if (current.SavesProgress && saveManager != null)
@@ -254,12 +484,15 @@ namespace StayClose.Game.Story
             {
                 completedEvents = new List<string>(completedEvents),
                 completedObjectives = new List<string>(completedObjectives),
-                hunterLootPullProgress = hunterLoot != null ? hunterLoot.PullProgress : 0f
+                hunterLootPullProgress = hunterLoot != null ? hunterLoot.PullProgress : 0f,
+                hunterLootHunted = hunterLoot != null && hunterLoot.HuntedDuringTheft,
+                storm = storm != null ? storm.CaptureState() : null
             };
         }
 
         public void RestoreState(StorySaveData data, bool onRavine = false)
         {
+            coopEscapeActive = false;
             completedEvents.Clear();
             completedObjectives.Clear();
 
@@ -274,14 +507,19 @@ namespace StayClose.Game.Story
             if (onRavine)
                 StormJourney.RestoreRavineProgress(completedEvents, completedObjectives);
             completedEvents.Add(OpeningEventId);
+            objectiveRevealAt = Time.time;
 
             if (hunterLoot != null)
-                hunterLoot.RestorePullProgress(data?.hunterLootPullProgress ?? 0f);
+                hunterLoot.RestoreTheftState(data?.hunterLootPullProgress ?? 0f, data != null && data.hunterLootHunted);
+            if (storm != null) storm.RestoreState(data?.storm);
+            WeekTask current = CurrentObjective;
+            pendingStockTask = current?.Goal == TaskGoal.StockDen ? current : null;
             ProgressChanged?.Invoke();
         }
 
-        private void HandleDayStarted(int day)
+        private void HandleWeekStarted(int week)
         {
+            pendingStockTask = null;
             ProgressChanged?.Invoke();
         }
 

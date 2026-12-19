@@ -10,7 +10,7 @@ namespace StayClose.Game.UI
     {
         public static string Describe(SaveEntry entry)
         {
-            return Name(entry.Kind) + "\n" + DayProgression.WeekLabel(entry.Day) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
+            return Name(entry.Kind) + "\n" + WeekProgression.WeekLabel(entry.Week) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
         }
 
         public static string LoadWarning(SaveEntry entry)
@@ -37,7 +37,7 @@ namespace StayClose.Game.UI
             if (kind == SaveKind.Morning) return "Uloženie pri brlohu";
             if (kind == SaveKind.HunterCabin) return "Pri chatke poľovníka";
             if (kind == SaveKind.LootTheft) return "Začiatok krádeže úlovku";
-            if (kind == SaveKind.LootFirstPortion) return "Po ukradnutí 1. porcie úlovku";
+            if (kind == SaveKind.LootFirstPortion) return "Koniec krádeže 1. porcie úlovku";
             if (kind == SaveKind.LootStolen) return "Po ukradnutí celého úlovku";
             if (kind == SaveKind.Recovery) return "Stav pred posledným načítaním";
             return "Uloženie";

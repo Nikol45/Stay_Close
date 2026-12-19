@@ -1,0 +1,19 @@
+fileFormatVersion: 2
+guid: 5e05ee8d6cbb44b1bab69d69ecbf0e38
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  use2xBehaviour: 0
+  fontNames: []
+  fallbackFontReferences:
+  - {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  customCharacters:
+  fontRenderingMode: 0
+  userData:
+  assetBundleName:
+  assetBundleVariant:

@@ -11,7 +11,7 @@ namespace StayClose.Game.Save
     public class SaveData
     {
         // 3 pridala mlada, 4 vylepsenia matky
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         public int version = CurrentVersion;
         public long savedAtUtcTicks;
@@ -20,6 +20,8 @@ namespace StayClose.Game.Save
         public ClockSaveData clock;
         public PlayerStatsSaveData playerStats;
         public PlayerMovementSaveData playerMovement;
+        public float playerScentCooldown;
+        public float cubDistractionCooldown;
         public RavineCheckpoint ravineCheckpoint;
         public bool outsideDen;
         public PlayerStatsSaveData ravineEntryPlayerStats;
@@ -27,6 +29,8 @@ namespace StayClose.Game.Save
         public bool hasCub;
         public CubStatsSaveData cubStats;
         public CubMovementSaveData cubMovement;
+        // older saves have none (capacity 0), the cub then starts with an empty inventory
+        public ContainerSaveData cubInventory;
         // a scene can omit the inventory
         public bool hasInventory;
         public ContainerSaveData inventory;
@@ -64,11 +68,11 @@ namespace StayClose.Game.Save
     {
         public string Id { get; }
         public SaveKind Kind { get; }
-        public int Day { get; }
+        public int Week { get; }
         public float GameHour { get; }
         public long SavedAtUtcTicks { get; }
-        public SaveEntry(string id, SaveKind kind, int day, float hour, long ticks)
-        { Id = id; Kind = kind; Day = day; GameHour = hour; SavedAtUtcTicks = ticks; }
+        public SaveEntry(string id, SaveKind kind, int week, float hour, long ticks)
+        { Id = id; Kind = kind; Week = week; GameHour = hour; SavedAtUtcTicks = ticks; }
     }
 
     [Serializable]
@@ -104,10 +108,13 @@ namespace StayClose.Game.Save
         public Quaternion rotation;
     }
 
+    public enum CubFollowSaveMode { Unspecified, Waiting, Following }
+
     [Serializable]
     public class CubMovementSaveData
     {
         public CubStage stage;
+        public CubFollowSaveMode followMode;
         public Vector3 position;
         public Quaternion rotation;
     }
@@ -121,7 +128,7 @@ namespace StayClose.Game.Save
     public class PlayerUpgradesSaveData
     {
         public int availablePoints;
-        public int lastRewardedDay;
+        public int lastRewardedWeek;
         public List<PlayerUpgradeType> unlocked = new List<PlayerUpgradeType>();
     }
 
@@ -217,9 +224,18 @@ namespace StayClose.Game.Save
         public Vector3 lastKnownPosition;
         public int patrolIndex;
         public float restTime;
+        public float restPhaseLength;
+        public float guardTime;
+        public float age;
+        public float inspectionTime;
+        public float suspicion;
+        public bool searchingForPlayer;
         public int pendingThefts;
         public bool lootStolen;
+        public bool lootCheckPending;
+        public Vector3 lootCheckPosition;
         public List<int> missingChickens = new List<int>();
+        public int chickenSlots;
     }
 
     [Serializable]
@@ -246,7 +262,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class ProgressSaveData
     {
-        public int currentDay;
+        public int currentWeek;
     }
 
     [Serializable]
@@ -255,6 +271,16 @@ namespace StayClose.Game.Save
         public List<string> completedEvents = new List<string>();
         public List<string> completedObjectives = new List<string>();
         public float hunterLootPullProgress;
+        // the hunter chased the fox while she was stealing the first portion
+        public bool hunterLootHunted;
+        public StormSaveData storm;
+    }
+
+    [Serializable]
+    public class StormSaveData
+    {
+        public float eveningTime;
+        public float stormTime;
     }
 
     [Serializable]

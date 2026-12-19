@@ -174,6 +174,20 @@ namespace StayClose.Game.Inventory
             return true;
         }
 
+        // Moves up to quantity pieces of one slot, the oldest first, as many as fit into the target.
+        public bool TryTransferFitting(ItemContainer target, int index, int quantity, out ItemInstance moved)
+        {
+            moved = null;
+            if (target == null || target == this || index < 0 || index >= slots.Length) return false;
+            var pieces = GetSelection(index, Math.Min(quantity, slots[index].Count));
+            if (pieces == null) return false;
+            while (pieces.Count > 0 && !target.CanAdd(pieces))
+                pieces.RemoveAt(pieces.Count - 1);
+            if (pieces.Count == 0 || !TryTransferItemsTo(target, pieces)) return false;
+            moved = pieces[0];
+            return true;
+        }
+
         public bool TryTransferTo(ItemContainer target, int index, int quantity) =>
             target != null && target != this && TryTransferItemsTo(target, GetSelection(index, quantity));
 

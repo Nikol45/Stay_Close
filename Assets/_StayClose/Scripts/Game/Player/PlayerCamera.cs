@@ -254,7 +254,7 @@ namespace StayClose.Game.Player
 
                 Vector2 look = GameInput.ReadCameraLook();
                 UpdateVerticalLook(look.y);
-                yaw = Mathf.Repeat(yaw + look.x * horizontalSensitivity, 360f);
+                yaw = Mathf.Repeat(yaw + look.x * horizontalSensitivity * GameSettings.MouseSensitivity, 360f);
                 lookingBack = !firstPerson && GameInput.IsLookBackHeld();
             }
 
@@ -279,11 +279,38 @@ namespace StayClose.Game.Player
             RestoreBody();
         }
 
+        private float shakeStrength, shakeTime, shakeDuration;
+
+        // Short jolt of the view, for example after a hit.
+        internal void Shake(float strength, float duration)
+        {
+            float remaining = shakeDuration > 0f ? shakeStrength * shakeTime / shakeDuration : 0f;
+            if (strength < remaining) return;
+            shakeStrength = strength;
+            shakeDuration = shakeTime = Mathf.Max(0.05f, duration);
+        }
+
+        private void ApplyShake()
+        {
+            if (shakeTime <= 0f) return;
+            shakeTime -= Time.deltaTime;
+            float fade = Mathf.Clamp01(shakeTime / shakeDuration);
+            float amount = shakeStrength * fade * fade;
+            transform.position += Random.insideUnitSphere * amount;
+            transform.rotation = Quaternion.Euler(Random.Range(-1f, 1f) * amount * 12f,
+                Random.Range(-1f, 1f) * amount * 12f, 0f) * transform.rotation;
+        }
+
         private void LateUpdate()
         {
             if (storyView || introView || target == null || Time.deltaTime <= 0f)
                 return;
+            LateUpdateFollow();
+            ApplyShake();
+        }
 
+        private void LateUpdateFollow()
+        {
             viewCamera.fieldOfView = firstPerson ? firstPersonFieldOfView : originalFieldOfView;
             viewCamera.nearClipPlane = firstPerson ? Mathf.Min(originalNearClip, 0.03f) : originalNearClip;
             if (firstPerson)
@@ -310,7 +337,7 @@ namespace StayClose.Game.Player
         {
             float lower = firstPerson ? firstPersonMinPitch : minPitch;
             float upper = firstPerson ? firstPersonMaxPitch : maxPitch;
-            pitch = Mathf.Clamp(pitch - mouseInput * verticalSensitivity, lower, upper);
+            pitch = Mathf.Clamp(pitch - mouseInput * verticalSensitivity * GameSettings.MouseSensitivity, lower, upper);
         }
 
         private void FollowFirstPerson()

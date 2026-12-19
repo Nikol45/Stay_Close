@@ -30,7 +30,7 @@ namespace StayClose.Game.UI
         private CanvasGroup group;
         private CanvasGroup itemGroup;
         private readonly RectTransform[] rows = new RectTransform[BaseHintCount + 2];
-        private readonly Text[] keys = new Text[BaseHintCount + 2];
+        private readonly RectTransform[] keySlots = new RectTransform[BaseHintCount + 2];
         private readonly Text[] descriptions = new Text[BaseHintCount + 2];
         private float itemTime;
         private int selectedCount;
@@ -43,7 +43,7 @@ namespace StayClose.Game.UI
         {
             if (root == null || group == null || itemGroup == null) return false;
             for (int i = 0; i < rows.Length; i++)
-                if (rows[i] == null || keys[i] == null || descriptions[i] == null) return false;
+                if (rows[i] == null || keySlots[i] == null || descriptions[i] == null) return false;
             return true;
         }
 
@@ -84,10 +84,10 @@ namespace StayClose.Game.UI
             itemGroup.alpha = 0;
             for (int i = 0; i < rows.Length; i++)
                 CreateHint(i, i < BaseHintCount ? root : itemRoot);
-            keys[EatHintIndex].text = "F";
+            SetShortcut(EatHintIndex, "F / MouseLeft");
             descriptions[EatHintIndex].text = "Zjesť";
             rows[EatHintIndex].anchoredPosition = new Vector2(-columnSpacing, 0);
-            keys[DropHintIndex].text = "G";
+            SetShortcut(DropHintIndex, "G");
             descriptions[DropHintIndex].text = "Položiť";
             rows[DropHintIndex].anchoredPosition = Vector2.zero;
             RefreshSelection(false);
@@ -101,24 +101,18 @@ namespace StayClose.Game.UI
             rows[index].anchorMin = rows[index].anchorMax = new Vector2(1, 0);
             rows[index].pivot = new Vector2(1, 0);
             rows[index].sizeDelta = new Vector2(260, 28);
-            keys[index] = Label(rows[index], "Key", new Vector2(-90, 0), new Vector2(80, 28), 13);
-            var badge = new GameObject("Badge", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            badge.transform.SetParent(rows[index], false);
-            var rect = (RectTransform)badge.transform;
-            rect.anchoredPosition = keys[index].rectTransform.anchoredPosition;
-            rect.sizeDelta = keys[index].rectTransform.sizeDelta;
-            badge.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.05f, 0.7f);
-            badge.GetComponent<Image>().raycastTarget = false;
-            rect.SetAsFirstSibling();
-            descriptions[index] = Label(rows[index], "Action", new Vector2(44, 0), new Vector2(172, 28), 16);
+            keySlots[index] = new GameObject("Keys", typeof(RectTransform)).GetComponent<RectTransform>();
+            keySlots[index].SetParent(rows[index], false);
+            keySlots[index].anchoredPosition = new Vector2(-76f, 0f);
+            descriptions[index] = Label(rows[index], "Action", new Vector2(54, 0), new Vector2(148, 28), 16, panel.UIFont);
             descriptions[index].alignment = TextAnchor.MiddleLeft;
         }
 
-        private Text Label(Transform parent, string name, Vector2 position, Vector2 size, int fontSize)
+        private Text Label(Transform parent, string name, Vector2 position, Vector2 size, int fontSize, Font font)
         {
             var label = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text)).GetComponent<Text>();
             label.transform.SetParent(parent, false);
-            label.font = panel.UIFont;
+            label.font = font;
             label.fontSize = fontSize;
             label.color = new Color(0.94f, 0.92f, 0.84f);
             label.alignment = TextAnchor.MiddleCenter;
@@ -178,13 +172,14 @@ namespace StayClose.Game.UI
             itemTime = Mathf.Max(0f, itemTime - Time.deltaTime);
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
-            string content = aiming ? "MB2|Lovecký skok\nMB1|Zrušiť\nKoliesko|Vzdialenosť"
-                : canUseItems ? "WASD|Pohyb\nMyš|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nMedzerník|Skok\nV|Pohľad\nTab|Inventár\nMB2|Lovecký skok\nX|Pohľad dozadu"
+            string content = aiming ? "MouseRight|Lovecký skok\nMouseLeft|Zrušiť\nMouseWheel|Vzdialenosť"
+                : canUseItems ? "W A S D|Pohyb\nMouseMove|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nSpace|Skok\nV|Pohľad\nTab|Inventár\nMouseRight|Lovecký skok\nX|Pohľad dozadu"
                 : string.Empty;
             SetContent(content, aiming);
             float fade = Time.deltaTime / Mathf.Max(0.01f, fadeDuration);
             group.alpha = Mathf.MoveTowards(group.alpha, string.IsNullOrEmpty(content) ? 0 : 1, fade);
-            bool showItem = canUseItems && !aiming && itemTime > 0 && selectedCount > 0;
+            // eat and drop work only while the bar is enlarged, so their hints show only then
+            bool showItem = canUseItems && !aiming && itemTime > 0 && selectedCount > 0 && inventory.IsBarExpanded;
             rows[EatHintIndex].gameObject.SetActive(container.GetOldestFood(inventory.SelectedSlot) != null);
             itemGroup.alpha = selectedCount == 0 ? 0f
                 : Mathf.MoveTowards(itemGroup.alpha, showItem ? 1 : 0, fade);
@@ -200,13 +195,24 @@ namespace StayClose.Game.UI
                 rows[i].gameObject.SetActive(i < lines.Length);
                 if (i >= lines.Length) continue;
                 string[] parts = lines[i].Split('|');
-                keys[i].text = parts[0];
+                SetShortcut(i, parts[0]);
                 descriptions[i].text = parts[1];
                 int row = aiming || i < 5 ? i : i - 5;
                 int rowCount = aiming ? lines.Length : 5;
                 float x = !aiming && i < 5 ? -columnSpacing : 0;
                 rows[i].anchoredPosition = new Vector2(x, (rowCount - 1 - row) * 32);
             }
+        }
+
+        private void SetShortcut(int index, string shortcut)
+        {
+            RectTransform slot = keySlots[index];
+            foreach (Transform child in slot)
+            {
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+            ControlIcons.CreateShortcut(slot, shortcut, 20f, panel.UIFont);
         }
 
         private void Unsubscribe()

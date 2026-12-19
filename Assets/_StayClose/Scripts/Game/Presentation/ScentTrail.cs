@@ -11,7 +11,7 @@ namespace StayClose.Game.Presentation
         private const int PointCount = 48;
         private const float MaximumLength = 14f;
         private const float HoverHeight = 0.3f;
-        private const float SwayWidth = 0.45f;
+        private const float SwayWidth = 0.36f;
         private const float SwayLength = 5.5f;
         private const float SwaySpeed = 0.12f;
         private const float FollowSpeed = 8f;
@@ -47,13 +47,13 @@ namespace StayClose.Game.Presentation
             var gradient = new Gradient();
             gradient.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.7f, 0.8f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.04f), new GradientAlphaKey(0.7f, 0.8f), new GradientAlphaKey(0f, 1f) });
             return gradient;
         }
 
-        public void Show(Vector3 origin, PreyController prey, float alpha, float deltaTime)
+        public void Show(Vector3 origin, PreyController prey, float startDistance, float alpha, float deltaTime)
         {
-            PlanPoints(origin, prey.transform.position);
+            PlanPoints(origin, prey.transform.position, startDistance);
             float blend = line.enabled ? 1f - Mathf.Exp(-FollowSpeed * deltaTime) : 1f;
             for (int i = 0; i < PointCount; i++)
                 shown[i] = Vector3.Lerp(shown[i], points[i], blend);
@@ -66,18 +66,20 @@ namespace StayClose.Game.Presentation
 
         public void Hide() => line.enabled = false;
 
-        private void PlanPoints(Vector3 origin, Vector3 target)
+        private void PlanPoints(Vector3 origin, Vector3 target, float startDistance)
         {
             Vector3[] corners = FindPath(origin, target);
             float length = 0f;
             for (int i = 1; i < corners.Length; i++)
                 length += Vector3.Distance(corners[i - 1], corners[i]);
-            length = Mathf.Min(length, MaximumLength);
+            float end = Mathf.Min(length, MaximumLength);
+            // the path leaves straight from the middle of the fox, the visible part starts a little further
+            float start = Mathf.Min(startDistance, end);
 
             for (int i = 0; i < PointCount; i++)
-                points[i] = PointAlong(corners, length * i / (PointCount - 1));
+                points[i] = PointAlong(corners, Mathf.Lerp(start, end, i / (PointCount - 1f)));
             SmoothCorners();
-            AddSway(length);
+            AddSway(end - start);
         }
 
         private Vector3[] FindPath(Vector3 origin, Vector3 target)

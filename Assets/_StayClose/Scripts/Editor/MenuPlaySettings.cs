@@ -12,7 +12,7 @@ namespace StayClose.Editor
     public static class MenuPlaySettings
     {
         public const string MainMenuPath = "Assets/_StayClose/Scenes/Menus/MainMenu.unity";
-        public const string WorldPath = "Assets/_StayClose/Scenes/SharedWorld.unity";
+        public const string WorldPath = "Assets/_StayClose/Scenes/MainWorld.unity";
 
         static MenuPlaySettings()
         {
@@ -55,7 +55,7 @@ namespace StayClose.Editor
             if (firstScene != MenuPlaySettings.MainMenuPath || !hasWorldScene
                 || AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuPlaySettings.MainMenuPath) == null
                 || AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuPlaySettings.WorldPath) == null)
-                throw new BuildFailedException("Zoznam scén musí začínať MainMenu a obsahovať SharedWorld. Uprav Scene List v Build Profiles.");
+                throw new BuildFailedException("Zoznam scén musí začínať MainMenu a obsahovať MainWorld. Uprav Scene List v Build Profiles.");
         }
     }
 }

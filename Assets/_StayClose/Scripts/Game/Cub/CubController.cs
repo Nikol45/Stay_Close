@@ -4,7 +4,11 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Serialization;
+using StayClose.Game.Animals;
 using StayClose.Game.Core;
+using StayClose.Game.Den;
+using StayClose.Game.Hunter;
 using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
 using StayClose.Game.Player;
@@ -18,13 +22,15 @@ namespace StayClose.Game.Cub
     public class CubController : MonoBehaviour
     {
         [Tooltip("Pred tymto dnom je mlada novorodenec a prijima iba mlieko. Od neho je starsie a je pevnu potravu.")]
-        [SerializeField, Min(1)] private int olderFromDay = 4;
+        [SerializeField, Min(1)] private int olderFromWeek = 2;
         [Tooltip("Od tohto dna mlada chodi s matkou aj na vypravy.")]
-        [SerializeField, Min(1)] private int companionFromDay = 7;
+        [SerializeField, Min(1)] private int companionFromWeek = 3;
 
         [Header("Following")]
-        [SerializeField, Min(0f)] private float followCallRange = 8f;
-        [SerializeField, Min(0f)] private float hiddenCallRange = 30f;
+        [FormerlySerializedAs("followCallRange")]
+        [SerializeField, Min(0f)] private float denCallRange = 8f;
+        [FormerlySerializedAs("hiddenCallRange")]
+        [SerializeField, Min(0f)] private float outsideCallRange = 30f;
         [SerializeField, Min(0.5f)] private float followStartDistance = 1.8f;
         [SerializeField, Min(0.5f)] private float followStopDistance = 1.2f;
         [SerializeField, Min(0f)] private float followRunDistance = 5f;
@@ -45,10 +51,18 @@ namespace StayClose.Game.Cub
         [SerializeField, Range(0.2f, 1.5f)] private float maxJumpHeight = 0.9f;
         [SerializeField, Min(0.8f)] private float maxJumpDistance = 2f;
 
-        [Header("Growth")]
-        [SerializeField, Min(0.1f)] private float newbornScale = 1.17f;
-        [SerializeField, Min(0.1f)] private float waterTripsScale = 1.4f;
-        [SerializeField, Min(0.1f)] private float companionScale = 1.6f;
+        [Header("Chicken Theft")]
+        [Tooltip("Pounce length and height at a chicken in the open yard.")]
+        [SerializeField, Min(0.5f)] private float pounceDistance = 1.6f;
+        [SerializeField, Min(0.05f)] private float pounceHeight = 0.45f;
+        [Tooltip("Under the net over the yard the pounce stays short and low.")]
+        [SerializeField, Min(0.5f)] private float netPounceDistance = 1f;
+        [SerializeField, Min(0.05f)] private float netPounceHeight = 0.18f;
+        [SerializeField, Range(0f, 1f)] private float pounceSuccessChance = 0.7f;
+
+        // Cub height in percent of the mother's height for weeks 1 to 4. Kept in code, not in the Inspector,
+        // so an older value saved in the open scene cannot keep the cub too big.
+        private static readonly float[] WeekHeightPercent = { 45f, 60f, 70f, 80f };
 
         [Header("Swimming")]
         [Tooltip("How deep the cub's paws sink below the water surface while swimming.")]
@@ -62,10 +76,11 @@ namespace StayClose.Game.Cub
         [SerializeField, Min(0f)] private float headTiltCooldown = 60f;
 
         private CubStats stats;
-        private DayProgression dayProgression;
+        private WeekProgression weekProgression;
         private Animator animator;
         private PlayerStats mother;
         private PlayerController motherMovement;
+        private Transform motherModel;
         private GameInput input;
         private readonly RaycastHit[] sightHits = new RaycastHit[12];
         private readonly RaycastHit[] movementHits = new RaycastHit[16];
@@ -76,6 +91,7 @@ namespace StayClose.Game.Cub
         private bool hasHeadTilt;
         private Rigidbody body;
         private CapsuleCollider bodyCollider;
+        private DenController den;
         private Vector3 homePosition;
         private Quaternion homeRotation;
         private readonly List<Vector3> returnWaypoints = new(3);
@@ -88,7 +104,9 @@ namespace StayClose.Game.Cub
         private readonly List<Vector3> safePoints = new();
         private float stuckTime;
         private float drinkingUntil;
-        private CubStage? grownStage;
+        // the drinking pose starts a little after the cub reaches the water
+        private float drinkAnimationAt;
+        private float growthScale = 1f;
         private readonly List<Vector3> waterRoute = new();
         private readonly List<Vector3> homeRoute = new();
         private readonly List<Vector3> hideRoute = new();
@@ -99,7 +117,6 @@ namespace StayClose.Game.Cub
         private Action<bool> hiddenCallback;
         private CubCare care;
         private float trappedUntil;
-        private bool isHiding;
         private int passThroughLayers;
         private Collider motherCollider;
         private readonly List<Vector3> followRoute = new();
@@ -122,7 +139,19 @@ namespace StayClose.Game.Cub
         private float slipCrouchDuration;
         private bool isLyingLow;
         private Quaternion hideFacing;
+        private enum TheftPhase { ToHole, Entering, Hunting, Leaving }
+        private TheftPhase theftPhase;
+        private CoopHole theftHole;
+        private PreyController theftTarget;
+        private readonly List<Vector3> theftRoute = new();
+        private float nextPounceAt;
+        private float theftStuckTime;
+        private const float TheftStuckLimit = 4f;
+        private const float PounceRecovery = 0.7f;
+        private const float PounceCatchReach = 1.2f;
+        public bool IsStealingChicken { get; private set; }
 
+        private const string OutOfCallRange = "Mláďa je príliš ďaleko, nepočuje ťa.";
         private const string SitState = "FoxCubSit";
         private const string DrinkState = "FoxSniffing_100";
         private const string HeadTiltState = "FoxCubSitHeadTilt";
@@ -142,6 +171,7 @@ namespace StayClose.Game.Cub
         private const int RouteStartDirections = 12;
         private const float MouthReach = 0.5f;
         private const float DrinkSpotTolerance = 1.5f;
+        private const float DrinkAnimationDelay = 0.5f;
         private const float WaterStuckLimit = 5f;
         private const float MaxVisualDrop = 0.15f;
         private const float MaxVisualTilt = 26f;
@@ -169,7 +199,10 @@ namespace StayClose.Game.Cub
         public bool IsSleeping { get; private set; }
         public bool IsSwimming { get; private set; }
         public bool CanFollow => GetStage() != CubStage.Newborn && stats.IsAlive();
-        public float FollowCallRange => followCallRange;
+        public float FollowCallRange => den != null && den.IsCubInside() ? denCallRange : outsideCallRange;
+        internal float DistanceToMother => mother != null ? Vector3.Distance(mother.transform.position, transform.position) : float.PositiveInfinity;
+        internal bool IsBeyondCallRange => mother != null && DistanceToMother > FollowCallRange;
+        internal string CallRangeHint => $"Dosah povelov pri mláďati v brlohu je {denCallRange:0.#} m, vonku {outsideCallRange:0.#} m.";
         private bool IsMoving => animator && animator.isActiveAndEnabled && (animator.GetBool("Walk") || animator.GetBool("Run"));
         private bool IsRunning => animator && animator.isActiveAndEnabled && animator.GetBool("Run");
         private bool running;
@@ -211,7 +244,8 @@ namespace StayClose.Game.Cub
             passThroughLayers = bodyCollider.excludeLayers;
             homePosition = transform.position;
             homeRotation = transform.rotation;
-            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out dayProgression, false);
+            SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out weekProgression, false);
         }
 
         private void Start()
@@ -221,48 +255,60 @@ namespace StayClose.Game.Cub
             {
                 motherMovement = mother.GetComponent<PlayerController>();
                 motherCollider = mother.GetComponent<Collider>();
+                Animator motherAnimator = mother.GetComponentInChildren<Animator>();
+                motherModel = motherAnimator ? motherAnimator.transform : mother.transform;
             }
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out input, false);
             hasHeadTilt = animator && ActorAnimation.HasActionState(animator, HeadTiltState);
             water = new SwimmingWater(GetComponentsInChildren<Collider>());
             PlayWaitingPose();
 
-            if (dayProgression != null)
-                dayProgression.DayStarted += StartNewDay;
+            if (weekProgression != null)
+                weekProgression.WeekStarted += StartNewWeek;
         }
 
         private void OnDestroy()
         {
-            if (dayProgression != null)
-                dayProgression.DayStarted -= StartNewDay;
+            if (weekProgression != null)
+                weekProgression.WeekStarted -= StartNewWeek;
         }
 
-        private void StartNewDay(int day) => PlaceAt(homePosition, homeRotation);
+        private void StartNewWeek(int week) => PlaceAt(homePosition, homeRotation);
 
         private void Update()
         {
             ApplyGrowth();
+            if (drinkAnimationAt > 0f && Time.time >= drinkAnimationAt)
+            {
+                drinkAnimationAt = 0f;
+                if (IsDrinking) PlayAction(DrinkState);
+            }
             if (drinkingUntil > 0f && !IsDrinking)
                 FinishDrinking();
 
             if (input == null || !input.GameplayEnabled || !GameInput.WasFollowPressed())
                 return;
+            // at the den entrance R opens the storage instead
+            if (mother != null && mother.TryGetComponent(out PlayerInteraction interaction)
+                && interaction.ReservesFollowShortcut())
+                return;
 
-            if (GetStage() < CubStage.WaterTrips || (care != null && care.IsStormUnderway))
+            if (GetStage() < CubStage.WaterTrips || (care != null && care.IsStormUnderway) || IsBeyondCallRange)
                 return;
 
             string problem = GetCallProblem();
             if (problem != null)
             {
-                if (care != null)
-                    care.ShowMessage(problem);
+                care?.ShowMessage(problem);
             }
             else if (IsFollowing)
             {
+                AudioController.Instance?.PlayCall(false);
                 AfterLeap(StopFollowing);
             }
             else
             {
+                AudioController.Instance?.PlayCall(true);
                 StartFollowing();
             }
         }
@@ -279,6 +325,8 @@ namespace StayClose.Game.Cub
         {
             if (!stats.IsAlive())
                 return "Mláďa už nežije.";
+            if (IsBeyondCallRange)
+                return OutOfCallRange;
             if (IsFollowing)
                 return IsSwimming ? "Mláďa práve pláva, počkať môže až na brehu." : null;
             if (!CanFollow)
@@ -291,13 +339,12 @@ namespace StayClose.Game.Cub
                 return "Mláďa práve pije.";
             if (IsRunningToHide)
                 return "Mláďa beží do úkrytu.";
+            if (IsStealingChicken)
+                return "Mláďa práve kradne sliepku.";
             if (isLyingLow)
                 return "Mláďa sa skrýva. Zavolaj ho, keď poľovník odíde.";
             if (guidedMovement || mother == null)
                 return "Mláďa teraz nemôže prísť.";
-            float range = isHiding ? hiddenCallRange : followCallRange;
-            if ((mother.transform.position - transform.position).sqrMagnitude > range * range)
-                return "Mláďa je príliš ďaleko, nepočuje ťa.";
             return null;
         }
 
@@ -306,6 +353,11 @@ namespace StayClose.Game.Cub
             if (IsFollowing || GetCallProblem() != null || !body || !bodyCollider)
                 return;
 
+            FollowMotherFromHere();
+        }
+
+        private void FollowMotherFromHere()
+        {
             IsFollowing = true;
             BeginGuidedMovement();
         }
@@ -334,13 +386,14 @@ namespace StayClose.Game.Cub
             bool resumeFollowing = followAfterDrinking;
             StopSeekingWater();
             followAfterDrinking = resumeFollowing;
-            drinkingUntil = Time.time + drinkDuration;
-            PlayAction(DrinkState);
+            SetWalking(false);
+            drinkAnimationAt = Time.time + DrinkAnimationDelay;
+            drinkingUntil = drinkAnimationAt + drinkDuration;
         }
 
         private void FinishDrinking()
         {
-            drinkingUntil = 0f;
+            drinkingUntil = drinkAnimationAt = 0f;
             PlayWaitingPose(true);
             if (!followAfterDrinking)
                 return;
@@ -352,7 +405,7 @@ namespace StayClose.Game.Cub
         internal bool TrySeekWater(WaterSource source, Vector3 approachFrom)
         {
             if (source == null || IsSeekingWater || IsDrinking || IsSleeping || IsReturningHome || IsRunningToHide
-                || !body || !bodyCollider)
+                || IsStealingChicken || !body || !bodyCollider)
                 return false;
 
             bool found = TryFindDrinkingSpot(source, approachFrom, out Vector3 spot, out Vector3 facing);
@@ -440,6 +493,97 @@ namespace StayClose.Game.Cub
             return TryStepOnGround(route[0], Quaternion.LookRotation(delta), MotherBody, speed) ? RouteStep.Moving : RouteStep.Blocked;
         }
 
+        private readonly List<Vector3> pointRoute = new();
+        private Action<bool> pointArrival;
+        private Transform pointFacing;
+        private bool runToPoint;
+        private bool sneakToPoint;
+        private bool turnRightAtPoint;
+
+        internal bool TryRunToBed(Action<bool> arrived) => TryMoveToPoint(homePosition, true, MotherBody, arrived);
+
+        internal bool TryMoveToPoint(Vector3 destination, bool run, Transform faceOnArrival, Action<bool> arrived,
+            bool turnRightOnArrival = false, bool sneak = false)
+        {
+            if (!isActiveAndEnabled || !stats.IsAlive() || IsSleeping || !body || !bodyCollider)
+                return false;
+
+            StopFollowing();
+            StopReturnHome();
+            StopErrands();
+            if (guidedMovement || Time.time < trappedUntil)
+                return false;
+
+            bool atDestination = Vector3.ProjectOnPlane(destination - body.position, Vector3.up).sqrMagnitude <= 0.0025f;
+            if (atDestination || !TryPlanRoute(destination, pointRoute))
+                pointRoute.Add(destination);
+            pointArrival = arrived;
+            pointFacing = faceOnArrival;
+            runToPoint = run && !sneak;
+            sneakToPoint = sneak;
+            turnRightAtPoint = turnRightOnArrival;
+            BeginGuidedMovement();
+            return true;
+        }
+
+        private void AdvancePointTrip()
+        {
+            if (!stats.IsAlive() || Time.time < trappedUntil)
+            {
+                FinishPointTrip(false);
+                return;
+            }
+
+            float speed = GetMoveSpeed(runToPoint, sneakToPoint);
+            RouteStep step = StepAlongRoute(pointRoute, speed);
+            if (step == RouteStep.Moving)
+            {
+                AnimateMovement(runToPoint, speed, sneakToPoint);
+                return;
+            }
+            if (IsMoving) SetWalking(false);
+            if (step == RouteStep.Arrived && pointFacing != null)
+            {
+                Vector3 direction = Vector3.ProjectOnPlane(pointFacing.position - body.position, Vector3.up);
+                if (direction.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion facing = Quaternion.LookRotation(direction);
+                    if (Quaternion.Angle(body.rotation, facing) > 3f)
+                    {
+                        float stepAngle = 270f * Time.fixedDeltaTime;
+                        if (turnRightAtPoint)
+                        {
+                            float yaw = Mathf.Repeat(facing.eulerAngles.y - body.rotation.eulerAngles.y, 360f);
+                            body.MoveRotation(Quaternion.AngleAxis(Mathf.Min(yaw, stepAngle), Vector3.up) * body.rotation);
+                        }
+                        else
+                        {
+                            body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, stepAngle));
+                        }
+                        return;
+                    }
+                }
+            }
+            FinishPointTrip(step == RouteStep.Arrived);
+        }
+
+        private void FinishPointTrip(bool arrived)
+        {
+            Action<bool> callback = pointArrival;
+            CancelPointTrip();
+            callback?.Invoke(arrived);
+        }
+
+        internal void CancelPointTrip()
+        {
+            if (pointArrival == null) return;
+            pointArrival = null;
+            pointFacing = null;
+            pointRoute.Clear();
+            SetWalking(false);
+            EndGuidedMovement();
+        }
+
         private void WalkToWater()
         {
             if (!stats.IsAlive())
@@ -486,14 +630,197 @@ namespace StayClose.Game.Cub
         private void StopErrands()
         {
             StopSeekingWater();
+            StopStealing();
             if (IsRunningToHide)
                 FinishHiding(false);
         }
 
+        // The cub runs to the hole, slips into the yard in a straight line and pounces at chickens until one is caught.
+        internal bool TryStealChicken(CoopHole hole)
+        {
+            if (hole == null || care == null || IsStealingChicken || leaping || IsSleeping || IsReturningHome
+                || IsSeekingWater || IsDrinking || IsRunningToHide || IsSwimming || isLyingLow || !body || !bodyCollider
+                || !TryPlanRoute(hole.Outside, theftRoute))
+                return false;
+
+            StopFollowing();
+            IsStealingChicken = true;
+            theftHole = hole;
+            theftPhase = TheftPhase.ToHole;
+            theftTarget = null;
+            theftStuckTime = 0f;
+            nextPounceAt = 0f;
+            BeginGuidedMovement();
+            PlayRunning();
+            return true;
+        }
+
+        private void StealChicken()
+        {
+            if (!stats.IsAlive() || theftHole == null || !theftHole.isActiveAndEnabled)
+            {
+                StopStealing();
+                return;
+            }
+            if (theftPhase == TheftPhase.Hunting)
+            {
+                HuntChicken();
+                return;
+            }
+            if (!RunTheftRoute())
+                return;
+
+            theftStuckTime = 0f;
+            if (theftPhase == TheftPhase.ToHole)
+            {
+                // the hole is closed for the chickens' path finding, so the cub goes through it straight
+                theftRoute.Add(theftHole.Inside);
+                theftPhase = TheftPhase.Entering;
+            }
+            else if (theftPhase == TheftPhase.Entering)
+            {
+                theftPhase = TheftPhase.Hunting;
+            }
+            else
+            {
+                StopStealing();
+                StartFollowing();
+            }
+        }
+
+        // true once the cub reaches the end of the route
+        private bool RunTheftRoute()
+        {
+            float speed = GetMoveSpeed(true, false);
+            RouteStep step = StepAlongRoute(theftRoute, speed);
+            if (step == RouteStep.Arrived)
+                return true;
+            if (step == RouteStep.Moving)
+            {
+                theftStuckTime = 0f;
+                AnimateMovement(true, speed, false);
+            }
+            else if ((theftStuckTime += Time.fixedDeltaTime) > TheftStuckLimit)
+            {
+                care.ShowMessage("Mláďa sa cez dieru v plote nedostalo.");
+                StopStealing();
+                StartFollowing();
+            }
+            return false;
+        }
+
+        private void HuntChicken()
+        {
+            if (theftTarget == null || !theftTarget.CanBeCaught())
+                theftTarget = theftHole.FindChicken(body.position);
+            if (theftTarget == null)
+            {
+                LeaveYard(false);
+                return;
+            }
+            // after a miss it shakes it off for a moment
+            if (Time.time < nextPounceAt)
+                return;
+
+            Vector3 offset = Vector3.ProjectOnPlane(theftTarget.transform.position - body.position, Vector3.up);
+            bool underNet = theftHole.IsNetCovered;
+            float reach = underNet ? netPounceDistance : pounceDistance;
+            if (offset.sqrMagnitude <= reach * reach && TryPounce(theftTarget, reach, underNet ? netPounceHeight : pounceHeight))
+                return;
+
+            float speed = GetMoveSpeed(true, false);
+            Vector3 direction = offset.sqrMagnitude > 0.0001f ? offset : body.rotation * Vector3.forward;
+            if (TryStepOnGround(theftTarget.transform.position, Quaternion.LookRotation(direction), MotherBody, speed)
+                || TryStepAround(direction, speed))
+            {
+                theftStuckTime = 0f;
+                AnimateMovement(true, speed, false);
+            }
+            else if ((theftStuckTime += Time.fixedDeltaTime) > TheftStuckLimit)
+            {
+                LeaveYard(false);
+            }
+        }
+
+        private bool TryPounce(PreyController chicken, float reach, float height)
+        {
+            float duration = Mathf.Sqrt(8f * height / -Physics.gravity.y);
+            // aims where the running chicken will be, but never past the edge of its yard
+            Vector3 aim = chicken.transform.position;
+            if (chicken.TryGetComponent(out NavMeshAgent agent))
+            {
+                Vector3 ahead = aim + Vector3.ProjectOnPlane(agent.velocity, Vector3.up) * (LeapCrouchTime + duration);
+                aim = NavMesh.Raycast(aim, ahead, out NavMeshHit edge, agent.areaMask) ? edge.position : ahead;
+            }
+
+            Vector3 offset = Vector3.ProjectOnPlane(aim - body.position, Vector3.up);
+            float distance = offset.magnitude;
+            if (distance < 0.05f)
+                return false;
+            // lands just short of the chicken, so the mouth reaches it
+            Vector3 landing = body.position + offset / distance * Mathf.Clamp(distance - MouthReach * 0.8f, 0.3f, reach);
+            if (!TryGetGroundHeight(landing, chicken.transform, out landing.y, 1f))
+                return false;
+
+            leaping = true;
+            leapStart = body.position;
+            leapEnd = landing;
+            leapHeight = height;
+            leapDuration = duration;
+            leapTime = 0f;
+            afterLeap = () => FinishPounce(chicken);
+            BeginLeapPose();
+            return true;
+        }
+
+        // each pounce that reaches the chicken catches it with the set chance, otherwise the chase goes on
+        private void FinishPounce(PreyController chicken)
+        {
+            if (!IsStealingChicken)
+                return;
+
+            nextPounceAt = Time.time + PounceRecovery;
+            bool inReach = chicken != null && chicken.CanBeCaught() && Vector3.ProjectOnPlane(
+                chicken.transform.position - body.position, Vector3.up).sqrMagnitude <= PounceCatchReach * PounceCatchReach;
+            if (!inReach || UnityEngine.Random.value >= pounceSuccessChance || !chicken.TryCatch(care.Inventory))
+                return;
+
+            theftHole.ReportStolen();
+            LeaveYard(true);
+        }
+
+        private void LeaveYard(bool caught)
+        {
+            if (!caught)
+                care.ShowMessage("Mláďa žiadnu sliepku nechytilo.");
+            theftTarget = null;
+            theftStuckTime = 0f;
+            theftRoute.Clear();
+            theftRoute.Add(theftHole.Inside);
+            theftRoute.Add(theftHole.Outside);
+            theftPhase = TheftPhase.Leaving;
+        }
+
+        private void StopStealing()
+        {
+            if (!IsStealingChicken)
+                return;
+
+            IsStealingChicken = false;
+            theftHole = null;
+            theftTarget = null;
+            theftRoute.Clear();
+            leaping = false;
+            afterLeap = null;
+            EndGuidedMovement();
+            PlayWaitingPose(true);
+        }
+
         internal bool TryRunToHide(Vector3 spot, Quaternion facing, Action<bool> arrived)
         {
+            // on a theft the cub ignores the hunter
             if (IsRunningToHide || IsSleeping || IsReturningHome || IsSeekingWater || IsDrinking || IsSwimming
-                || !body || !bodyCollider)
+                || IsStealingChicken || !body || !bodyCollider)
                 return false;
             if (leaping)
             {
@@ -546,7 +873,7 @@ namespace StayClose.Game.Cub
         private void FinishHiding(bool arrived)
         {
             IsRunningToHide = false;
-            isHiding = isLyingLow = arrived;
+            isLyingLow = arrived;
             hideRoute.Clear();
             EndGuidedMovement();
             if (arrived)
@@ -589,6 +916,12 @@ namespace StayClose.Game.Cub
             StopErrands();
             IsSleeping = true;
             PlayAction(ActorAnimation.LayDownState);
+        }
+
+        private void FinishReturnHome()
+        {
+            StopReturnHome();
+            PlayWaitingPose(true);
         }
 
         internal void EnterSleepingPose()
@@ -953,19 +1286,33 @@ namespace StayClose.Game.Cub
             return viewport.z > 0f && viewport.x >= 0f && viewport.x <= 1f && viewport.y >= 0f && viewport.y <= 1f;
         }
 
+        // the debug week change resizes the cub right away
+        internal void RefreshGrowth() => ApplyGrowth();
+
+        // Checked every frame against the mother's real model scale, so nothing can leave the cub at a wrong size.
         private void ApplyGrowth()
         {
-            CubStage stage = GetStage();
-            if (grownStage == stage)
+            if (!animator || motherModel == null)
                 return;
 
-            grownStage = stage;
-            if (!animator)
-                return;
+            int week = GetGrowthWeek();
+            float percent = WeekHeightPercent[Mathf.Clamp(week - 1, 0, WeekHeightPercent.Length - 1)];
 
-            Transform visual = animator.transform.parent;
-            float size = GetGrowthScale(stage);
-            visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x) * size, size, size);
+            Transform model = animator.transform;
+            Transform visual = model.parent;
+            float above = Mathf.Abs(visual.parent.lossyScale.y * model.localScale.y);
+            growthScale = percent / 100f * Mathf.Abs(motherModel.lossyScale.y) / Mathf.Max(above, 0.0001f);
+            if (Mathf.Abs(Mathf.Abs(visual.localScale.y) - growthScale) > 0.0005f)
+                visual.localScale = new Vector3(Mathf.Sign(visual.localScale.x) * growthScale, growthScale, growthScale);
+        }
+
+        private int GetGrowthWeek()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugStage.HasValue)
+                return DebugStage.Value switch { CubStage.Companion => 3, CubStage.WaterTrips => 2, _ => 1 };
+#endif
+            return weekProgression != null ? weekProgression.GetCurrentWeek() : 1;
         }
 
         private void FitVisualToGround()
@@ -999,13 +1346,6 @@ namespace StayClose.Game.Cub
             point = transform.position + offset;
             return TryGetGroundHeight(point, MotherBody, out point.y, 0.4f);
         }
-
-        private float GetGrowthScale(CubStage stage) => stage switch
-        {
-            CubStage.Newborn or CubStage.Weaning => newbornScale,
-            CubStage.WaterTrips => waterTripsScale,
-            _ => companionScale
-        };
 
         private void SetRunning()
         {
@@ -1132,7 +1472,7 @@ namespace StayClose.Game.Cub
 
         internal bool TryReturnHomeToEat()
         {
-            if (!TryPlanRoute(homePosition, homeRoute))
+            if (IsStealingChicken || !TryPlanRoute(homePosition, homeRoute))
                 return false;
 
             homeRoute.Reverse();
@@ -1162,6 +1502,11 @@ namespace StayClose.Game.Cub
         private void FixedUpdate()
         {
             UpdateSolidity();
+            if (pointArrival != null)
+            {
+                AdvancePointTrip();
+                return;
+            }
             if (leaping)
             {
                 AdvanceLeap();
@@ -1176,6 +1521,8 @@ namespace StayClose.Game.Cub
                 WalkToWater();
             if (IsRunningToHide)
                 RunToHide();
+            if (IsStealingChicken)
+                StealChicken();
 
             if (!IsReturningHome)
                 return;
@@ -1206,15 +1553,13 @@ namespace StayClose.Game.Cub
             Quaternion facing = reached ? homeRotation : Quaternion.LookRotation(delta);
             if (reached && Mathf.Abs(homePosition.y - body.position.y) > 0.25f)
             {
-                StopReturnHome();
-                PlayWaitingPose(true);
+                FinishReturnHome();
                 return;
             }
             if (reached && Quaternion.Angle(body.rotation, homeRotation) <= 3f)
             {
                 body.rotation = homeRotation;
-                StopReturnHome();
-                PlayWaitingPose(true);
+                FinishReturnHome();
                 return;
             }
             bool runHome = hurryingHome && (homePosition - body.position).sqrMagnitude > followRunDistance * followRunDistance;
@@ -1226,8 +1571,7 @@ namespace StayClose.Game.Cub
             }
             else
             {
-                StopReturnHome();
-                PlayWaitingPose(true);
+                FinishReturnHome();
             }
         }
 
@@ -1349,7 +1693,6 @@ namespace StayClose.Game.Cub
             body.isKinematic = true;
             body.constraints = RigidbodyConstraints.None;
             guidedMovement = true;
-            isHiding = false;
             isLyingLow = false;
         }
 
@@ -1434,7 +1777,7 @@ namespace StayClose.Game.Cub
             if (water == null || !water.TryGetSurface(point, out float surface))
                 return grounded;
 
-            float swimHeight = surface - swimDepth * GetGrowthScale(GetStage()) + FeetOffset;
+            float swimHeight = surface - swimDepth * growthScale + FeetOffset;
             if (!grounded || height < swimHeight)
             {
                 height = swimHeight;
@@ -1471,6 +1814,7 @@ namespace StayClose.Game.Cub
         private void OnDisable()
         {
             sitAfterWake = false;
+            FinishPointTrip(false);
             StopFollowing();
             StopReturnHome();
             StopErrands();
@@ -1486,9 +1830,9 @@ namespace StayClose.Game.Cub
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugStage.HasValue) return DebugStage.Value;
 #endif
-            int day = dayProgression != null ? dayProgression.GetCurrentDay() : 1;
-            if (day >= companionFromDay) return CubStage.Companion;
-            return day >= olderFromDay ? CubStage.WaterTrips : day >= 2 ? CubStage.Weaning : CubStage.Newborn;
+            int week = weekProgression != null ? weekProgression.GetCurrentWeek() : 1;
+            if (week >= companionFromWeek) return CubStage.Companion;
+            return week >= olderFromWeek ? CubStage.WaterTrips : week >= 2 ? CubStage.Weaning : CubStage.Newborn;
         }
 
         public CubStats GetStats() => stats;
@@ -1496,11 +1840,21 @@ namespace StayClose.Game.Cub
         public CubMovementSaveData CaptureState() => new CubMovementSaveData
         {
             stage = GetStage(),
+            followMode = IsFollowing ? CubFollowSaveMode.Following : CubFollowSaveMode.Waiting,
             position = IsReturningHome ? homePosition : transform.position,
             rotation = IsReturningHome ? homeRotation : transform.rotation
         };
 
-        public void RestoreState(CubMovementSaveData data) => PlaceAt(data.position, data.rotation);
+        public void RestoreState(CubMovementSaveData data)
+        {
+            IsSleeping = isLyingLow = IsSwimming = false;
+            hiddenCallback = null;
+            afterLeap = null;
+            trappedUntil = drinkingUntil = drinkAnimationAt = 0f;
+            PlaceAt(data.position, data.rotation);
+            if (data.followMode == CubFollowSaveMode.Following && CanFollow && body && bodyCollider)
+                FollowMotherFromHere();
+        }
 
         internal void PlaceOnGround(Vector3 point, Quaternion rotation)
         {
@@ -1512,6 +1866,7 @@ namespace StayClose.Game.Cub
         public void PlaceAt(Vector3 position, Quaternion rotation)
         {
             sitAfterWake = false;
+            FinishPointTrip(false);
             StopFollowing();
             StopReturnHome();
             StopErrands();

@@ -17,18 +17,19 @@ namespace StayClose.Game.Core
     {
         [Header("Scény")]
         [SerializeField] private string mainMenuScene = "MainMenu";
-        [SerializeField] private string worldScene = "World";
+        [SerializeField] private string worldScene = "MainWorld";
         [SerializeField] private DenMenu denMenu;
 
         internal DenMenu DenMenu => denMenu;
 
         private InventoryPanel inventoryPanel;
         private DenPanel denPanel;
-        private DayTransitionScreen dayTransition;
+        private WeekTransitionScreen weekTransition;
         private GameInput gameInput;
         private MenuController menuController;
         private bool paused;
         private float previousTimeScale;
+        internal bool IsHuntGuidePaused { get; private set; }
 
         private PlayerStats playerStats;
         private bool playerWasAlive;
@@ -86,7 +87,7 @@ namespace StayClose.Game.Core
             if (paused) previousTimeScale = scale;
         }
         public bool IsInventoryOpen => inventoryPanel != null && inventoryPanel.IsOpen();
-        public bool IsDayTransitionOpen => dayTransition != null && dayTransition.IsOpen;
+        public bool IsWeekTransitionOpen => weekTransition != null && weekTransition.IsOpen;
 
         private void Awake()
         {
@@ -100,7 +101,7 @@ namespace StayClose.Game.Core
                 SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out playerStats, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out denPanel, false);
                 SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
-                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out dayTransition, false);
+                SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out weekTransition, false);
                 SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cubStats, false);
                 if (cubStats != null) cubCare = cubStats.GetComponent<CubCare>();
                 SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
@@ -134,8 +135,27 @@ namespace StayClose.Game.Core
             RefreshInputState();
         }
 
+        internal void PauseForHuntGuide()
+        {
+            if (Time.timeScale != 1f || gameInput == null || !gameInput.GameplayEnabled) return;
+            IsHuntGuidePaused = true;
+            Time.timeScale = 0f;
+        }
+
+        internal void ResumeFromHuntGuide()
+        {
+            if (!IsHuntGuidePaused) return;
+            IsHuntGuidePaused = false;
+            if (Time.timeScale == 0f) Time.timeScale = 1f;
+        }
+
         private void Update()
         {
+            if (IsHuntGuidePaused && (gameInput == null || !gameInput.GameplayEnabled))
+                ResumeFromHuntGuide();
+
+            // pause, death and failure menus stop the time and with it all world sounds
+            AudioListener.pause = Time.timeScale <= 0f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen)
             {
@@ -144,11 +164,12 @@ namespace StayClose.Game.Core
                 return;
             }
 
-            if (!HasFailed && !demoEnding && !loadingFromMenu && !IsDayTransitionOpen
+            if (!HasFailed && !demoEnding && !loadingFromMenu && !IsWeekTransitionOpen
                 && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
                 && GameInput.WasDebugConsolePressed()
                 && UnityEngine.EventSystems.EventSystem.current != null)
             {
+                ResumeFromHuntGuide();
                 if (debugConsole == null) debugConsole = gameObject.AddComponent<DebugConsole>();
                 debugConsole.Open(playerStats != null && playerStats.TryGetComponent(out Inventory.PlayerInventory inventory)
                     ? inventory.Config : null);
@@ -167,7 +188,7 @@ namespace StayClose.Game.Core
                 RefreshInputState();
             }
 
-            if (IsDayTransitionOpen)
+            if (IsWeekTransitionOpen)
                 return;
 
             if (gameInput.WasPausePressed())
@@ -204,11 +225,22 @@ namespace StayClose.Game.Core
             LoadScene(data.scenePath, false);
         }
 
+        // the main menu can load the last checkpoint or the state before the last load
+        public void LoadSave(string id)
+        {
+            if (loadingFromMenu || !SaveManager.TryReadMenuSave(id, out SaveData data)
+                || !Application.CanStreamedLevelBeLoaded(data.scenePath))
+                return;
+            SaveManager.RequestLoad(id);
+            LoadScene(data.scenePath, false);
+        }
+
         public void PauseGame()
         {
             if (HasFailed || paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
                 return;
 
+            ResumeFromHuntGuide();
             previousTimeScale = Time.timeScale;
             paused = true;
             Time.timeScale = 0f;
@@ -252,7 +284,7 @@ namespace StayClose.Game.Core
                 inventoryPanel.SetInteractionEnabled(inventoryOpen);
 
             bool gameplayEnabled = isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
-                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDenMenuOpen && !IsDayTransitionOpen && !IsDebugConsoleOpen
+                && !HasFailed && !demoEnding && !paused && !inventoryOpen && !IsDenMenuOpen && !IsWeekTransitionOpen && !IsDebugConsoleOpen
                 && (den == null || !den.IsSleeping) && (playerStats == null || playerStats.IsAlive());
             foreach (GameInput sceneInput in FindObjectsByType<GameInput>(FindObjectsSortMode.None))
             {
@@ -276,6 +308,7 @@ namespace StayClose.Game.Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen) debugConsole.Close();
 #endif
+            ResumeFromHuntGuide();
             HasFailed = true;
             failureTransition = true;
             timeScaleBeforeFailure = paused ? previousTimeScale : Time.timeScale;
@@ -320,7 +353,7 @@ namespace StayClose.Game.Core
 
         private IEnumerator ShowCubFailureMenu(string error = "")
         {
-            yield return hud.ShowCubFailureMenu(saveManager != null ? saveManager.GetFailureCheckpointEntry() : null, error);
+            yield return hud.ShowCubFailureMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, error);
         }
 
         public void RetryAfterCubDeath()
@@ -349,11 +382,6 @@ namespace StayClose.Game.Core
             yield return hud.FadeIn(0.75f, true);
             HasFailed = false;
             failureTransition = false;
-            if (playerStats != null)
-            {
-                var movement = playerStats.GetComponent<PlayerController>();
-                if (movement != null && !movement.IsGuidedMovement) movement.SetMovementLocked(false);
-            }
             Time.timeScale = timeScaleBeforeFailure;
             if (clock != null) clock.SetRunning(clockBeforeFailure);
             if (!IsTraversalActive && den != null && saveManager.WakesInDen) den.WakeAtCheckpoint();
@@ -402,6 +430,7 @@ namespace StayClose.Game.Core
 
         private void OnDisable()
         {
+            ResumeFromHuntGuide();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen) debugConsole.Close();
 #endif

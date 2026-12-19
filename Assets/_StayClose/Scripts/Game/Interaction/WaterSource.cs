@@ -13,6 +13,7 @@ namespace StayClose.Game.Interaction
         [SerializeField]
         private string sourceId = "Pond_01";
 
+        private const float DrinkAnimationDelay = 0.5f;
         private const float MaxBankHeight = 1.5f;
         private const float ShoreMargin = 0.2f;
         private const float ShoreSearchStep = 0.25f;
@@ -44,13 +45,14 @@ namespace StayClose.Game.Interaction
             return false;
         }
 
-        public override string GetPrompt(PlayerInteraction player) => "E - Napiť sa";
+        public override string GetPrompt(PlayerInteraction player) => "[E] Napiť sa";
 
         public override void Interact(PlayerInteraction player) {
             PlayerStats stats = player.GetPlayerStats();
             stats.Drink(stats.GetMaximumHydration());
+            AudioController.Instance?.PlayDrink();
             if (player.TryGetComponent(out ActorAnimation animation))
-                animation.Sniff();
+                animation.Sniff(DrinkAnimationDelay);
         }
 
         public string GetSourceId() => sourceId;

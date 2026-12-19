@@ -39,6 +39,7 @@ namespace StayClose.Game.Den
         }
 
         public bool IsBuilt(DenUpgradeType upgrade) => built.Contains(upgrade);
+        internal event System.Action<UpgradeData> Built;
 
         internal int GetContributed(DenUpgradeType upgrade, ItemData material)
         {
@@ -177,6 +178,7 @@ namespace StayClose.Game.Den
             {
                 built.Add(recipe.DenUpgrade);
                 ApplyBuiltUpgrades();
+                Built?.Invoke(recipe);
             }
             return true;
         }

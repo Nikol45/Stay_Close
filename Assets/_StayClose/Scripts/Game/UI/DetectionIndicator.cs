@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -18,8 +19,11 @@ namespace StayClose.Game.UI
         private Renderer[] modelRenderers;
         private Canvas worldCanvas;
         private float progress;
+        private float spotted;
+        private const float SpottedDuration = 0.35f;
+        private static Material throughWallsMaterial;
 
-        internal static DetectionIndicator Create(Transform actor, Collider body)
+        internal static DetectionIndicator Create(Transform actor, Collider body, bool throughWalls = false)
         {
             var visual = new GameObject("Detection indicator", typeof(RectTransform), typeof(Canvas), typeof(CanvasRenderer));
             SceneManager.MoveGameObjectToScene(visual, actor.gameObject.scene);
@@ -33,6 +37,16 @@ namespace StayClose.Game.UI
             indicator.worldCanvas = canvas;
             indicator.raycastTarget = false;
             indicator.rectTransform.sizeDelta = Vector2.one * Diameter;
+            if (throughWalls)
+            {
+                // the default UI material with the depth test turned off, walls do not hide the circle
+                if (throughWallsMaterial == null)
+                {
+                    throughWallsMaterial = new Material(Canvas.GetDefaultCanvasMaterial());
+                    throughWallsMaterial.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+                }
+                indicator.material = throughWallsMaterial;
+            }
             return indicator;
         }
 
@@ -40,6 +54,8 @@ namespace StayClose.Game.UI
         {
             if (progress != value)
             {
+                // the full circle snaps big for a moment, the hunter has seen the mother
+                if (value >= 1f && progress < 1f) spotted = SpottedDuration;
                 progress = value;
                 SetVerticesDirty();
             }
@@ -82,7 +98,13 @@ namespace StayClose.Game.UI
             float worldSize = Mathf.Clamp(viewHeight * 0.028f, 0.12f, 0.7f);
             position.y += worldSize * 0.7f;
             rectTransform.SetPositionAndRotation(position, view.rotation);
-            rectTransform.localScale = Vector3.one * (worldSize / Diameter);
+            float pop = 1f;
+            if (spotted > 0f)
+            {
+                spotted = Mathf.Max(0f, spotted - Time.unscaledDeltaTime);
+                pop += 0.9f * spotted / SpottedDuration;
+            }
+            rectTransform.localScale = Vector3.one * (worldSize * pop / Diameter);
         }
 
         protected override void OnPopulateMesh(VertexHelper vertices)

@@ -9,14 +9,12 @@ namespace StayClose.Game.UI
     public class ControlsPanel : MonoBehaviour
     {
         private RectTransform root, window;
-        private Font font;
         private Text helpLabel;
         public GameObject Root => root != null ? root.gameObject : null;
         public Button CloseButton { get; private set; }
 
-        public void Initialize(Transform parent, Font textFont, UnityAction close)
+        public void Initialize(Transform parent, UnityAction close)
         {
-            font = textFont;
             root = new GameObject("ControlsPanel", typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(parent, false);
             root.anchorMin = Vector2.zero;
@@ -24,40 +22,71 @@ namespace StayClose.Game.UI
             root.sizeDelta = Vector2.zero;
             window = new GameObject("Window", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<RectTransform>();
             window.SetParent(root, false);
-            window.sizeDelta = new Vector2(820, 600);
-            window.GetComponent<Image>().color = new Color(0.055f, 0.08f, 0.065f, 1);
-            Label("OVLÁDANIE", new Vector2(0, 253), new Vector2(640, 40), 25, TextAnchor.MiddleCenter);
-            CloseButton = Action("×", new Vector2(-372, 265), new Vector2(40, 36), close);
+            window.sizeDelta = new Vector2(920f, 675f);
+            window.GetComponent<Image>().color = UIFactory.WindowColor;
+            Label("OVLÁDANIE", new Vector2(0f, 293f), new Vector2(640f, 40f), 25, TextAnchor.MiddleCenter, UIFonts.Heading);
+            CloseButton = Action("×", new Vector2(-425f, 298f), new Vector2(40f, 36f), close);
 
-            Label("POHYB A SVET", new Vector2(-195, 202), new Vector2(360, 30), 18);
-            Label("PAPUĽA A SKLAD", new Vector2(195, 202), new Vector2(360, 30), 18);
-            string[] movement = {
-                "W A S D   Pohyb", "Myš   Rozhliadanie", "Shift (držať)   Beh", "Ctrl (držať)   Prikrčenie",
-                "Medzerník   Skok", "V   Prvá / tretia osoba", "C   Čuchanie", "E   Interakcia / zdvihnutie",
-                "Alt + E   Zjesť vybranú potravu", "MB2   Lovecký skok", "MB1 pri mierení   Zrušiť lovecký skok",
-                "Q   Odlákanie poľovníka mláďaťom"
-            };
-            string[] items = {
-                "Tab   Otvoriť / zavrieť inventár", "Koliesko / 1-4   Vybrať slot papule", "F   Zjesť",
-                "G   Položiť", "E pri vchode   Otvoriť brloh",
-                "Ťahanie MB1   Premiestniť stoh", "MB2 pri ťahaní   Rozdeliť stoh", "Ikona papule   Zjesť",
-                "Esc   Pauza / späť v menu", "F3   Zobraziť / skryť údaje o výkone",
-                "X / MB3 (držať)   Pohľad dozadu"
-            };
-            for (int i = 0; i < movement.Length; i++)
-                Label(movement[i], new Vector2(-195, 164 - i * 30), new Vector2(360, 30), 16);
-            for (int i = 0; i < items.Length; i++)
-                Label(items[i], new Vector2(195, 164 - i * 30), new Vector2(360, 30), 16);
-            Label("Pri loveckom skoku koliesko mení vzdialenosť. MB1 / MB2 / MB3 = ľavé / pravé / stredné tlačidlo myši.",
-                new Vector2(0, -200), new Vector2(760, 32), 15, TextAnchor.MiddleCenter);
-            Button help = Action(string.Empty, new Vector2(0, -253), new Vector2(350, 38), ToggleHelp);
+            Label("POHYB A AKCIE", new Vector2(-222f, 248f), new Vector2(406f, 30f), 18, font: UIFonts.Heading);
+            Label("PAPUĽA, SKLAD A MENU", new Vector2(222f, 248f), new Vector2(406f, 30f), 18, font: UIFonts.Heading);
+            AddBindings(-425f, new (string, string)[]
+            {
+                ("W A S D", "Pohyb"),
+                ("↑ ← ↓ → / LeftStick", "Alternatívny pohyb"),
+                ("MouseMove", "Rozhliadanie"),
+                ("Shift", "Podrž na beh"),
+                ("Ctrl", "Podrž na zakrádanie"),
+                ("Space", "Skok"),
+                ("V", "Prepnúť pohľad"),
+                ("X / MouseMiddle", "Podrž na pohľad dozadu"),
+                ("E", "Interakcia / zodvihnutie"),
+                ("C", "Čuch"),
+                ("R", "Privolať mláďa / nechať čakať"),
+                ("F", "Kojenie / inventár mláďaťa"),
+                ("Q", "Odlákať poľovníka mláďaťom"),
+                ("MouseRight", "Podrž na lovecký skok"),
+                ("MouseWheel", "Vzdialenosť loveckého skoku"),
+                ("MouseLeft", "Zrušiť mierenie"),
+            });
+            AddBindings(19f, new (string, string)[]
+            {
+                ("Tab", "Otvoriť / zavrieť inventár"),
+                ("MouseWheel / 1 2 3 4", "Vybrať slot papule"),
+                ("F", "Zjesť vybraný kus"),
+                ("Alt + E", "Zjesť potravu na zemi"),
+                ("G", "Položiť vybraný kus"),
+                ("E", "Podrž pri brlohu na spánok"),
+                ("R", "Otvoriť sklad pri brlohu"),
+                ("MouseLeft", "Podrž a ťahaj stoh"),
+                ("MouseRight", "Rozdeliť stoh pri ťahaní"),
+                ("Shift + MouseLeft", "Presunúť jeden kus"),
+                ("Shift + MouseRight", "Presunúť celý stoh"),
+                ("Esc", "Pauza / späť v menu"),
+                ("F3", "Zobraziť údaje o výkone"),
+                ("W", "Podrž na chôdzu po kmeni"),
+                ("A / D", "Vyvážiť sa na kmeni"),
+                ("Space", "Skočiť na výzvu pri rokline"),
+                ("Enter / GamepadA", "Potvrdiť v menu"),
+            });
+            Button help = Action(string.Empty, new Vector2(0f, -288f), new Vector2(350f, 38f), ToggleHelp);
             helpLabel = help.GetComponentInChildren<Text>();
             RefreshHelp();
             root.gameObject.SetActive(false);
         }
 
-        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Transform parent = null) =>
-            UIFactory.Label(parent != null ? parent : window, font, text, position, size, fontSize, alignment);
+        private void AddBindings(float left, (string Shortcut, string Action)[] bindings)
+        {
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                float y = 215f - i * 28f;
+                RectTransform shortcut = ControlIcons.CreateShortcut(window, bindings[i].Shortcut, 22f);
+                shortcut.anchoredPosition = new Vector2(left + shortcut.sizeDelta.x * 0.5f, y);
+                Label(bindings[i].Action, new Vector2(left + 305f, y), new Vector2(234f, 27f), 16);
+            }
+        }
+
+        private Text Label(string text, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft, Font font = null) =>
+            UIFactory.Label(window, font, text, position, size, fontSize, alignment);
 
         private Button Action(string text, Vector2 position, Vector2 size, UnityAction callback)
         {
@@ -69,7 +98,7 @@ namespace StayClose.Game.UI
             button.targetGraphic = button.GetComponent<Image>();
             button.image.color = new Color(0.16f, 0.23f, 0.18f);
             button.onClick.AddListener(callback);
-            Label(text, Vector2.zero, size - new Vector2(8, 4), 18, TextAnchor.MiddleCenter, rect);
+            UIFactory.Label(rect, UIFonts.Heading, text, Vector2.zero, size - new Vector2(8, 4), 18);
             return button;
         }
 

@@ -46,6 +46,13 @@ namespace StayClose.Game.Cub
 
         internal void ResetCooldown() => readyAt = 0f;
 
+        internal void RestoreCooldown(float remaining)
+        {
+            readyAt = Time.time + Mathf.Clamp(remaining, 0f, cooldown);
+            nextHidingSpotCheck = 0f;
+            hasHidingSpot = false;
+        }
+
         private void CollectTrees()
         {
             Terrain terrain = Terrain.activeTerrain;
@@ -55,9 +62,15 @@ namespace StayClose.Game.Cub
             TerrainData data = terrain.terrainData;
             float[] trunkRadii = System.Array.ConvertAll(data.treePrototypes,
                 tree => tree.prefab != null && tree.prefab.TryGetComponent(out CapsuleCollider trunk) ? trunk.radius : 0f);
-            trees = System.Array.ConvertAll(data.treeInstances, tree => (
-                terrain.transform.position + Vector3.Scale(tree.position, data.size),
-                trunkRadii[tree.prototypeIndex] * tree.widthScale));
+            var found = new System.Collections.Generic.List<(Vector3, float)>();
+            foreach (TreeInstance tree in data.treeInstances)
+            {
+                // Hríby a iné rastliny bez kmeňa nie sú úkryt.
+                float radius = trunkRadii[tree.prototypeIndex] * tree.widthScale;
+                if (radius > 0f)
+                    found.Add((terrain.transform.position + Vector3.Scale(tree.position, data.size), radius));
+            }
+            trees = found.ToArray();
         }
 
         private void Update()
@@ -116,6 +129,7 @@ namespace StayClose.Game.Cub
                 return;
             }
 
+            if (TryGetComponent(out CubStats stats)) stats.PlayHidingCall();
             hunter.InvestigateCall(transform.position);
             readyAt = Time.time + cooldown;
             care.ShowMessage("Mláďa zavolalo z úkrytu. Poľovník ide preveriť zvuk.");

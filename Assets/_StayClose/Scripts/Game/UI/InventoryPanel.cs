@@ -49,6 +49,11 @@ namespace StayClose.Game.UI
         private bool refreshNeeded;
         private string actionMessage;
         private float messageUntil;
+        // 0 is the small resting bar, 1 the full size shown after a scroll or a pickup
+        private const float CollapsedScale = 0.5f;
+        private const float CollapsedDrop = 16f;
+        private const float BarResizeSpeed = 5f;
+        private float barSize;
 
         public Font UIFont => totalWeightText != null ? totalWeightText.font : null;
         public PlayerInventory PlayerInventory => inventory;
@@ -101,6 +106,17 @@ namespace StayClose.Game.UI
                 && (inventory == null || !inventory.CanUseItems())) Close();
             if (layoutNeeded) ApplyLayout();
             if (refreshNeeded) Refresh();
+            UpdateBarSize();
+        }
+
+        private void UpdateBarSize()
+        {
+            if (inventoryRoot == null) return;
+            float target = inventory != null && inventory.IsBarExpanded ? 1f : 0f;
+            barSize = Mathf.MoveTowards(barSize, target, Time.unscaledDeltaTime * BarResizeSpeed);
+            float eased = Mathf.SmoothStep(0f, 1f, barSize);
+            inventoryRoot.localScale = Vector3.one * Mathf.Lerp(CollapsedScale, 1f, eased);
+            inventoryRoot.anchoredPosition = positionOffset + Vector2.down * Mathf.Lerp(CollapsedDrop, 0f, eased);
         }
         public void Open()
         {
@@ -147,13 +163,28 @@ namespace StayClose.Game.UI
 
         public bool IsSelected(int index) => inventory != null && inventory.SelectedSlot == index;
 
-        public bool TryEat(int index) => CanInteract && inventory.TryEat(index);
+        public bool TryEat(int index)
+        {
+            if (!CanInteract) return false;
+            bool eaten = inventory.TryEat(index);
+            if (!eaten && inventory.IsTooFullToEat) ShowMessage("Nie si hladná.");
+            return eaten;
+        }
 
         public bool MoveToSlot(int index, IReadOnlyList<ItemInstance> pieces)
         {
             if (!CanInteract) return false;
             bool success = inventory.TryMoveToSlot(pieces, index);
             ShowMessage(success ? string.Empty : "Predmety sa do tohto slotu nezmestia.");
+            return success;
+        }
+
+        // dragging onto the bin throws the pieces away for good
+        public bool Discard(IReadOnlyList<ItemInstance> pieces)
+        {
+            if (!CanInteract || container == null) return false;
+            bool success = container.TryRemoveRange(pieces);
+            ShowMessage(success ? string.Empty : "Predmety sa nedajú vyhodiť.");
             return success;
         }
 
@@ -167,7 +198,9 @@ namespace StayClose.Game.UI
         public void Refresh()
         {
             refreshNeeded = false;
-            if (canvasGroup != null) canvasGroup.alpha = hudVisible && !open ? 1f : 0f;
+            // the small bar stays hidden while the fox carries nothing
+            bool carriesSomething = container != null && container.GetItems().Count > 0;
+            if (canvasGroup != null) canvasGroup.alpha = hudVisible && !open && carriesSomething ? 1f : 0f;
             if (totalWeightText != null) totalWeightText.text = inventory != null ? inventory.GetCarriedWeight().ToString("0.##") + " kg" : string.Empty;
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)

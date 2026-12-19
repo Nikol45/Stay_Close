@@ -24,9 +24,13 @@ namespace StayClose.Game.Presentation
         [SerializeField] private Vector2 playbackLimits = new Vector2(0.05f, 7f);
         private static readonly int WalkState = Animator.StringToHash("FoxWalk_40");
         private static readonly int RunState = Animator.StringToHash("FoxRun_17");
+        [Header("Footsteps")]
+        [Tooltip("Seconds between paw sounds while walking at Step Reference Speed. Running steps sound half as often.")]
+        [SerializeField, Min(0.05f)] private float walkStepInterval = 0.24f;
+        [SerializeField, Min(0.1f)] private float stepReferenceSpeed = 1f;
         private AudioController audioController;
-        private int previousFootstep = int.MinValue;
-        private int previousState;
+        private float stepTimer;
+        private float locomotionSpeed;
         private bool moving;
         private float walkDirection = 1f;
         private PlayerHunt playerHunt;
@@ -34,7 +38,6 @@ namespace StayClose.Game.Presentation
         private bool nursing;
         private bool playingPounce;
         private float leapProgress;
-        private const string PounceState = "FoxPounce";
         private const string WalkActionState = "FoxWalk_40";
         private const string RunActionState = "FoxRun_17";
 
@@ -44,6 +47,13 @@ namespace StayClose.Game.Presentation
         internal const string GetUpState = "FoxGetUp_80";
         internal const string IdleState = "FoxIdle_60";
         internal const string LayDownState = "FoxLayDown_108";
+        internal const string PounceState = "FoxPounce";
+        internal static readonly int PounceProgress = Animator.StringToHash("PounceProgress");
+        // the whole ending from the landing to the fall, its curve EndingTravel says how far she walked
+        internal const string EndingState = "FoxEnding";
+        internal static readonly int EndingTravel = Animator.StringToHash("EndingTravel");
+        // the fox collapses to the ground after a deadly shot
+        internal const string DeathState = "FoxDeath";
 
         internal Vector3 NursingCubOffset => nursingCubOffset;
         internal bool IsLyingForNursing => nursing && (HasFinishedNursingLayDown(animator)
@@ -78,6 +88,7 @@ namespace StayClose.Game.Presentation
             float requested = !IsBusy && playerController.isActiveAndEnabled
                 ? playerController.GetLocomotionInput(out sprinting) : 0f;
             float speed = Mathf.Abs(requested);
+            locomotionSpeed = speed;
             moving = speed > 0f;
             bool stealth = !IsBusy && (playerController.IsGuidedMovement
                 || playerController.IsCrouching() || (playerHunt != null && playerHunt.IsAiming()));
@@ -122,25 +133,34 @@ namespace StayClose.Game.Presentation
             bool run = state.shortNameHash == RunState;
             if (!moving || !playerController.IsMoving() || (!walk && !run))
             {
-                previousFootstep = int.MinValue;
+                stepTimer = 0f;
                 return;
             }
-            int footstep = Mathf.FloorToInt(state.normalizedTime * (run ? 2f : 4f));
-            if (previousState == state.shortNameHash && previousFootstep != int.MinValue
-                && footstep != previousFootstep && audioController != null)
-                audioController.PlayFootstep(transform.position, run);
-            previousState = state.shortNameHash;
-            previousFootstep = footstep;
+            // the fox takes small steps, so the sound follows time and speed, not every step of the clip
+            float interval = run ? walkStepInterval * 2f
+                : walkStepInterval * Mathf.Clamp(stepReferenceSpeed / Mathf.Max(locomotionSpeed, 0.01f), 0.75f, 2f);
+            stepTimer += Time.deltaTime;
+            if (stepTimer < interval) return;
+            stepTimer -= interval;
+            if (stepTimer > interval) stepTimer = 0f;
+            if (audioController != null) audioController.PlayFootstep(transform.position, run);
         }
 
-        public void Sniff()
+        // the fox stops at once, the drinking animation itself can start a little later
+        public void Sniff(float delay = 0f)
         {
             if (!TryStartAction())
                 return;
 
             IsSniffing = true;
+            StartCoroutine(PlaySniff(delay));
+        }
+
+        private IEnumerator PlaySniff(float delay)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay);
             animator.SetTrigger("Sniff");
-            StartCoroutine(FinishAction("FoxSniffing_100"));
+            yield return FinishAction("FoxSniffing_100");
         }
 
         public void Sleep()
@@ -196,6 +216,10 @@ namespace StayClose.Game.Presentation
         internal static void BlendToAction(Animator target, string state, float duration) =>
             target.CrossFadeInFixedTime("Base Layer." + state, duration, 0);
 
+        internal static Transform FindFoxHead(Animator target) => target != null
+            ? target.transform.Find("FoxRig/RootBone/Pelvis/Chest/Neck/Head")
+            : null;
+
         internal bool TryStartNursing(bool mirrored)
         {
             if (!animator || !animator.isActiveAndEnabled
@@ -247,6 +271,32 @@ namespace StayClose.Game.Presentation
             {
                 CancelAction();
             }
+        }
+
+        // The fox falls and stays lying until the checkpoint is restored, which calls CancelAction.
+        internal bool PlayDeath()
+        {
+            if (!isActiveAndEnabled || animator == null || !HasActionState(animator, DeathState))
+                return false;
+
+            StopAllCoroutines();
+            IsBusy = true;
+            IsSleeping = false;
+            IsSniffing = false;
+            wakingUp = false;
+            playingPounce = false;
+            if (nursing)
+            {
+                SetVisualMirror(animator, false);
+                nursing = false;
+            }
+            if (playerHunt != null)
+                playerHunt.SetAiming(false);
+            animator.SetBool("Idle", true);
+            animator.SetBool("Walk", false);
+            animator.SetBool("Run", false);
+            BlendToAction(animator, DeathState, 0.12f);
+            return true;
         }
 
         private bool TryStartAction()

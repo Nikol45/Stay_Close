@@ -3,6 +3,7 @@
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Animals;
+using StayClose.Game.Presentation;
 
 namespace StayClose.Game.Player
 {
@@ -35,6 +36,8 @@ namespace StayClose.Game.Player
         [SerializeField, Min(0f)]
         private float turnSpeed = 300f;
         [SerializeField, Min(1f)] private float sprintTurnSpeed = 160f;
+        [Tooltip("Shift with S turns the whole body around this fast and the fox runs back like forward.")]
+        [SerializeField, Min(1f)] private float turnAroundSpeed = 720f;
         [SerializeField, Min(0f)]
         private float carefulTurnSpeed = 180f;
         [SerializeField, Range(0f, 1f)]
@@ -133,10 +136,12 @@ namespace StayClose.Game.Player
         private float pounceElapsed;
         private bool pounceEnding;
         private bool pounceReachedLanding;
+        // the pounce plays its landing when the front paws touch the ground, the fall check stays quiet
+        private bool skipLandingSound;
         private enum PouncePhase { Windup, Flight, Recovery }
         private PouncePhase pouncePhase;
         // In the imported in-place clip all paws are planted through frame 16.
-        private const float PounceClipFrameRate = 24f;
+        internal const float PounceClipFrameRate = 24f;
         internal const float PounceTakeoffFrame = 16f;
         internal const float PounceContactFrame = 28f;
         internal const float PounceLastFrame = 38f;
@@ -181,6 +186,9 @@ namespace StayClose.Game.Player
                 return Mathf.Lerp(PounceTakeoffFrame, PounceContactFrame, flight) / PounceLastFrame;
             }
         }
+        // the final ravine jump copies a full pounce
+        internal float PounceHeight => pounceHeight;
+        internal float PounceDuration => pounceDuration;
         internal bool IsPounceRecovering => isPouncing && pouncePhase == PouncePhase.Recovery;
         private Collider ravineFallSupport;
         internal bool IsRavineFalling => ravineFallSupport != null;
@@ -264,6 +272,8 @@ namespace StayClose.Game.Player
 
             if (ignoreFlightLandingDamage) {
                 fallStartY = transform.position.y;
+                if (isGrounded && !wasGrounded && AudioController.Instance != null)
+                    AudioController.Instance.PlayLanding(0.4f);
                 wasGrounded = isGrounded;
                 if (isGrounded)
                     ignoreFlightLandingDamage = false;
@@ -275,12 +285,17 @@ namespace StayClose.Game.Player
                 if (fallDistance > safeFallDistance && playerStats != null) {
                     playerStats.TakeDamage((fallDistance - safeFallDistance) * fallDamageMultiplier);
                 }
+                // small steps down a slope are not a landing
+                if (fallDistance > 0.5f && !skipLandingSound && AudioController.Instance != null)
+                    AudioController.Instance.PlayLanding(Mathf.InverseLerp(0.5f, safeFallDistance, fallDistance));
             }
             else if (!isGrounded && (wasGrounded || transform.position.y > fallStartY)) {
                 // pad meriame od najvyssieho bodu vo vzduchu
                 fallStartY = transform.position.y;
             }
 
+            if (isGrounded && !isPouncing)
+                skipLandingSound = false;
             wasGrounded = isGrounded;
         }
 
@@ -703,6 +718,9 @@ namespace StayClose.Game.Player
             if ((!IsJumping || steeringJump) && facing.sqrMagnitude > 0.0001f)
             {
                 float turnRate = aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed;
+                // running back with Shift and S turns around quickly instead of the slow sprint turn
+                if (!faceView && GameInput.IsSprintHeld() && Vector3.Angle(rb.rotation * Vector3.forward, facing) > 100f)
+                    turnRate = Mathf.Max(turnRate, turnAroundSpeed);
                 Quaternion rotation = TurnTowards(facing, backingUp && !faceView ? turnRate * 0.75f : turnRate);
                 alignment = Mathf.Clamp01(Vector3.Dot(rotation * Vector3.forward, facing.normalized));
                 if (steeringJump)
@@ -821,7 +839,12 @@ namespace StayClose.Game.Player
         private bool HasLocomotionInput => !movementLocked && !isPouncing && !isFlying && !IsDead()
             && currentInput.sqrMagnitude > 0.01f && (gameInput == null || gameInput.GameplayEnabled);
 
-        private bool IsBackingUp(Vector2 input) => (isGrounded || IsJumping) && !isSwimming && input.y < -0.01f;
+        // S alone backs up slowly, with Shift the fox turns around and runs instead
+        private bool IsBackingUp(Vector2 input) => (isGrounded || IsJumping) && !isSwimming && input.y < -0.01f
+            && !WantsRunBack();
+
+        private bool WantsRunBack() => GameInput.IsSprintHeld() && !IsCrouching()
+            && (playerHunt == null || !playerHunt.IsAiming()) && (playerCamera == null || !playerCamera.IsFirstPerson);
 
         private bool WantsSprint() => HasLocomotionInput && !IsCrouching() && !IsBackingUp(currentInput)
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
@@ -1029,7 +1052,7 @@ namespace StayClose.Game.Player
             return foundGround;
         }
 
-        private static Vector3 GetPouncePosition(PouncePlan plan, float t) {
+        internal static Vector3 GetPouncePosition(PouncePlan plan, float t) {
             t = Mathf.Clamp01(t);
             Vector3 position = Vector3.Lerp(plan.Start, plan.Landing, t);
             float climb = plan.Landing.y - plan.Start.y;
@@ -1065,6 +1088,10 @@ namespace StayClose.Game.Player
                 if (pounceReachedLanding && activePounce.HasGround) {
                     pounceElapsed = 0f;
                     pouncePhase = PouncePhase.Recovery;
+                    // the recovery starts on the contact frame of the animation
+                    if (AudioController.Instance != null)
+                        AudioController.Instance.PlayLanding(0.4f);
+                    skipLandingSound = true;
                 }
                 else {
                     FinishPounce();

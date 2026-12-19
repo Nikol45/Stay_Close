@@ -22,13 +22,13 @@ namespace StayClose.Game.UI
         private InventoryPanel panel;
         private Font font;
         private RectTransform overlay, window, mouthRoot;
-        private Text mouthHeading, message, transferHint, dragCount;
+        private Text mouthHeading, message, dragCount;
+        private RectTransform transferHint, dragHint;
         private RectTransform dragPreview;
+        private RectTransform trash;
         private Image dragIcon;
         private int shownDragCount;
         private CanvasGroup overlayGroup;
-        private AudioSource audioSource;
-        private AudioClip moveSound;
         private readonly List<SlotView> slots = new List<SlotView>();
         private InventoryDragTarget hovered, dragSource;
         private ItemData hoveredDefinition;
@@ -51,7 +51,7 @@ namespace StayClose.Game.UI
             window = Box("InventoryWindow", overlay, Vector2.zero, new Vector2(540, 260), new Color(0.055f, 0.08f, 0.065f, 0.98f));
             mouthRoot = Box("Mouth", window, Vector2.zero, new Vector2(480, 260), Color.clear);
             mouthRoot.GetComponent<Image>().raycastTarget = false;
-            mouthHeading = Label("MouthHeading", mouthRoot, new Vector2(0, 82), new Vector2(460, 60), "PAPUĽA", 24);
+            mouthHeading = Label("MouthHeading", mouthRoot, new Vector2(0, 82), new Vector2(460, 60), "PAPUĽA", 24, UIFonts.Heading);
             for (int i = 0; i < 4; i++) CreateSlot(i);
             Button close = Action(window, "×", Vector2.zero, panel.Close);
             close.GetComponent<RectTransform>().sizeDelta = new Vector2(40, 36);
@@ -60,8 +60,12 @@ namespace StayClose.Game.UI
             closeLabel.rectTransform.sizeDelta = new Vector2(38, 34);
             closeLabel.fontSize = 28;
             MenuButtonEffect.AddTo(close, closeLabel);
-            message = Label("Error", window, new Vector2(0, -107), new Vector2(480, 32), "", 14);
-            transferHint = Label("TransferHint", window, new Vector2(0, -107), new Vector2(480, 32), "", 13);
+            message = Label("Error", window, new Vector2(0, -107), new Vector2(420, 32), "", 14);
+            trash = UIFactory.TrashBin(window, frameColor);
+            transferHint = CreateTransferHint("TransferHint", ("MouseLeft", "Ťahaním presuň"),
+                (null, "Klikni na papuľu a zjedz"), ("Tab", "Zavrieť"));
+            dragHint = CreateTransferHint("DragHint", ("MouseLeft", "Pusti na vloženie"),
+                ("MouseRight", "Rozdeľ stoh"), (null, "Mimo okna polož na zem"));
             dragPreview = (RectTransform)new GameObject("DraggedItem", typeof(RectTransform)).transform;
             dragPreview.SetParent(overlay, false);
             dragCount = UIFactory.Label(dragPreview, font, string.Empty, new Vector2(-26, 0), new Vector2(46, 40),
@@ -70,9 +74,6 @@ namespace StayClose.Game.UI
                 .GetComponent<Image>();
             dragIcon.preserveAspect = true;
             dragPreview.gameObject.SetActive(false);
-            audioSource = gameObject.AddComponent<AudioSource>();
-            audioSource.playOnAwake = false;
-            moveSound = Resources.Load<AudioClip>("UI/InventoryMove");
             overlay.gameObject.SetActive(false);
         }
 
@@ -84,7 +85,7 @@ namespace StayClose.Game.UI
             slot.icon.preserveAspect = true;
             slot.icon.raycastTarget = false;
             slot.weight = Label("Weight", slot.root, Vector2.zero, new Vector2(60, 21), "", 12);
-            slot.count = Label("Count", slot.root, Vector2.zero, new Vector2(40, 21), "", 12);
+            slot.count = Label("Count", slot.root, Vector2.zero, new Vector2(40, 21), "", 12, UIFonts.Medium);
             Anchor(slot.weight.rectTransform, new Vector2(0, 1), new Vector2(5, -4), new Vector2(0, 1));
             Anchor(slot.count.rectTransform, Vector2.one, new Vector2(-5, -4), Vector2.one);
             slot.weight.alignment = TextAnchor.UpperLeft;
@@ -171,16 +172,30 @@ namespace StayClose.Game.UI
                     quantity = Mathf.Clamp(quantity, 1, contents.Count);
                 }
             }
-            transferHint.text = GetTransferHint();
             message.text = panel.Message;
-            transferHint.gameObject.SetActive(string.IsNullOrEmpty(panel.Message));
+            bool showHints = GameSettings.ShowControlHints && string.IsNullOrEmpty(panel.Message);
+            transferHint.gameObject.SetActive(showHints && dragSource == null);
+            dragHint.gameObject.SetActive(showHints && dragSource != null);
         }
-        private string GetTransferHint()
+
+        private RectTransform CreateTransferHint(string name, params (string Shortcut, string Text)[] actions)
         {
-            if (!GameSettings.ShowControlHints) return string.Empty;
-            return dragSource != null
-                ? "Pustiť MB1: vložiť   ·   MB2: rozdeliť stoh   ·   Mimo okna: položiť na zem"
-                : "Ťahanie: presun   ·   Papuľa: zjesť   ·   Tab: zavrieť";
+            var root = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            root.SetParent(window, false);
+            root.anchoredPosition = new Vector2(0f, -107f);
+            root.sizeDelta = new Vector2(420f, 32f);
+            var layout = root.GetComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+            layout.spacing = 6f;
+            foreach (var action in actions)
+            {
+                if (action.Shortcut != null) ControlIcons.CreateShortcut(root, action.Shortcut, 20f, font);
+                UIFactory.Label(root, font, action.Text, Vector2.zero, Vector2.zero, 14);
+            }
+            root.gameObject.SetActive(false);
+            return root;
         }
 
         private static string Weight(float value) => value.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("sk-SK"));
@@ -210,7 +225,7 @@ namespace StayClose.Game.UI
 
         private void Feedback(bool success)
         {
-            if (success && moveSound != null) audioSource.PlayOneShot(moveSound, 0.2f);
+            if (success) StayClose.Game.Presentation.InterfaceAudio.PlayInventoryMove();
             ResetQuantity();
             refreshAt = 0;
         }
@@ -233,6 +248,7 @@ namespace StayClose.Game.UI
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(overlay, position, CanvasCamera, out Vector2 local);
             dragPreview.anchoredPosition = local;
+            UIFactory.SetTrashState(trash, dragSource != null, dragSource != null && IsOverTrash(position));
         }
         private void RefreshDragCount()
         {
@@ -256,7 +272,7 @@ namespace StayClose.Game.UI
             if (panel.MoveToSlot(target.Index, one))
             {
                 heldPieces.RemoveAt(0);
-                if (moveSound != null) audioSource.PlayOneShot(moveSound, 0.2f);
+                StayClose.Game.Presentation.InterfaceAudio.PlayInventoryMove();
                 RemoveInvalidHeldPieces();
             }
             refreshAt = 0;
@@ -264,7 +280,9 @@ namespace StayClose.Game.UI
         public void DropDrag(Vector2 position)
         {
             RemoveInvalidHeldPieces();
-            if (dragSource != null && !RectTransformUtility.RectangleContainsScreenPoint(window, position, CanvasCamera))
+            if (dragSource != null && IsOverTrash(position))
+                Feedback(panel.Discard(new List<ItemInstance>(heldPieces)));
+            else if (dragSource != null && !RectTransformUtility.RectangleContainsScreenPoint(window, position, CanvasCamera))
                 Feedback(panel.DropToGround(dragSource.Index, heldPieces.Count));
             else if (dragSource != null)
                 foreach (var slot in slots)
@@ -275,8 +293,12 @@ namespace StayClose.Game.UI
                     }
             EndDrag();
         }
+        private bool IsOverTrash(Vector2 position) =>
+            trash != null && RectTransformUtility.RectangleContainsScreenPoint(trash, position, CanvasCamera);
+
         public void EndDrag()
         {
+            UIFactory.SetTrashState(trash, false, false);
             dragSource = null;
             heldPieces.Clear();
             if (dragPreview != null) dragPreview.gameObject.SetActive(false);
@@ -284,9 +306,9 @@ namespace StayClose.Game.UI
         private static RectTransform Box(string name, Transform parent, Vector2 position, Vector2 size, Color color) =>
             UIFactory.Box(name, parent, position, size, color);
 
-        private Text Label(string name, Transform parent, Vector2 position, Vector2 size, string text, int fontSize)
+        private Text Label(string name, Transform parent, Vector2 position, Vector2 size, string text, int fontSize, Font face = null)
         {
-            Text label = UIFactory.Label(parent, font, text, position, size, fontSize);
+            Text label = UIFactory.Label(parent, face != null ? face : font, text, position, size, fontSize);
             label.name = name;
             return label;
         }
@@ -295,7 +317,7 @@ namespace StayClose.Game.UI
             var root = Box(text, parent, position, new Vector2(180, 34), frameColor);
             var button = root.gameObject.AddComponent<Button>();
             button.targetGraphic = root.GetComponent<Image>();
-            Label("Label", root, Vector2.zero, new Vector2(175, 32), text, 16);
+            Label("Label", root, Vector2.zero, new Vector2(175, 32), text, 16, UIFonts.Heading);
             button.onClick.AddListener(callback);
             return button;
         }

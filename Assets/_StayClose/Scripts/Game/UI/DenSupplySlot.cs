@@ -43,11 +43,16 @@ namespace StayClose.Game.UI
             }
         }
 
+        // Shift and the left button moves one piece to the other side, Shift and the right button the whole stack.
         public void OnPointerClick(PointerEventData data)
         {
-            if (data.button != PointerEventData.InputButton.Right) return;
-            if (menu.IsDragging) menu.PlaceOne(this);
-            else if (GameInput.IsSprintHeld()) menu.QuickStore(this);
+            if (data.button == PointerEventData.InputButton.Right)
+            {
+                if (menu.IsDragging) menu.PlaceOne(this);
+                else if (GameInput.IsSprintHeld()) menu.QuickMove(this, true);
+            }
+            else if (data.button == PointerEventData.InputButton.Left && !menu.IsDragging && GameInput.IsSprintHeld())
+                menu.QuickMove(this, false);
         }
 
         public void OnBeginDrag(PointerEventData data)
@@ -59,6 +64,7 @@ namespace StayClose.Game.UI
 
         public void OnEndDrag(PointerEventData data)
         {
+            if (menu.TryDiscard(this, data.position)) return;
             GameObject target = data.pointerCurrentRaycast.gameObject;
             menu.Drop(this, target != null ? target.GetComponentInParent<DenSupplySlot>() : null);
         }
