@@ -52,7 +52,8 @@ namespace StayClose.Game.Cub
         private CubController cub;
         private CubCare care;
         private bool isDead;
-        public bool NeedsFrozen { get; private set; }
+        private bool sequenceNeedsFrozen;
+        public bool NeedsFrozen => sequenceNeedsFrozen || (mother != null && mother.IsStormNight);
         private bool CanTickNeeds => !DebugNeedsFrozen && !NeedsFrozen && !isDead && mother != null && !mother.AreNeedsPaused;
         internal bool IsLosingHealthFromNeeds => CanTickNeeds && healthDamagePerGameHour > 0f
             && NeedRules.EmptyNeedsDamage(satiety, hydration) > 0f;
@@ -74,13 +75,15 @@ namespace StayClose.Game.Cub
 
         public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
-            if (frozen && !NeedsFrozen && refill)
-            {
-                health = GetMaximumHealth();
-                satiety = GetMaximumSatiety();
-                hydration = GetMaximumHydration();
-            }
-            NeedsFrozen = frozen;
+            if (frozen && !sequenceNeedsFrozen && refill) RefillStats();
+            sequenceNeedsFrozen = frozen;
+        }
+
+        internal void RefillStats()
+        {
+            health = GetMaximumHealth();
+            satiety = GetMaximumSatiety();
+            hydration = GetMaximumHydration();
         }
 
         public event Action Died;

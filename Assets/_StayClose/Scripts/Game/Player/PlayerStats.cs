@@ -48,8 +48,8 @@ namespace StayClose.Game.Player
         [SerializeField, Range(0.01f, 1f)] private float minimumMaximumStaminaMultiplier = 0.2f;
         [SerializeField, Min(0f)] private float restCostPerStaminaPoint = 0.02f;
         [Tooltip("Zaklad pre matku aj mlada, v bodoch za hernu hodinu.")]
-        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 5f;
-        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 7.5f;
+        [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 2f;
+        [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 5.625f;
         [SerializeField, Min(0f)] private float healthDamagePerGameHour = 50f;
 
         [Header("Health Recovery")]
@@ -58,8 +58,8 @@ namespace StayClose.Game.Player
 
         [Header("Sleep")]
         [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
-        [SerializeField, Min(0f)] private float sleepSatietyCost = 25f;
-        [SerializeField, Min(0f)] private float sleepHydrationCost = 30f;
+        [SerializeField, Min(0f)] private float sleepSatietyCost = 12.5f;
+        [SerializeField, Min(0f)] private float sleepHydrationCost = 15f;
 
         [Header("Death")]
         [Tooltip("Pod touto vyskou matka vypadla zo sveta a zomrie.")]
@@ -80,7 +80,9 @@ namespace StayClose.Game.Player
         // a fall into the ravine or out of the world has no death animation, other deaths play it before the fade
         private bool skipDeathAnimation;
         private bool isExhausted = false;
-        public bool NeedsFrozen { get; private set; }
+        private bool sequenceNeedsFrozen;
+        public bool NeedsFrozen => sequenceNeedsFrozen || IsStormNight;
+        internal bool IsStormNight => storm != null && storm.IsStormNight;
 
         internal bool DebugNeedsFrozen { get; set; }
 
@@ -99,16 +101,18 @@ namespace StayClose.Game.Player
 
         public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
-            if (frozen && !NeedsFrozen && refill)
-            {
-                health = maxHealth;
-                satiety = maxSatiety;
-                hydration = maxHydration;
-                dailyEnergy = maximumDailyEnergy;
-                stamina = GetMaximumStamina();
-                isExhausted = false;
-            }
-            NeedsFrozen = frozen;
+            if (frozen && !sequenceNeedsFrozen && refill) RefillStats();
+            sequenceNeedsFrozen = frozen;
+        }
+
+        internal void RefillStats()
+        {
+            health = maxHealth;
+            satiety = maxSatiety;
+            hydration = maxHydration;
+            dailyEnergy = maximumDailyEnergy;
+            stamina = GetMaximumStamina();
+            isExhausted = false;
         }
 
         internal void ApplyRavineInjury(bool lethalEnding = false)
@@ -168,7 +172,6 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
-            if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
 
             if (transform.position.y < fallOutHeight)
@@ -277,7 +280,6 @@ namespace StayClose.Game.Player
 
         private IEnumerator DeathSequence()
         {
-            gameController?.ResumeFromHuntGuide();
             // stop all physics movement instantly
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb != null) rb.linearVelocity = Vector3.zero;

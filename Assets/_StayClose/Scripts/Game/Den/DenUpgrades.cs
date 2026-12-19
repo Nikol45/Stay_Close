@@ -1,4 +1,4 @@
-// stavia vylepšenia brloha z materiálov v sklade a papuli a uplatňuje ich účinky
+// stavia vylepšenia brloha z materiálov v sklade a oboch papuliach a uplatňuje ich účinky
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Data;
@@ -60,30 +60,27 @@ namespace StayClose.Game.Den
             return available;
         }
 
-        public bool HasMaterialsFor(DenUpgradeType upgrade, bool includeCub = false)
+        public bool HasMaterialsFor(DenUpgradeType upgrade)
         {
             foreach (UpgradeData recipe in recipes)
             {
                 if (recipe != null && recipe.DenUpgrade == upgrade)
-                    return HasMaterials(recipe, includeCub);
+                    return HasMaterials(recipe);
             }
 
             return false;
         }
 
-        private bool HasMaterials(UpgradeData recipe, bool includeCub)
+        private bool HasMaterials(UpgradeData recipe)
         {
             foreach (var requirement in GetRequiredMaterials(recipe))
-                if (requirement.Key == null || CountCollected(recipe.DenUpgrade, requirement.Key, includeCub) < requirement.Value)
+                if (requirement.Key == null || CountCollected(recipe.DenUpgrade, requirement.Key) < requirement.Value)
                     return false;
             return true;
         }
 
-        internal long CountCollected(DenUpgradeType upgrade, ItemData material, bool includeCub = true)
-        {
-            long count = (long)CountAvailable(material) + GetContributed(upgrade, material);
-            return includeCub ? count + CountIn(den.CubInventory, material) : count;
-        }
+        internal long CountCollected(DenUpgradeType upgrade, ItemData material) =>
+            (long)CountAvailable(material) + GetContributed(upgrade, material);
 
         internal bool TryContribute(UpgradeData recipe)
         {
@@ -91,10 +88,22 @@ namespace StayClose.Game.Den
             return TryConsumeMaterials(recipe);
         }
 
-        // count building materials in both storage and the mouth
+        private IEnumerable<ItemContainer> MaterialSources
+        {
+            get
+            {
+                yield return den.GetStorage();
+                if (inventory != null) yield return inventory.GetContainer();
+                if (den.CubInventory != null) yield return den.CubInventory;
+            }
+        }
+
+        // count building materials in the storage and both mouths
         public int CountAvailable(ItemData material)
         {
-            return CountIn(den.GetStorage(), material) + (inventory != null ? CountIn(inventory.GetContainer(), material) : 0);
+            int count = 0;
+            foreach (ItemContainer source in MaterialSources) count += CountIn(source, material);
+            return count;
         }
 
         public DenUpgradesSaveData CaptureState()
@@ -158,23 +167,20 @@ namespace StayClose.Game.Den
 
         private bool TryConsumeMaterials(UpgradeData recipe)
         {
-            ItemContainer storage = den.GetStorage();
-            ItemContainer mouth = inventory != null ? inventory.GetContainer() : null;
-            var fromStorage = new List<ItemInstance>();
-            var fromMouth = new List<ItemInstance>();
+            var used = new List<(ItemContainer Source, List<ItemInstance> Items)>();
+            foreach (ItemContainer source in MaterialSources) used.Add((source, new List<ItemInstance>()));
             var updated = new Dictionary<ItemData, int>();
             bool complete = true;
             foreach (var requirement in GetRequiredMaterials(recipe))
             {
                 if (requirement.Key == null || requirement.Value > int.MaxValue) return false;
-                int remaining = (int)requirement.Value - GetContributed(recipe.DenUpgrade, requirement.Key);
-                int missing = Collect(storage, requirement.Key, remaining, fromStorage);
-                if (mouth != null) missing = Collect(mouth, requirement.Key, missing, fromMouth);
+                int missing = (int)requirement.Value - GetContributed(recipe.DenUpgrade, requirement.Key);
+                foreach (var (source, items) in used) missing = Collect(source, requirement.Key, missing, items);
                 updated[requirement.Key] = (int)requirement.Value - missing;
                 complete &= missing == 0;
             }
-            if (fromStorage.Count == 0 && fromMouth.Count == 0) return false;
-            if (!storage.TryRemoveTogether(fromStorage, mouth, fromMouth)) return false;
+            if (used.TrueForAll(entry => entry.Items.Count == 0)) return false;
+            foreach (var (source, items) in used) source.TryRemoveRange(items);
             foreach (var entry in updated)
             {
                 var key = (recipe.DenUpgrade, entry.Key.Id);

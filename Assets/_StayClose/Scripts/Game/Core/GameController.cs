@@ -34,7 +34,6 @@ namespace StayClose.Game.Core
         private MenuController menuController;
         private bool paused;
         private float previousTimeScale;
-        internal bool IsHuntGuidePaused { get; private set; }
 
         private PlayerStats playerStats;
         private bool playerWasAlive;
@@ -127,25 +126,8 @@ namespace StayClose.Game.Core
             RefreshInputState();
         }
 
-        internal void PauseForHuntGuide()
-        {
-            if (Time.timeScale != 1f || gameInput == null || !gameInput.GameplayEnabled) return;
-            IsHuntGuidePaused = true;
-            Time.timeScale = 0f;
-        }
-
-        internal void ResumeFromHuntGuide()
-        {
-            if (!IsHuntGuidePaused) return;
-            IsHuntGuidePaused = false;
-            if (Time.timeScale == 0f) Time.timeScale = 1f;
-        }
-
         private void Update()
         {
-            if (IsHuntGuidePaused && (gameInput == null || !gameInput.GameplayEnabled))
-                ResumeFromHuntGuide();
-
             // pause, death and failure menus stop the time and with it all world sounds
             AudioListener.pause = Time.timeScale <= 0f;
             if (IsDebugConsoleOpen)
@@ -162,7 +144,6 @@ namespace StayClose.Game.Core
                 && menuController.isActiveAndEnabled && menuController.Mode == MenuController.MenuMode.PauseMenu
                 && UnityEngine.EventSystems.EventSystem.current != null)
             {
-                ResumeFromHuntGuide();
                 if (debugConsole == null) debugConsole = gameObject.AddComponent<DebugConsole>();
                 debugConsole.Open(playerStats != null && playerStats.TryGetComponent(out Inventory.PlayerInventory inventory)
                     ? inventory.Config : null);
@@ -232,7 +213,6 @@ namespace StayClose.Game.Core
             if (HasFailed || paused || !menuController.isActiveAndEnabled || menuController.Mode != MenuController.MenuMode.PauseMenu)
                 return;
 
-            ResumeFromHuntGuide();
             previousTimeScale = Time.timeScale;
             paused = true;
             Time.timeScale = 0f;
@@ -298,7 +278,6 @@ namespace StayClose.Game.Core
         {
             if (HasFailed) return;
             if (IsDebugConsoleOpen) debugConsole.Close();
-            ResumeFromHuntGuide();
             HasFailed = true;
             failureTransition = true;
             timeScaleBeforeFailure = paused ? previousTimeScale : Time.timeScale;
@@ -421,7 +400,6 @@ namespace StayClose.Game.Core
 
         private void OnDisable()
         {
-            ResumeFromHuntGuide();
             if (IsDebugConsoleOpen) debugConsole.Close();
             if (cubStats != null) cubStats.Died -= HandleCubDeath;
             StopAllCoroutines();

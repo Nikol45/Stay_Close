@@ -31,7 +31,7 @@ namespace StayClose.Game.UI
         {
             { 2, "Mláďa už prijíma pevnú potravu. Pri brlohu ubúda korisť\na z diaľky sa ozýva píla..." },
             { 3, "Mláďa podrástlo a pôjde s tebou aj na výpravy.\nPri chatke sa usadil poľovník a na cestách nastražil pasce." },
-            { 4, "Voľná korisť už úplne pomizla a ku sliepkam v poľovníkovej ohrade sa už nedá dostať kvôli opravenému plotu.\nSchyľuje sa k búrke." }
+            { 4, "V lese už nikde nie sú zvieratá, všetky odišli inam. Sliepky si poľovník oplotil.\nJediný možný úlovok je pri chatke poľovníka. Schyľuje sa k búrke." }
         };
 
         [Header("Nový týždeň")]

@@ -16,7 +16,7 @@ MonoBehaviour:
   tasks:
   - id: Week4_StealLoot
     title: "Ukradni po\u013eovn\u00edkov \u00falovok"
-    description: "Ukradni koris\u0165, k\u00fdm po\u013eovn\u00edk sp\u00ed. Pozor, aby sa nezobudil."
+    description: "Ukradni koris\u0165 na rohu chatky."
     goal: 0
   - id: Week4_ReturnToDen
     title: "Vr\u00e1\u0165 sa do brloha"
@@ -28,7 +28,7 @@ MonoBehaviour:
     goal: 0
   - id: Week4_ReachGorge
     title: "N\u00e1jdi spadnut\u00fd strom"
-    description: "Cho\u010f s ml\u00e1\u010fa\u0165om ku zdroju zvuku padaj\u00faceho stromu."
+    description: "Cho\u010F s ml\xE1\u010Fa\u0165om k stromu, do ktor\xE9ho udrel blesk.\n?Kompas ti uk\xE1\u017Ee cestu a blesk do neho ob\u010Das udrie znova."
     goal: 0
   - id: Week4_CrossLog
     title: "Preve\u010f ml\u00e1\u010fa cez roklinu"

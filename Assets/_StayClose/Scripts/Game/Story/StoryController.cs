@@ -24,9 +24,10 @@ namespace StayClose.Game.Story
         internal const string FirstHuntTask = "Week1_CatchPrey";
         internal const string CabinTask = "Week3_FindCabin";
         internal const string CabinCallStep = "CabinGuideCubCalled";
+        internal const string TheftArrivalStep = "Week4_ArrivedAtCabin";
+        private const float TheftArrivalDistance = 30f;
         internal const string HuntAimStep = "GuideHuntAim";
         internal const string HuntWheelStep = "GuideHuntWheel";
-        internal const string HuntReleasePrompt = "GuideHuntReleasePrompt";
         internal const string HuntReleaseStep = "GuideHuntManualRelease";
         internal const string HuntHideStep = "GuideHuntHideInGrass";
         internal const string FeedCubTask = "Week2_FeedCub";
@@ -51,8 +52,8 @@ namespace StayClose.Game.Story
         private const string ChickenStolenEventId = "ChickenStolen";
         private const int ChickenTheftWeek = 3;
         private const string EarlyChickenTheftPrefix = "ChickenStolenInWeek";
-        private const float WakeObjectiveDelay = 3f;
-        private const float OpeningObjectiveDelay = 2f;
+        private const float WakeObjectiveDelay = 1.5f;
+        private const float OpeningObjectiveDelay = 1f;
 
         [SerializeField] private WeekData[] weeks = new WeekData[0];
         [SerializeField, TextArea] private string sleepMessage = "Všetky úlohy sú splnené. Môžeš sa ísť vyspať.";
@@ -260,6 +261,8 @@ namespace StayClose.Game.Story
             UpdateCubCarryTip(task);
             if (task?.Id == CabinTask && CubIsFollowing)
                 completedEvents.Add(CabinCallStep);
+            if (task?.Id == HunterLoot.StealObjectiveId && IsNearHunterLoot)
+                completedEvents.Add(TheftArrivalStep);
             // Existing food in either mouth or the den counts as the catch for the cub.
             if (task?.Id == FeedCubTask && (QuestFoodCount > 0 || (den == null && playerInventory != null
                 && playerInventory.GetContainer().GetItems().Exists(item => item.IsFood() && !item.IsSpoiled()))))
@@ -271,6 +274,9 @@ namespace StayClose.Game.Story
             if (task != null && IsGoalActive(task))
                 CompleteObjective(task.Id);
         }
+
+        private bool IsNearHunterLoot => hunterLoot != null && playerMovement != null
+            && Vector3.Distance(hunterLoot.transform.position, playerMovement.transform.position) < TheftArrivalDistance;
 
         private void UpdateCubCarryTip(WeekTask task)
         {
@@ -344,7 +350,7 @@ namespace StayClose.Game.Story
                 TaskGoal.StealChicken => IsEventCompleted(ChickenStolenEventId),
                 TaskGoal.Scent => playerScent != null && playerScent.IsScentActive,
                 TaskGoal.CollectDenMaterials => denUpgrades != null
-                    && (denUpgrades.HasMaterialsFor(task.DenUpgrade, includeCub: true) || denUpgrades.IsBuilt(task.DenUpgrade)),
+                    && (denUpgrades.HasMaterialsFor(task.DenUpgrade) || denUpgrades.IsBuilt(task.DenUpgrade)),
                 // any built upgrade counts, also after loading a save made before the task was checked;
                 // while the step and remark are shown, FinishUpgradeTask completes it
                 TaskGoal.BuildDenUpgrade => upgradeFinish == null && denUpgrades != null && denUpgrades.HasAnyBuilt,

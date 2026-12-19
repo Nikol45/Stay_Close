@@ -28,6 +28,7 @@ namespace StayClose.Game.UI
         [SerializeField] private Image dragPreview;
         [SerializeField] private RectTransform trash;
         [SerializeField] private Text dragCount;
+        [SerializeField] private GameObject moveHint;
 
         [Serializable]
         private struct UpgradeRow
@@ -55,6 +56,7 @@ namespace StayClose.Game.UI
         private List<ItemInstance> heldItems;
         private int mouthVersion = -1;
         private int storageVersion = -1;
+        private int cubVersion = -1;
         private readonly List<RaycastResult> hoverHits = new();
         private PointerEventData hoverPointer;
         private bool usingUpgradeCursor;
@@ -67,7 +69,7 @@ namespace StayClose.Game.UI
         private const float CubContentShift = 164f;
         private static readonly string[] UpgradeParts =
             { "UpgradesHeading", "SoftBed", "LargerStorage", "CooledStorage", "Divider", "UpgradeHint" };
-        private static readonly string[] ShiftedParts = { "Title", "Mouth", "Storage", "Message" };
+        private static readonly string[] ShiftedParts = { "Title", "Mouth", "Storage", "Message", "MoveHint" };
         private readonly Dictionary<RectTransform, Vector2> denLayout = new();
         private Vector2 denWindowSize;
         private Text titleText;
@@ -140,7 +142,8 @@ namespace StayClose.Game.UI
             }
 
             bool cub = Cub != null;
-            mouthVersion = storageVersion = -1;
+            mouthVersion = storageVersion = cubVersion = -1;
+            moveHint.SetActive(GameSettings.ShowControlHints);
             window.sizeDelta = cub ? new Vector2(CubWindowWidth, denWindowSize.y) : denWindowSize;
             foreach (var pair in denLayout)
             {
@@ -320,9 +323,12 @@ namespace StayClose.Game.UI
                 else dragCount.text = heldItems.Count.ToString();
             }
 
-            if (mouthVersion == mouth.ContentsVersion && storageVersion == storage.ContentsVersion) return;
+            int currentCubVersion = den.CubInventory?.ContentsVersion ?? 0;
+            if (mouthVersion == mouth.ContentsVersion && storageVersion == storage.ContentsVersion
+                && cubVersion == currentCubVersion) return;
             mouthVersion = mouth.ContentsVersion;
             storageVersion = storage.ContentsVersion;
+            cubVersion = currentCubVersion;
             // the cub window has no upgrades, refreshing them would show their rows again
             if (Cub == null) RefreshUpgrades();
         }

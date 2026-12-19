@@ -425,8 +425,6 @@ namespace StayClose.Game.Den
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }
 
             clock.SetTimeOfDay(22f);
-            playerStats.RestoreSleepHealth(1f, SleepHealthMultiplier);
-            if (cubStats != null) cubStats.RestoreSleepHealth(1f);
             stormJourney.WakeDuringStorm();
             yield return new WaitForSeconds(1.1f);
             if (!CanContinueSleep()) { CancelSleep(!HasFailed); yield break; }

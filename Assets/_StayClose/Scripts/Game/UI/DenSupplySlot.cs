@@ -43,7 +43,7 @@ namespace StayClose.Game.UI
             }
         }
 
-        // Shift and the left button moves one piece to the other side, Shift and the right button the whole stack.
+        // Shift and the left button moves one piece to the other side, Ctrl and the left button the whole stack.
         public void OnPointerClick(PointerEventData data)
         {
             if (data.button == PointerEventData.InputButton.Right)
@@ -51,8 +51,11 @@ namespace StayClose.Game.UI
                 if (menu.IsDragging) menu.PlaceOne(this);
                 else if (GameInput.IsSprintHeld()) menu.QuickMove(this, true);
             }
-            else if (data.button == PointerEventData.InputButton.Left && !menu.IsDragging && GameInput.IsSprintHeld())
-                menu.QuickMove(this, false);
+            else if (data.button == PointerEventData.InputButton.Left && !menu.IsDragging)
+            {
+                if (GameInput.IsCrouchHeld()) menu.QuickMove(this, true);
+                else if (GameInput.IsSprintHeld()) menu.QuickMove(this, false);
+            }
         }
 
         public void OnBeginDrag(PointerEventData data)

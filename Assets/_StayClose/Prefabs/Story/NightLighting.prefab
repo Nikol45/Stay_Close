@@ -64,3 +64,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Story.StormJourney
   thunderStrike: {fileID: 8300000, guid: 39ce8695f0e844b2a6a8a6ea79b89d8b, type: 3}
   treeFall: {fileID: 8300000, guid: 5c5db21b76531b94f85badb999f0644e, type: 3}
+  lightningMaterial: {fileID: 2100000, guid: 7c1e5a94d2b84f0f9a6e3b5d8c27f1a4, type: 2}

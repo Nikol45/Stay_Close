@@ -10,7 +10,7 @@ namespace StayClose.Game.UI
     [DisallowMultipleComponent, DefaultExecutionOrder(100)]
     public class TutorialController : MonoBehaviour
     {
-        private const int BaseHintCount = 10;
+        private const int BaseHintCount = 9;
         private const int EatHintIndex = BaseHintCount;
         private const int DropHintIndex = BaseHintCount + 1;
 
@@ -173,7 +173,7 @@ namespace StayClose.Game.UI
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
             string content = aiming ? "MouseRight|Lovecký skok\nMouseWheel|Vzdialenosť"
-                : canUseItems ? "W A S D|Pohyb\nMouseMove|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nSpace|Skok\nV|Pohľad\nTab|Inventár\nMouseRight|Lovecký skok\nX|Pohľad dozadu"
+                : canUseItems ? "W A S D|Pohyb\nMouseMove|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nSpace|Skok\nTab|Inventár\nMouseRight|Lovecký skok\nX|Pohľad dozadu"
                 : string.Empty;
             SetContent(content, aiming);
             float fade = Time.deltaTime / Mathf.Max(0.01f, fadeDuration);

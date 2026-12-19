@@ -154,7 +154,6 @@ GameObject:
   - component: {fileID: 4734709165431811957}
   - component: {fileID: 5470505512265547565}
   - component: {fileID: 7015102900001}
-  - component: {fileID: 7800000000001}
   - component: {fileID: 6892644608144071816}
   - component: {fileID: 5826419073514492317}
   - component: {fileID: 9512000000001}
@@ -481,14 +480,14 @@ MonoBehaviour:
   exhaustedStaminaRecoveryRate: 4.5
   minimumMaximumStaminaMultiplier: 0.2
   restCostPerStaminaPoint: 0.02
-  satietyDrainPerGameHour: 5
-  hydrationDrainPerGameHour: 7.5
+  satietyDrainPerGameHour: 2
+  hydrationDrainPerGameHour: 5.625
   healthDamagePerGameHour: 50
   healthRecoveryThreshold: 0.8
   healthRecoveryPerSecond: 0.2
   sleepHealthRestore: 30
-  sleepSatietyCost: 25
-  sleepHydrationCost: 30
+  sleepSatietyCost: 12.5
+  sleepHydrationCost: 15
 --- !u!114 &5470505512265547565
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -524,24 +523,8 @@ MonoBehaviour:
   startingItems: []
   staminaCostPerKg: 0.15
   maximumStaminaCostMultiplier: 3
-  carryingCapacityKg: 2
+  carryingCapacityKg: 2.5
   selectedSlot: 0
---- !u!114 &7800000000001
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 754989819954397486}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a1c4f4502eec49709c6bb625d281d043, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.FirstPersonLegs
-  sourceRenderer: {fileID: 2387948986053953092}
-  legTopCutoff: 0.765
-  innerLegCutoff: 0.3
-  forwardRange: {x: 0.655, y: 0.775}
 --- !u!1 &1688650338987050305
 GameObject:
   m_ObjectHideFlags: 0

@@ -117,6 +117,7 @@ namespace StayClose.Game.Cub
         private Action<bool> hiddenCallback;
         private CubCare care;
         private float trappedUntil;
+        private const float JoinDistance = 1.2f;
         private int passThroughLayers;
         private Collider motherCollider;
         private readonly List<Vector3> followRoute = new();
@@ -1903,11 +1904,27 @@ namespace StayClose.Game.Cub
                 FollowMotherFromHere();
         }
 
-        internal void PlaceOnGround(Vector3 point, Quaternion rotation)
+        internal void PlaceOnGround(Vector3 point, Quaternion rotation) => PlaceAt(OnGround(point), rotation);
+
+        private Vector3 OnGround(Vector3 point)
         {
             if (TryGetGroundHeight(point, MotherBody, out float height, 1f))
                 point.y = height;
-            PlaceAt(point, rotation);
+            return point;
+        }
+
+        internal void JoinMother()
+        {
+            if (mother == null || !stats.IsAlive())
+                return;
+
+            Vector3 forward = Vector3.ProjectOnPlane(mother.transform.forward, Vector3.up).normalized;
+            RestoreState(new CubMovementSaveData
+            {
+                position = OnGround(mother.transform.position - forward * JoinDistance),
+                rotation = Quaternion.LookRotation(forward, Vector3.up),
+                followMode = CubFollowSaveMode.Following
+            });
         }
 
         public void PlaceAt(Vector3 position, Quaternion rotation)

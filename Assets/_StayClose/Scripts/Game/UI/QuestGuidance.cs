@@ -16,8 +16,9 @@ namespace StayClose.Game.UI
             if (task.Goal == TaskGoal.StockDen)
             {
                 string note = story.MealValueNote;
-                return $"Priprav dosť jedla. Ráta sa jedlo v sklade aj v oboch papuliach. {story.QuestFoodCount}/{task.RequiredFood}"
-                    + (note.Length > 0 ? "\n?" + note : string.Empty) + $"\n?{task.Description}";
+                return $"?{task.Description}"
+                    + $"\nPriprav dosť jedla. Ráta sa jedlo v sklade aj v oboch papuliach. {story.QuestFoodCount}/{task.RequiredFood}"
+                    + (note.Length > 0 ? "\n?" + note : string.Empty);
             }
 
             switch (task.Id)
@@ -26,7 +27,7 @@ namespace StayClose.Game.UI
                     return DescribeHunt(story, hunt);
                 case StoryController.CabinTask:
                     if (story.CubIsFollowing)
-                        return "+Stlač [R] mimo brlohu a privolaj mláďa.\nPríď s mláďaťom k chatke.\n?Pozor na pasce.";
+                        return "+Stlač [R] mimo brlohu a privolaj mláďa.\nPríď s mláďaťom k chatke.\n!Kompas ti môže pomôcť chatku nájsť.\n?Pozor na pasce.";
                     return story.IsEventCompleted(StoryController.CabinCallStep)
                         ? "+Stlač [R] mimo brlohu a privolaj mláďa.\nStlač [R] a zavolaj mláďa späť."
                         : "Stlač [R] mimo brlohu a privolaj mláďa.";
@@ -45,10 +46,7 @@ namespace StayClose.Game.UI
                 case "Week2_CollectMaterials":
                     return DescribeMaterials(task, story.QuestDenUpgrades);
                 case HunterLoot.StealObjectiveId:
-                    bool first = story.IsEventCompleted(HunterLoot.FirstPortionEventId);
-                    return (first ? "+Ukradni prvú polovicu koristi.\nUkradni druhú polovicu koristi. (1/2)"
-                        : "Ukradni korisť na rohu chatky, kým poľovník spí. (0/2)")
-                        + "\n?Pozor, aby sa nezobudil.";
+                    return DescribeTheft(story);
                 case StormJourney.ReturnToDen:
                     string back = story.CubCameAlong
                         ? "Vráť sa s mláďaťom skôr, než búrka zosilnie." : task.Description;
@@ -56,6 +54,20 @@ namespace StayClose.Game.UI
                 default:
                     return task.Description;
             }
+        }
+
+        private static string DescribeTheft(StoryController story)
+        {
+            string steps = story.IsEventCompleted(HunterLoot.FirstPortionEventId)
+                ? "+Ukradni prvú polovicu koristi.\nUkradni druhú polovicu koristi. (1/2)"
+                : "Ukradni korisť na rohu chatky. (0/2)";
+            if (!story.IsEventCompleted(StoryController.TheftArrivalStep))
+                return steps + "\n!Nasleduj čuch [C]."
+                    + "\n?Zvieratá z lesa odišli. Jediný možný úlovok je pri chatke poľovníka."
+                    + "\n?Sliepky už nie sú dostupné, poľovník ich oplotil.";
+            return steps + "\n!Keď poľovník chrape, nepočuje ťa."
+                + "\n!Keď nechrape, počuje ťa. Pusť korisť a zakrádaj sa."
+                + "\n?Na stoličke má zatvorené oči a nevidí ťa.";
         }
 
         private static string DescribeHunt(StoryController story, PlayerHunt hunt)
@@ -76,14 +88,13 @@ namespace StayClose.Game.UI
                 text += "\n" + (scrolled ? "+" : "") + "Otáčaj kolieskom myši [MouseWheel] a posuň krúžok.";
             if (!scrolled) return text;
             if (hunt != null && !hunt.IsAiming()) return text + "\n" + aimAgain;
-            if (story.IsEventCompleted(StoryController.HuntReleasePrompt)) return text + "\n" + release;
-            return text;
+            return text + "\n" + release;
         }
 
         // where the upgrade materials lie in the world
         private static string WhereToFind(ItemData item) => item.Id switch
         {
-            "Twig" => "Vetvičky nájdeš v lese za brlohom.",
+            "Twig" => "Vetvičky nájdeš v lese okolo brlohu.",
             "DryGrass" => "Suchú trávu nájdeš na lúke.",
             "FlatStone" => "Ploché kamene nájdeš pri jazierkach.",
             _ => null
@@ -109,7 +120,7 @@ namespace StayClose.Game.UI
                     if (place != null) places.Append(place).Append(' ');
                 }
                 if (text.Length > 0)
-                    return text.Append("\n?").Append(places).Append("Pri hľadaní ti pomôže kompas aj čuch.").ToString();
+                    return $"?{places}\n!Pri hľadaní ti pomôže kompas aj čuch [C].\n{text}";
             }
             return task.Description;
         }

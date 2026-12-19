@@ -22,6 +22,18 @@ namespace StayClose.Game.UI
         private static readonly (string Name, float Angle)[] Directions = { ("S", 0f), ("V", 90f), ("J", 180f), ("Z", 270f) };
         private static readonly Color GoalColor = new Color(1f, 0.74f, 0.31f);
 
+        private const string DenName = "Brloh";
+        private const string CubName = "Mláďa";
+        private const string PondName = "Jazierko";
+        private const string FallenTreeName = "Padnutý strom";
+        private static readonly Dictionary<string, string> TriggerNames = new Dictionary<string, string>
+        {
+            { "Week1_FirstTripToPond", PondName },
+            { "Week2_CubToPond", PondName },
+            { StoryController.CabinTask, "Chatka" },
+            { StormJourney.FindGorge, FallenTreeName }
+        };
+
         private static Sprite diamondSprite;
 
         private readonly Dictionary<string, Vector3> triggerGoals = new Dictionary<string, Vector3>();
@@ -37,6 +49,7 @@ namespace StayClose.Game.UI
         private Transform coop;
         private DenController den;
         private CubController cub;
+        private WorldController world;
         private HunterLoot loot;
         private BridgeSequence bridge;
         private string lastTaskId;
@@ -52,9 +65,9 @@ namespace StayClose.Game.UI
             compass.mother = mother.transform;
             compass.directionLabels = System.Array.ConvertAll(Directions,
                 direction => UIFactory.Label(bar, font, direction.Name, Vector2.zero, new Vector2(24f, 24f), 15));
-            compass.denMarker = CreateMarker(bar, font, "Brloh", Color.white, -24f);
-            compass.goalMarker = CreateMarker(bar, font, "Úloha", GoalColor, 23f);
-            compass.areaMarker = CreateMarker(bar, font, "Úloha", GoalColor, 23f);
+            compass.denMarker = CreateMarker(bar, font, DenName, Color.white, -24f);
+            compass.goalMarker = CreateMarker(bar, font, "Goal", GoalColor, 23f);
+            compass.areaMarker = CreateMarker(bar, font, "Area", GoalColor, 23f);
         }
 
         private static RectTransform CreateMarker(RectTransform bar, Font font, string name, Color color, float labelHeight)
@@ -91,6 +104,7 @@ namespace StayClose.Game.UI
             SceneReferences.TryFindUnique(SceneReferences.DenTag, this, out den, false);
             SceneReferences.TryFindUnique(SceneReferences.CubTag, this, out cub, false);
             SceneReferences.TryFindUnique(SceneReferences.CoopTag, this, out coop, false);
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out world, false);
             loot = FindFirstObjectByType<HunterLoot>();
             bridge = FindFirstObjectByType<BridgeSequence>();
             foreach (StoryTrigger trigger in FindObjectsByType<StoryTrigger>(FindObjectsSortMode.None))
@@ -116,13 +130,12 @@ namespace StayClose.Game.UI
             }
 
             WeekTask task = hud.VisibleObjective;
-            Vector3? goal = FindGoal(task);
+            (Vector3? goal, string goalName) = FindGoal(task);
             Vector3? secondArea = null;
-            string goalName = "Úloha";
             if (task != null && task.Goal == TaskGoal.CollectDenMaterials && FindOpenAreas(task))
             {
                 goal = openAreas.Count > 0 ? openAreas[0].Position : den != null ? den.EntrancePosition : null;
-                if (openAreas.Count > 0) goalName = openAreas[0].Name;
+                goalName = openAreas.Count > 0 ? openAreas[0].Name : DenName;
                 if (openAreas.Count > 1) secondArea = openAreas[1].Position;
                 SetLabel(areaMarker, openAreas.Count > 1 ? openAreas[1].Name : string.Empty);
             }
@@ -170,11 +183,9 @@ namespace StayClose.Game.UI
             if (label != null && label.text != text) label.text = text;
         }
 
-        // Rough areas of the materials: twigs lie in the forest behind the den, dry grass in the meadow.
         // Flat stones are also at the ponds, but the marker leads to the middle of the meadow.
         private static readonly Dictionary<string, (string Area, string Name)> MaterialPlaces = new Dictionary<string, (string, string)>
         {
-            { "Twig", ("Twig", "Les za brlohom") },
             { "DryGrass", ("DryGrass", "Lúka") },
             { "FlatStone", ("DryGrass", "Lúka") }
         };
@@ -205,41 +216,55 @@ namespace StayClose.Game.UI
                 {
                     if (requirement.Key == null) continue;
                     long count = upgrades.CountCollected(recipe.DenUpgrade, requirement.Key);
-                    if (count >= requirement.Value || !MaterialPlaces.TryGetValue(requirement.Key.Id, out var place)
-                        || !materialAreas.TryGetValue(place.Area, out Vector3 position)
-                        || openAreas.Exists(area => area.Name == place.Name))
+                    if (count >= requirement.Value || !TryFindArea(requirement.Key, out var found)
+                        || openAreas.Exists(area => area.Name == found.Name))
                         continue;
-                    openAreas.Add((position, place.Name));
+                    openAreas.Add(found);
                 }
                 return true;
             }
             return false;
         }
 
+        private bool TryFindArea(ItemData material, out (Vector3 Position, string Name) area)
+        {
+            area = default;
+            if (material.Id == "Twig")
+            {
+                if (world == null || !world.TryFindNearestItem(material, mother.position, out Vector3 twig)) return false;
+                area = (twig, "Vetvička");
+                return true;
+            }
+            if (!MaterialPlaces.TryGetValue(material.Id, out var place)
+                || !materialAreas.TryGetValue(place.Area, out Vector3 position)) return false;
+            area = (position, place.Name);
+            return true;
+        }
+
         private static float GetOffset(float angle, float heading) =>
             Mathf.DeltaAngle(heading, angle) / VisibleAngle * Width;
 
-        private Vector3? FindGoal(WeekTask task)
+        private (Vector3? Position, string Name) FindGoal(WeekTask task)
         {
             Vector3? home = den != null ? den.EntrancePosition : null;
             if (task == null)
-                return hud.ShowsSleepHint ? home : null;
+                return (hud.ShowsSleepHint ? home : null, DenName);
             if (task.Id == StoryController.CabinTask && cub != null && !cub.IsFollowing)
-                return cub.transform.position;
-            if (triggerGoals.TryGetValue(task.Id, out Vector3 place))
-                return place;
+                return (cub.transform.position, CubName);
+            if (triggerGoals.TryGetValue(task.Id, out Vector3 place) && TriggerNames.TryGetValue(task.Id, out string placeName))
+                return (place, placeName);
 
             return task.Id switch
             {
-                HunterLoot.StealObjectiveId => loot != null ? loot.transform.position : null,
-                StormJourney.ReturnToDen or StormJourney.Shelter => home,
-                StormJourney.CrossLog => bridge != null && bridge.TrailEntry != null ? bridge.TrailEntry.position : null,
+                HunterLoot.StealObjectiveId => (loot != null ? loot.transform.position : null, "Korisť"),
+                StormJourney.ReturnToDen or StormJourney.Shelter => (home, DenName),
+                StormJourney.CrossLog => (bridge != null && bridge.TrailEntry != null ? bridge.TrailEntry.position : null, FallenTreeName),
                 _ => task.Goal switch
                 {
-                    TaskGoal.Nurse or TaskGoal.CubFollow => cub != null ? cub.transform.position : null,
-                    TaskGoal.FeedCub or TaskGoal.BuildDenUpgrade or TaskGoal.StockDen => home,
-                    TaskGoal.StealChicken => coop != null ? coop.position : null,
-                    _ => null
+                    TaskGoal.Nurse or TaskGoal.CubFollow => (cub != null ? cub.transform.position : null, CubName),
+                    TaskGoal.FeedCub or TaskGoal.BuildDenUpgrade or TaskGoal.StockDen => (home, DenName),
+                    TaskGoal.StealChicken => (coop != null ? coop.position : null, "Sliepky"),
+                    _ => (null, string.Empty)
                 }
             };
         }

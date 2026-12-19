@@ -14,10 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Data.WeekData
   week: 2
   tasks:
-  - id: Week2_FeedCub
-    title: "Nak\u0155m ml\u00e1\u010fa"
-    description: "Ulov nie\u010do pre ml\u00e1\u010fa.\nNak\u0155m ml\u00e1\u010fa."
-    goal: 3
   - id: Week2_CubFollow
     title: "Zavolaj ml\u00e1\u010fa"
     description: "Stla\u010d [R] mimo brlohu a privolaj ml\u00e1\u010fa."
@@ -26,9 +22,13 @@ MonoBehaviour:
     title: "Prive\u010f ml\u00e1\u010fa k jazierku"
     description: "Dove\u010f ml\u00e1\u010fa k jazierku, nech sa napije."
     goal: 10
+  - id: Week2_FeedCub
+    title: "Nak\u0155m ml\u00e1\u010fa"
+    description: "Ulov nie\u010do pre ml\u00e1\u010fa.\nNak\u0155m ml\u00e1\u010fa."
+    goal: 3
   - id: Week2_CollectMaterials
     title: "Pozbieraj materi\u00e1l"
-    description: "Nazbieraj 8 ploch\u00fdch kame\u0148ov, 2 vetvi\u010dky a 2 kusy suchej tr\u00e1vy.\n?Ploch\u00e9 kamene n\u00e1jde\u0161 pri jazierkach. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom. Such\u00fa tr\u00e1vu n\u00e1jde\u0161 na l\u00fake. Pri h\u013eadan\u00ed ti pom\u00f4\u017ee kompas aj \u010duch."
+    description: "Nazbieraj 8 ploch\u00fdch kame\u0148ov, 2 vetvi\u010dky a 2 kusy suchej tr\u00e1vy.\n?Ploch\u00e9 kamene n\u00e1jde\u0161 pri jazierkach. Vetvi\u010dky n\u00e1jde\u0161 v lese okolo brlohu. Such\u00fa tr\u00e1vu n\u00e1jde\u0161 na l\u00fake. Pri h\u013eadan\u00ed ti pom\u00f4\u017ee kompas aj \u010duch."
     goal: 7
     denUpgrade: 3
   - id: Week2_UpgradeDen

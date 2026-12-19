@@ -1,4 +1,4 @@
-// volne obzeranie, pohlad prvej a tretej osoby a ochrana kamery pred stenami
+// volne obzeranie, pohlad tretej osoby a ochrana kamery pred stenami
 
 using System.Collections;
 using StayClose.Game.Save;
@@ -10,7 +10,6 @@ using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
 using StayClose.Game.UI;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.Serialization;
 using StayClose.Game.Presentation;
 
@@ -31,24 +30,6 @@ namespace StayClose.Game.Player
 
         [Header("Horizontal Look")]
         [SerializeField, Min(0f)] private float horizontalSensitivity = 1f;
-
-        [Header("First Person")]
-        [SerializeField] private bool firstPerson;
-        [SerializeField, Min(0.05f)] private float firstPersonHeight = 0.38f;
-        [SerializeField, Min(0f)] private float firstPersonForward = 0.13f;
-
-        [SerializeField, Range(-85f, 0f)] private float firstPersonMinPitch = -65f;
-        [SerializeField, Range(0f, 89f)] private float firstPersonMaxPitch = 85f;
-        [SerializeField, Min(0.01f)] private float viewSwitchDuration = 0.15f;
-        [SerializeField, Range(40f, 100f)] private float firstPersonFieldOfView = 70f;
-        private float originalFieldOfView;
-        private float viewSwitchFieldOfView;
-        private float firstPersonPitch = 0f;
-        private float thirdPersonPitch;
-        private float viewSwitchElapsed;
-        private bool switchingView;
-        private Vector3 viewSwitchPosition;
-        private Quaternion viewSwitchRotation;
 
         [Header("Third Person Framing")]
         [SerializeField, Min(0.1f)] private float distance = 1f;
@@ -88,7 +69,6 @@ namespace StayClose.Game.Player
         private GameInput gameInput;
         private InventoryPanel inventoryPanel;
         private CubCare cubCare;
-        private bool restoreFirstPersonAfterNursing;
         private PlayerInteraction interaction;
         private ActorAnimation animationState;
         private float pitch;
@@ -106,6 +86,7 @@ namespace StayClose.Game.Player
         private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
         private bool initialized;
         private Camera viewCamera;
+        private float originalFieldOfView;
         private bool storyView;
         private bool introView;
         private Vector3 authoredPosition;
@@ -121,8 +102,6 @@ namespace StayClose.Game.Player
             introRotation = authoredRotation;
             introFieldOfView = authoredFieldOfView;
             introView = true;
-            RestoreBody();
-            firstPerson = false;
             ResetFollow();
             transform.SetPositionAndRotation(introPosition, introRotation);
             viewCamera.fieldOfView = introFieldOfView;
@@ -165,7 +144,6 @@ namespace StayClose.Game.Player
         internal void ShowStoryView(Vector3 position, Quaternion rotation)
         {
             storyView = true;
-            RestoreBody();
             transform.SetPositionAndRotation(position, rotation);
         }
 
@@ -175,16 +153,7 @@ namespace StayClose.Game.Player
             storyView = false;
             RefreshAfterRestore();
         }
-        private Transform bodyTarget;
-        private Renderer[] bodyRenderers;
-        private bool[] previousRendering;
-        private bool bodyHidden;
-        private FirstPersonLegs frontLegs;
-        [FormerlySerializedAs("showFirstPersonBody")]
-        [SerializeField] private bool showFirstPersonLegs = true;
-        private float originalNearClip;
 
-        public bool IsFirstPerson => firstPerson;
         public Quaternion PlanarRotation => Quaternion.Euler(0f, yaw, 0f);
         private float ViewYaw => lookingBack ? yaw + 180f : yaw;
         private bool IsNursing => cubCare != null && cubCare.IsNursing;
@@ -203,20 +172,13 @@ namespace StayClose.Game.Player
         private void OnEnable()
         {
             viewCamera = GetComponent<Camera>();
-            originalNearClip = viewCamera.nearClipPlane;
             originalFieldOfView = viewCamera.fieldOfView;
-            RenderPipelineManager.beginCameraRendering += BeginCameraRendering;
-            RenderPipelineManager.endCameraRendering += EndCameraRendering;
             ResetFollow();
         }
 
         private void OnDisable()
         {
-            RenderPipelineManager.beginCameraRendering -= BeginCameraRendering;
-            RenderPipelineManager.endCameraRendering -= EndCameraRendering;
             introView = false;
-            RestoreBody();
-            viewCamera.nearClipPlane = originalNearClip;
             viewCamera.fieldOfView = originalFieldOfView;
         }
 
@@ -226,57 +188,19 @@ namespace StayClose.Game.Player
                 return;
 
             lookingBack = false;
-            bool nursing = IsNursing;
-            if (nursing && firstPerson)
-            {
-                restoreFirstPersonAfterNursing = true;
-                SwitchView(false);
-            }
-            else if (!nursing && restoreFirstPersonAfterNursing)
-            {
-                restoreFirstPersonAfterNursing = false;
-                SwitchView(true);
-            }
-
             if (followedPlayer != null && followedPlayer.IsGuidedMovement)
             {
-                if (firstPerson) SwitchView(false);
                 float blend = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
                 yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, blend);
-                pitch = Mathf.Lerp(pitch, DefaultThirdPersonPitch(), blend);
+                pitch = Mathf.Lerp(pitch, DefaultPitch(), blend);
             }
             else if (gameInput == null || gameInput.CameraEnabled)
             {
-                if (!nursing && GameInput.WasToggleViewPressed())
-                {
-                    SwitchView(!firstPerson);
-                }
-
                 Vector2 look = GameInput.ReadCameraLook();
                 UpdateVerticalLook(look.y);
                 yaw = Mathf.Repeat(yaw + look.x * horizontalSensitivity * GameSettings.MouseSensitivity, 360f);
-                lookingBack = !firstPerson && GameInput.IsLookBackHeld();
+                lookingBack = GameInput.IsLookBackHeld();
             }
-
-            if (firstPerson && animationState != null && animationState.IsSleeping)
-                SwitchView(false);
-        }
-
-        private void SwitchView(bool useFirstPerson)
-        {
-            if (firstPerson)
-                firstPersonPitch = pitch;
-            else
-                thirdPersonPitch = pitch;
-            firstPerson = useFirstPerson;
-            pitch = firstPerson ? firstPersonPitch : thirdPersonPitch;
-            viewSwitchPosition = transform.position;
-            viewSwitchRotation = transform.rotation;
-            viewSwitchFieldOfView = viewCamera.fieldOfView;
-            viewSwitchElapsed = 0f;
-            switchingView = true;
-            initialized = false;
-            RestoreBody();
         }
 
         private float shakeStrength, shakeTime, shakeDuration;
@@ -305,49 +229,14 @@ namespace StayClose.Game.Player
         {
             if (storyView || introView || target == null || Time.deltaTime <= 0f)
                 return;
-            LateUpdateFollow();
+            viewCamera.fieldOfView = originalFieldOfView;
+            FollowTarget(Time.deltaTime);
             ApplyShake();
-        }
-
-        private void LateUpdateFollow()
-        {
-            viewCamera.fieldOfView = firstPerson ? firstPersonFieldOfView : originalFieldOfView;
-            viewCamera.nearClipPlane = firstPerson ? Mathf.Min(originalNearClip, 0.03f) : originalNearClip;
-            if (firstPerson)
-                FollowFirstPerson();
-            else
-                FollowTarget(Time.deltaTime);
-
-            if (switchingView)
-            {
-                viewSwitchElapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(viewSwitchElapsed / viewSwitchDuration);
-                float blend = progress * progress * (3f - 2f * progress);
-                viewCamera.fieldOfView = Mathf.Lerp(viewSwitchFieldOfView, viewCamera.fieldOfView, blend);
-                Vector3 position = Vector3.Lerp(viewSwitchPosition, transform.position, blend);
-                Vector3 pivot = target.position + Vector3.up * firstPersonHeight;
-                Vector3 direction = position - pivot;
-                position = pivot + direction.normalized * FindClearDistance(pivot, direction);
-                transform.SetPositionAndRotation(position, Quaternion.Slerp(viewSwitchRotation, transform.rotation, blend));
-                switchingView = progress < 1f;
-            }
         }
 
         private void UpdateVerticalLook(float mouseInput)
         {
-            float lower = firstPerson ? firstPersonMinPitch : minPitch;
-            float upper = firstPerson ? firstPersonMaxPitch : maxPitch;
-            pitch = Mathf.Clamp(pitch - mouseInput * verticalSensitivity * GameSettings.MouseSensitivity, lower, upper);
-        }
-
-        private void FollowFirstPerson()
-        {
-            Vector3 eye = target.position + Vector3.up * firstPersonHeight;
-            // the eye follows the body without orbiting with the view or following head sway
-            Vector3 direction = target.forward * firstPersonForward;
-            float clearDistance = FindClearDistance(eye, direction);
-            transform.SetPositionAndRotation(eye + direction.normalized * clearDistance,
-                Quaternion.Euler(pitch, yaw, 0f));
+            pitch = Mathf.Clamp(pitch - mouseInput * verticalSensitivity * GameSettings.MouseSensitivity, minPitch, maxPitch);
         }
 
         private void FollowTarget(float deltaTime)
@@ -425,7 +314,7 @@ namespace StayClose.Game.Player
                 && interaction.GetTarget() is WorldItem loot && loot != null
                 && loot.isActiveAndEnabled && loot.CanInteract(interaction);
             bool inventoryOpen = !nursing && inventoryPanel != null && inventoryPanel.IsOpen();
-            if (inventoryOpen || (!switchingView && watchingLoot))
+            if (inventoryOpen || watchingLoot)
             {
                 framingHeld = true;
                 framingVelocity = centeredFramingVelocity = 0f;
@@ -506,7 +395,6 @@ namespace StayClose.Game.Player
 
         public void SetTarget(Transform newTarget)
         {
-            RestoreBody();
             target = newTarget;
             ResetFollow();
         }
@@ -527,18 +415,16 @@ namespace StayClose.Game.Player
             if (target == null) return;
             if (preview != null)
             {
-                firstPerson = false;
                 yaw = preview.rotation.eulerAngles.y;
                 pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, preview.rotation.eulerAngles.x), minPitch, maxPitch);
                 transform.SetPositionAndRotation(preview.position, preview.rotation);
                 viewCamera.fieldOfView = preview.fieldOfView;
                 return;
             }
-            if (firstPerson) FollowFirstPerson();
-            else FollowTarget(0f);
+            FollowTarget(0f);
         }
 
-        private float DefaultThirdPersonPitch() =>
+        private float DefaultPitch() =>
             Mathf.Clamp(Mathf.Atan2(cameraHeight - focusHeight, distance + lookAhead)
                 * Mathf.Rad2Deg, minPitch, maxPitch);
 
@@ -552,55 +438,10 @@ namespace StayClose.Game.Player
             centeredFramingBlend = centeredFramingVelocity = 0f;
             framingDelayRemaining = 0f;
             framingHeld = false;
-            frontLegs = target != null ? target.GetComponentInParent<FirstPersonLegs>() : null;
             yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
             // restore the configured framing height and distance
-            thirdPersonPitch = DefaultThirdPersonPitch();
-            pitch = firstPerson ? Mathf.Clamp(firstPersonPitch, firstPersonMinPitch, firstPersonMaxPitch) : thirdPersonPitch;
-            switchingView = false;
+            pitch = DefaultPitch();
             initialized = false;
-        }
-
-        private void BeginCameraRendering(ScriptableRenderContext context, Camera camera)
-        {
-            if (camera != viewCamera || storyView || introView || !firstPerson || target == null)
-                return;
-
-            if (bodyTarget != target)
-            {
-                RestoreBody();
-                bodyTarget = target;
-                bodyRenderers = target.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                previousRendering = new bool[bodyRenderers.Length];
-            }
-
-            for (int i = 0; i < bodyRenderers.Length; i++)
-            {
-                if (bodyRenderers[i] == null)
-                    continue;
-                previousRendering[i] = bodyRenderers[i].forceRenderingOff;
-                bodyRenderers[i].forceRenderingOff = true;
-            }
-            if (showFirstPersonLegs && frontLegs != null && frontLegs.isActiveAndEnabled && frontLegs.Renderer != null)
-                frontLegs.Renderer.forceRenderingOff = false;
-            bodyHidden = true;
-        }
-
-        private void EndCameraRendering(ScriptableRenderContext context, Camera camera)
-        {
-            if (camera == viewCamera)
-                RestoreBody();
-        }
-
-        private void RestoreBody()
-        {
-            if (!bodyHidden || bodyRenderers == null)
-                return;
-
-            for (int i = 0; i < bodyRenderers.Length; i++)
-                if (bodyRenderers[i] != null)
-                    bodyRenderers[i].forceRenderingOff = previousRendering[i];
-            bodyHidden = false;
         }
 
         private void OnValidate()
@@ -608,8 +449,7 @@ namespace StayClose.Game.Player
             maxPitch = Mathf.Max(minPitch, maxPitch);
             terrainTiltFullGrade = Mathf.Max(terrainTiltStartGrade + 1f, terrainTiltFullGrade);
             closeFramingFullPitch = Mathf.Max(closeFramingStartPitch + 1f, closeFramingFullPitch);
-            pitch = Mathf.Clamp(pitch, firstPerson ? firstPersonMinPitch : minPitch,
-                firstPerson ? firstPersonMaxPitch : maxPitch);
+            pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
         }
     }
 }

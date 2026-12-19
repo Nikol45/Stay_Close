@@ -58,6 +58,21 @@ namespace StayClose.Game.World
             items.Remove(item);
         }
 
+        internal bool TryFindNearestItem(ItemData definition, Vector3 point, out Vector3 position)
+        {
+            position = default;
+            float nearest = float.PositiveInfinity;
+            foreach (WorldItem item in items)
+            {
+                if (item == null || item.Definition != definition) continue;
+                float distance = (item.transform.position - point).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                position = item.transform.position;
+            }
+            return nearest < float.PositiveInfinity;
+        }
+
         public bool TrySpawnLoot(ItemInstance piece, Transform prey, out WorldItem loot) =>
             TrySpawnLoot(piece, prey, out loot, null, Vector3.up);
 

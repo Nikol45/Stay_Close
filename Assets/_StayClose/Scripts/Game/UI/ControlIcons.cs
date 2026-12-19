@@ -16,6 +16,9 @@ namespace StayClose.Game.UI
         private static readonly Color MouseBody = new Color(0.85f, 0.83f, 0.77f);
         private static readonly Color KeyColor = new Color(1f, 1f, 1f, 0.8f);
         internal static readonly Color Highlight = new Color(1f, 0.74f, 0.31f);
+        private static readonly Color MouseHighlight = new Color(1f, 0.42f, 0.04f);
+        private static readonly Color MouseWheel = new Color(0.62f, 0.6f, 0.55f);
+        private const float MouseScale = 1.6f;
         private static readonly Dictionary<MousePart, Sprite> mouseSprites = new Dictionary<MousePart, Sprite>();
         private static Sprite keySprite;
         private static Sprite gamepadButtonSprite;
@@ -40,7 +43,9 @@ namespace StayClose.Game.UI
             };
             bool arrow = key is "↑" or "←" or "↓" or "→";
             if (arrow) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            RectTransform cap = UIFactory.Box(input, parent, Vector2.zero, Vector2.one * size, KeyColor, false);
+            if (mouse.HasValue) size *= MouseScale;
+            RectTransform cap = UIFactory.Box(input, parent, Vector2.zero, Vector2.one * size,
+                mouse.HasValue ? Color.clear : KeyColor, false);
             Image background = cap.GetComponent<Image>();
             keySprite ??= CreateRoundedSquare(12f);
             if (input == "GamepadA")
@@ -65,6 +70,7 @@ namespace StayClose.Game.UI
                 Image glyph = UIFactory.Box("Mouse", cap, Vector2.zero, Vector2.one * size, Color.white, false)
                     .GetComponent<Image>();
                 glyph.sprite = sprite;
+                glyph.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1.5f, -1.5f);
             }
             else
             {
@@ -158,19 +164,21 @@ namespace StayClose.Game.UI
         private static Sprite CreateMouseSprite(MousePart part)
         {
             var pixels = new Color32[SpriteSize * SpriteSize];
+            bool wheelSelected = part is MousePart.Middle or MousePart.Wheel;
+            Vector2 wheelSize = wheelSelected ? new Vector2(7f, 10f) : new Vector2(5f, 8f);
             for (int y = 0; y < SpriteSize; y++)
             for (int x = 0; x < SpriteSize; x++)
             {
                 Vector2 point = PixelPoint(x, y);
                 float body = RoundedDistance(point, new Vector2(18f, 26f), 14f);
-                float wheel = RoundedDistance(point - new Vector2(0f, 13f), new Vector2(5f, 8f), 4f);
+                float wheel = RoundedDistance(point - new Vector2(0f, 13f), wheelSize, 4f);
                 bool selectedButton = point.y > 4f
                     && ((part == MousePart.Left && point.x < 0f) || (part == MousePart.Right && point.x > 0f));
                 bool seam = Mathf.Abs(point.y - 4f) < 1.6f || (point.y > 4f && Mathf.Abs(point.x) < 1.5f);
-                Color fill = Color.Lerp(selectedButton ? Highlight : MouseBody, Ink, Mathf.Clamp01(body + 4f));
+                Color fill = Color.Lerp(selectedButton ? MouseHighlight : MouseBody, Ink, Mathf.Clamp01(body + 4f));
                 if (seam) fill = Ink;
                 if (wheel <= 0f)
-                    fill = (part is MousePart.Middle or MousePart.Wheel) && wheel < -1.5f ? Highlight : Ink;
+                    fill = wheel > -1.5f ? Ink : wheelSelected ? MouseHighlight : MouseWheel;
                 fill.a = Mathf.Clamp01(0.5f - body);
 
                 if (part == MousePart.Wheel && InScrollArrows(point))

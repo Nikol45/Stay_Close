@@ -703,29 +703,28 @@ namespace StayClose.Game.Player
         {
             Quaternion viewRotation = GetViewRotation();
             bool aiming = playerHunt != null && playerHunt.IsAiming();
-            bool faceView = aiming || (playerCamera != null && playerCamera.IsFirstPerson);
             bool backingUp = IsBackingUp(input);
             bool sprinting = IsSprinting();
-            Vector2 movement = GetDirectionalInput(input, faceView, sprinting);
+            Vector2 movement = GetDirectionalInput(input, aiming, sprinting);
             Vector3 direction = viewRotation * new Vector3(movement.x, 0f, movement.y);
-            Vector3 facing = faceView ? viewRotation * Vector3.forward : backingUp ? -direction : direction;
+            Vector3 facing = aiming ? viewRotation * Vector3.forward : backingUp ? -direction : direction;
             float alignment = 1f;
             turnStepSpeed = TurnAngle = TurnVelocity = 0f;
-            bool steeringJump = IsJumping && !faceView && facing.sqrMagnitude > 0.0001f;
+            bool steeringJump = IsJumping && !aiming && facing.sqrMagnitude > 0.0001f;
             if ((!IsJumping || steeringJump) && facing.sqrMagnitude > 0.0001f)
             {
                 float turnRate = aiming ? carefulTurnSpeed : sprinting ? sprintTurnSpeed : turnSpeed;
                 // running back with Shift and S turns around quickly instead of the slow sprint turn
-                if (!faceView && GameInput.IsSprintHeld() && Vector3.Angle(rb.rotation * Vector3.forward, facing) > 100f)
+                if (!aiming && GameInput.IsSprintHeld() && Vector3.Angle(rb.rotation * Vector3.forward, facing) > 100f)
                     turnRate = Mathf.Max(turnRate, turnAroundSpeed);
-                Quaternion rotation = TurnTowards(facing, backingUp && !faceView ? turnRate * 0.75f : turnRate);
+                Quaternion rotation = TurnTowards(facing, backingUp && !aiming ? turnRate * 0.75f : turnRate);
                 alignment = Mathf.Clamp01(Vector3.Dot(rotation * Vector3.forward, facing.normalized));
                 if (steeringJump)
                 {
                     direction = rotation * (backingUp ? Vector3.back : Vector3.forward) * movement.magnitude;
                     alignment = 1f;
                 }
-                else if (!faceView && isGrounded && !isSwimming)
+                else if (!aiming && isGrounded && !isSwimming)
                 {
                     // Travel in the body's direction, braking before a tight turn.
                     direction = rotation * (backingUp ? Vector3.back : Vector3.forward) * movement.magnitude;
@@ -843,7 +842,7 @@ namespace StayClose.Game.Player
             && !WantsRunBack();
 
         private bool WantsRunBack() => GameInput.IsSprintHeld() && !IsCrouching()
-            && (playerHunt == null || !playerHunt.IsAiming()) && (playerCamera == null || !playerCamera.IsFirstPerson);
+            && (playerHunt == null || !playerHunt.IsAiming());
 
         private bool WantsSprint() => HasLocomotionInput && !IsCrouching() && !IsBackingUp(currentInput)
                 && (playerHunt == null || !playerHunt.IsAiming()) && GameInput.IsSprintHeld()
@@ -867,11 +866,10 @@ namespace StayClose.Game.Player
             if (!HasLocomotionInput)
                 return 0f;
 
-            bool faceView = (playerHunt != null && playerHunt.IsAiming())
-                || (playerCamera != null && playerCamera.IsFirstPerson);
-            Vector2 input = GetDirectionalInput(currentInput, faceView, sprinting);
+            bool aiming = playerHunt != null && playerHunt.IsAiming();
+            Vector2 input = GetDirectionalInput(currentInput, aiming, sprinting);
             float pace = GetMovementSpeed(sprinting) * Mathf.Clamp01(input.magnitude);
-            bool backingUp = IsBackingUp(currentInput) || (faceView && input.y < -0.01f);
+            bool backingUp = IsBackingUp(currentInput) || (aiming && input.y < -0.01f);
             return backingUp && !sprinting ? -pace : pace;
         }
 

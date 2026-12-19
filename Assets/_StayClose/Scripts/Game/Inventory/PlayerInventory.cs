@@ -21,7 +21,7 @@ namespace StayClose.Game.Inventory
         [SerializeField, Min(0f)] private float staminaCostPerKg = 0.15f;
         [SerializeField, Min(1f)] private float maximumStaminaCostMultiplier = 3f;
         [Tooltip("Makka nosnost. Prebytocny naklad sa da niest, ale znizuje maximum staminy.")]
-        [SerializeField, Min(0.01f)] private float carryingCapacityKg = 2f;
+        [SerializeField, Min(0.01f)] private float carryingCapacityKg = 2.5f;
         [SerializeField, Min(0)] private int selectedSlot;
 
         private ItemContainer container;

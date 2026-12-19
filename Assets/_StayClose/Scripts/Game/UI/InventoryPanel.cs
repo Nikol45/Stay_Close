@@ -195,9 +195,7 @@ namespace StayClose.Game.UI
         public void Refresh()
         {
             refreshNeeded = false;
-            // the small bar stays hidden while the fox carries nothing
-            bool carriesSomething = container != null && container.GetItems().Count > 0;
-            if (canvasGroup != null) canvasGroup.alpha = hudVisible && !open && carriesSomething ? 1f : 0f;
+            if (canvasGroup != null) canvasGroup.alpha = hudVisible && !open ? 1f : 0f;
             if (totalWeightText != null) totalWeightText.text = inventory != null ? inventory.GetCarriedWeight().ToString("0.##") + " kg" : string.Empty;
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)

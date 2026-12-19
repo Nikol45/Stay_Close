@@ -20,23 +20,23 @@ namespace StayClose.Game.Story
     {
         private const string Sheltered = "StormNight";
         private const string ReachedGorge = "GorgeCrossing";
-        private const string ApproachedLog = "StormApproachedLog";
         private const string ReturnedFromTheft = "HunterLootReturnTravel";
-        private const float StormDepartureDistance = 10f;
         private const float TheftDepartureDistance = 6f;
         private const float EveningDuration = 120f;
         private const float EveningDarkness = 0.7f;
         private const float StormBuildUpDelay = 2f;
         private const float StormBuildUpDuration = 14f;
+        private const float LightningInterval = 30f;
         private static readonly Vector3 TheftArrival = new Vector3(112.5f, 30.7f, 84.3f);
         internal const string ReturnToDen = "Week4_ReturnToDen";
         internal const string Shelter = "Week4_Shelter";
-        private const string FindGorge = "Week4_ReachGorge";
+        internal const string FindGorge = "Week4_ReachGorge";
         internal const string CrossLog = "Week4_CrossLog";
 
         [Tooltip("Thunder that strikes the tree at the ravine.")]
         [SerializeField] private AudioClip thunderStrike;
         [SerializeField] private AudioClip treeFall;
+        [SerializeField] private Material lightningMaterial;
 
         private StoryController story;
         private DenController den;
@@ -55,11 +55,8 @@ namespace StayClose.Game.Story
         private AudioSource thunderAudio, treeFallAudio;
         private float stormTime;
         private float eveningTime;
-        private bool cubJoined;
-        private Coroutine approach;
+        private Coroutine theftReturn;
         private bool arrivalMovementLocked;
-        private bool approachUnavailable;
-        private bool theftTravel;
         private Vector3? theftDeparture;
         private uint theftDepartureTeleportVersion;
 
@@ -67,9 +64,11 @@ namespace StayClose.Game.Story
         private bool IsNight => story != null && story.IsEventCompleted(Sheltered);
         internal bool CanShelter => IsFinalWeek && HunterLoot.IsFullyStolen(story) && !IsNight;
 
+        internal bool IsStormNight => isActiveAndEnabled && IsFinalWeek && IsNight;
+
         internal bool IsUnderway => isActiveAndEnabled && IsFinalWeek && (CanShelter || IsNight);
 
-        private bool NeedsRavineApproach => IsNight && !story.IsEventCompleted(ApproachedLog) && !story.IsEventCompleted(ReachedGorge);
+        private bool IsLookingForTree => IsStormNight && !story.IsEventCompleted(ReachedGorge);
         private bool IsMotherAlive => motherStats != null && motherStats.IsAlive() && motherStats.GetHealth() > 0f;
 
         private bool CanTravelInStorm => IsFinalWeek && IsNight && !den.IsSleeping && IsMotherAlive && !game.HasFailed
@@ -116,7 +115,7 @@ namespace StayClose.Game.Story
         private void OnDisable()
         {
             theftDeparture = null;
-            CancelApproach();
+            CancelTheftReturn();
             StopStrike();
         }
 
@@ -127,7 +126,7 @@ namespace StayClose.Game.Story
             {
                 theftDeparture = null;
                 // The death screen already owns the fade once a fox dies.
-                CancelApproach(clearFade: !failed);
+                CancelTheftReturn(clearFade: !failed);
                 StopStrike();
                 return;
             }
@@ -146,18 +145,8 @@ namespace StayClose.Game.Story
                     story.CompleteObjective(ReturnToDen);
             }
 
-            if (!CanTravelInStorm) return;
-
-            if (!cubJoined && cub != null)
-            {
+            if (CanTravelInStorm && cub != null)
                 cub.StartFollowing();
-                cubJoined = cub.IsFollowing;
-            }
-
-            if (approach == null && CanDepartForLog()
-                && TryPrepareArrival(out Pose motherArrival, out Pose cubArrival))
-                approach = StartCoroutine(Travel(motherArrival, cubArrival, ApproachedLog));
-
         }
 
         private void LateUpdate()
@@ -167,7 +156,7 @@ namespace StayClose.Game.Story
                 theftDeparture = null;
                 return;
             }
-            if (approach != null || !input.GameplayEnabled) return;
+            if (theftReturn != null || !input.GameplayEnabled) return;
 
             if (!theftDeparture.HasValue || theftDepartureTeleportVersion != mother.TeleportVersion)
             {
@@ -179,26 +168,7 @@ namespace StayClose.Game.Story
             if (!mother.IsGrounded || mother.IsMovementLocked || mother.IsPouncing()
                 || !HasDeparted(theftDeparture.Value, TheftDepartureDistance)) return;
 
-            theftTravel = true;
-            var arrival = new Pose(TheftArrival, Quaternion.Euler(0f, 190f, 0f));
-            // a cub that came along arrives right behind the mother
-            Pose? cubArrival = IsCubAlong
-                ? new Pose(arrival.position - arrival.rotation * Vector3.forward * 1.2f, arrival.rotation) : null;
-            approach = StartCoroutine(Travel(arrival, cubArrival, ReturnedFromTheft));
-        }
-
-        // the cub follows the mother and is not left far behind
-        internal bool IsCubAlong => cub != null && cub.IsFollowing && mother != null
-            && Vector3.Distance(cub.transform.position, mother.transform.position) < 30f;
-
-        private bool CanDepartForLog()
-        {
-            if (approachUnavailable || hud == null || mother == null || cub == null || input == null
-                || !input.GameplayEnabled || !mother.IsGrounded || mother.IsMovementLocked || mother.IsPouncing()
-                || !NeedsRavineApproach)
-                return false;
-
-            return HasDeparted(den.EntrancePosition, StormDepartureDistance);
+            theftReturn = StartCoroutine(ReturnFromTheft());
         }
 
         private bool HasDeparted(Vector3 origin, float distance)
@@ -207,40 +177,26 @@ namespace StayClose.Game.Story
             return offset.sqrMagnitude >= distance * distance;
         }
 
-        private IEnumerator Travel(Pose motherArrival, Pose? cubArrival, string arrivalEvent)
+        private IEnumerator ReturnFromTheft()
         {
             yield return hud.FadeOut(0.8f);
-            bool canArrive = theftTravel
-                ? CanReturnFromTheft && theftDeparture.HasValue && !hunter.ShowsDetection
-                    && theftDepartureTeleportVersion == mother.TeleportVersion
-                : CanTravelInStorm;
+            bool canArrive = CanReturnFromTheft && theftDeparture.HasValue && !hunter.ShowsDetection
+                && theftDepartureTeleportVersion == mother.TeleportVersion;
             if (canArrive && input.GameplayEnabled && !mother.IsMovementLocked)
             {
                 mother.SetMovementLocked(true);
                 arrivalMovementLocked = true;
-                // the cub is moved first, in the same frame, so both foxes appear together
-                if (cubArrival.HasValue && cub != null)
-                {
-                    Pose arrival = cubArrival.Value;
-                    if (theftTravel) cub.PlaceOnGround(arrival.position, arrival.rotation);
-                    else cub.PlaceAt(arrival.position, arrival.rotation);
-                }
-                mother.Teleport(motherArrival.position, motherArrival.rotation);
-                if (cubArrival.HasValue && cub != null)
-                {
-                    cub.StartFollowing();
-                    cubJoined = cub.IsFollowing;
-                }
+                mother.Teleport(TheftArrival, Quaternion.Euler(0f, 190f, 0f));
+                if (cub != null) cub.JoinMother();
                 Physics.SyncTransforms();
                 if (Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
                     camera.RefreshAfterRestore();
-                story.TryCompleteEvent(arrivalEvent);
+                story.TryCompleteEvent(ReturnedFromTheft);
             }
 
             yield return hud.FadeIn(0.65f);
             ReleaseArrivalMovement();
-            approach = null;
-            theftTravel = false;
+            theftReturn = null;
         }
 
         private bool TryPrepareArrival(out Pose motherArrival, out Pose cubArrival)
@@ -253,7 +209,6 @@ namespace StayClose.Game.Story
                 || !bridge.TryGetStormGround(point, out RaycastHit ground)
                 || !bridge.TryGetStormGround(cubPoint, out RaycastHit cubGround))
             {
-                approachUnavailable = true;
                 Debug.LogWarning("Príchod po stmavnutí potrebuje bod a podklad pre obe líšky.", bridge);
                 return false;
             }
@@ -271,12 +226,11 @@ namespace StayClose.Game.Story
             if (mother != null) mother.SetMovementLocked(false);
         }
 
-        private void CancelApproach(bool clearFade = true)
+        private void CancelTheftReturn(bool clearFade = true)
         {
-            if (approach == null) return;
-            StopCoroutine(approach);
-            approach = null;
-            theftTravel = false;
+            if (theftReturn == null) return;
+            StopCoroutine(theftReturn);
+            theftReturn = null;
             ReleaseArrivalMovement();
             if (clearFade && hud != null) hud.ClearFade();
         }
@@ -291,10 +245,9 @@ namespace StayClose.Game.Story
 
         internal void RestoreState(StormSaveData data)
         {
-            CancelApproach(clearFade: false);
+            CancelTheftReturn(clearFade: false);
             StopStrike();
             theftDeparture = null;
-            theftTravel = cubJoined = approachUnavailable = false;
             eveningTime = Mathf.Clamp(data?.eveningTime ?? 0f, 0f, EveningDuration);
             stormTime = Mathf.Clamp(data?.stormTime ?? 0f, 0f, StormBuildUpDelay + StormBuildUpDuration);
             if (lighting == null) return;
@@ -337,12 +290,12 @@ namespace StayClose.Game.Story
             if (!IsFinalWeek && !weeks.DebugSetWeek(WeekProgression.WeekCount))
                 return "V tejto scéne nie je nastavený 4. týždeň.";
 
-            CancelApproach();
+            CancelTheftReturn();
             bridge.ResetCrossing(restoreEntryStats: true);
             var progress = story.CaptureState();
             progress.completedEvents.Remove(ReachedGorge);
             progress.completedEvents.AddRange(new[] { HunterLoot.FirstPortionEventId, HunterLoot.StolenEventId,
-                ReturnedFromTheft, Sheltered, ApproachedLog });
+                ReturnedFromTheft, Sheltered });
             progress.completedObjectives.RemoveAll(id => id is FindGorge or CrossLog);
             progress.completedObjectives.AddRange(new[] { HunterLoot.StealObjectiveId, ReturnToDen, Shelter });
             clock.SetTimeOfDay(22f);
@@ -357,7 +310,6 @@ namespace StayClose.Game.Story
                 followMode = CubFollowSaveMode.Following
             });
             mother.Teleport(motherArrival.position, motherArrival.rotation);
-            cubJoined = cub.IsFollowing;
             Physics.SyncTransforms();
             if (Camera.main != null && Camera.main.TryGetComponent(out PlayerCamera camera))
                 camera.RefreshAfterRestore();
@@ -392,7 +344,7 @@ namespace StayClose.Game.Story
             var progress = story.CaptureState();
             progress.completedEvents.RemoveAll(id => id is HunterLoot.FirstPortionEventId or HunterLoot.StolenEventId
                 or HunterLoot.MotherAtePortionEventId
-                or ReturnedFromTheft or Sheltered or ApproachedLog or ReachedGorge);
+                or ReturnedFromTheft or Sheltered or ReachedGorge);
             progress.completedObjectives.RemoveAll(id => id is HunterLoot.StealObjectiveId or ReturnToDen
                 or Shelter or FindGorge or CrossLog);
             story.RestoreState(progress);
@@ -445,9 +397,7 @@ namespace StayClose.Game.Story
                 return "V tejto scéne nie je nastavený 4. týždeň.";
 
             var progress = story.CaptureState();
-            CancelApproach();
-            approachUnavailable = false;
-            progress.completedEvents.Remove(ApproachedLog);
+            CancelTheftReturn();
             progress.completedEvents.Remove(ReachedGorge);
             progress.completedObjectives.Remove(FindGorge);
             progress.completedObjectives.Remove(CrossLog);
@@ -476,30 +426,47 @@ namespace StayClose.Game.Story
             story.CompleteObjective(ReturnToDen);
             story.TryCompleteEvent(Sheltered);
             story.CompleteObjective(Shelter);
+            RefillStats();
+        }
+
+        private void RefillStats()
+        {
+            motherStats.RefillStats();
+            if (cub != null) cub.GetStats().RefillStats();
         }
 
         // Called after the mother wakes up in the storm night: lightning, thunder and the falling tree.
         internal void StrikeRavineTree()
         {
-            if (!IsFinalWeek || !NeedsRavineApproach) return;
+            if (!IsLookingForTree) return;
+            RefillStats();
             StopStrike();
             strike = StartCoroutine(Strike());
         }
 
         private IEnumerator Strike()
         {
-            // The ravine is too far to hear, so the sound comes from its direction 40 m away.
-            Vector3 listener = Camera.main != null ? Camera.main.transform.position : mother.transform.position;
-            Vector3 ravine = bridge != null && bridge.TrailEntry != null ? bridge.TrailEntry.position : listener + Vector3.forward;
-            Vector3 direction = Vector3.ProjectOnPlane(ravine - listener, Vector3.up).normalized;
-            Vector3 source = listener + direction * 40f;
-            lighting.FlashLightning(direction);
-            yield return new WaitForSeconds(0.25f);
-            thunderAudio = AudioController.PlayAt(thunderStrike, source + Vector3.up * 10f, 1f, 400f, 1f, 45f);
+            Vector3 tree = bridge.TrailEntry.position;
+            yield return StrikeLightning(tree);
             // the tree starts falling one second before the thunder ends
             yield return new WaitForSeconds(thunderStrike != null ? Mathf.Max(0f, thunderStrike.length - 1f) : 0f);
-            treeFallAudio = AudioController.PlayAt(treeFall, source, 1f, 400f, 1f, 45f);
+            treeFallAudio = AudioController.PlayAt(treeFall, tree, 1f, 500f, 1f, 120f);
+
+            yield return new WaitForSeconds(LightningInterval);
+            while (IsLookingForTree)
+            {
+                yield return StrikeLightning(tree);
+                yield return new WaitForSeconds(LightningInterval);
+            }
             strike = null;
+        }
+
+        private IEnumerator StrikeLightning(Vector3 target)
+        {
+            LightningBolt.Strike(lightningMaterial, target);
+            lighting.FlashLightning(Vector3.ProjectOnPlane(target - mother.transform.position, Vector3.up));
+            yield return new WaitForSeconds(0.25f);
+            thunderAudio = AudioController.PlayAt(thunderStrike, target + Vector3.up * 10f, 1f, 500f, 1f, 120f);
         }
 
         private void StopStrike()
@@ -513,14 +480,13 @@ namespace StayClose.Game.Story
 
         private void RefreshAccess()
         {
-            cubJoined = false;
             bool night = IsNight;
             if (!IsFinalWeek || !story.IsEventCompleted(HunterLoot.FirstPortionEventId))
             {
                 eveningTime = 0f;
                 lighting.SetEvening(0f);
             }
-            if (theftTravel ? night : !night) CancelApproach();
+            if (night) CancelTheftReturn();
             bridge.SetStoryAccess(night, night && story.IsEventCompleted(ReachedGorge));
             if (night)
                 lighting.SetStorm(1f, true);
@@ -534,7 +500,7 @@ namespace StayClose.Game.Story
 
         internal static void RestoreRavineProgress(HashSet<string> events, HashSet<string> objectives)
         {
-            events.UnionWith(new[] { HunterLoot.FirstPortionEventId, HunterLoot.StolenEventId, Sheltered, ApproachedLog, ReachedGorge });
+            events.UnionWith(new[] { HunterLoot.FirstPortionEventId, HunterLoot.StolenEventId, Sheltered, ReachedGorge });
             objectives.UnionWith(new[] { HunterLoot.StealObjectiveId, ReturnToDen, Shelter, FindGorge });
         }
     }

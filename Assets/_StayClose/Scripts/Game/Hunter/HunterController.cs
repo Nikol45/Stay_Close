@@ -45,7 +45,7 @@ namespace StayClose.Game.Hunter
         [Header("Assets")]
         [SerializeField] private PreyController chickenPrefab;
         [SerializeField] private Material tracerMaterial;
-        [Tooltip("Copy of the hunter texture with closed eyes, used while he sleeps.")]
+        [Tooltip("Copy of the hunter texture with closed eyes, used while he sleeps or sits in his chair.")]
         [SerializeField] private Texture2D sleepingFace;
 
         [Header("Audio")]
@@ -655,7 +655,7 @@ namespace StayClose.Game.Hunter
 
             bool seated = IsSeated;
             UpdateChairRocking(seated);
-            SetEyesClosed(sequenceState == null && IsSnoring);
+            SetEyesClosed(seated || (sequenceState == null && IsSnoring));
 
             // he stands in front of the chair, sitting down he slides back into it and standing up out of it
             seatBlend = Mathf.MoveTowards(seatBlend, seated ? 1f : 0f, Time.deltaTime / SeatMoveTime);
@@ -666,7 +666,7 @@ namespace StayClose.Game.Hunter
                     Quaternion.Slerp(pose.rotation, seat.rotation, seatBlend));
         }
 
-        // The eyes are painted in the hunter texture, while he sleeps it is swapped for a copy with closed eyes.
+        // The eyes are painted in the hunter texture, in the chair it is swapped for a copy with closed eyes.
         private void FindFace()
         {
             body = animator != null ? animator.GetComponentInChildren<SkinnedMeshRenderer>() : null;
@@ -767,7 +767,7 @@ namespace StayClose.Game.Hunter
             float walkHearingRange = useEarlyHearingRanges ? earlyWalkHearingRange : closeSightRange;
             // GetFootstepDetection uses the midpoint of the two supplied ranges for running.
             float outerHearingRange = useEarlyHearingRanges ? 2f * earlyRunHearingRange - earlyWalkHearingRange : sightRange;
-            FootstepDetection footsteps = canDetect && playerMovement != null
+            FootstepDetection footsteps = canDetect && !IsSnoring && playerMovement != null
                 ? playerMovement.GetFootstepDetection(actor.transform.position, outerHearingRange, walkHearingRange)
                 : FootstepDetection.None;
             bool heard = footsteps != FootstepDetection.None;
@@ -1494,7 +1494,7 @@ namespace StayClose.Game.Hunter
             Vector3 direction = target - eye;
             float distance = direction.magnitude;
 
-            if (distance > sightRange || (state == State.Sleeping && distance > 2f)
+            if (IsSeated || distance > sightRange || (state == State.Sleeping && distance > 2f)
                 || !PhysicsQueries.IsInsideViewCone(actor.transform.forward, direction, sightFieldOfView))
                 return false;
 

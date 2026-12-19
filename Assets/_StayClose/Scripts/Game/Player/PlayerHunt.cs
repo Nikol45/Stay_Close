@@ -52,25 +52,16 @@ namespace StayClose.Game.Player
         private PlayerController.PouncePlan landingPlan;
         private bool isAiming;
         private StoryController story;
-        private GameController gameController;
         private float aimDistance;
         private int lastAimFrame = -1;
         private float currentPounceRange;
         private float chargeTimer;
         private float nextPreviewTime;
 
-        private enum HuntGuidePhase { None, BeforeWheel, Wheel, BeforeRelease, Release }
-
-        private const float WheelPromptDelay = 0.5f;
-        private HuntGuidePhase huntGuidePhase;
-        private float WheelPromptCharge => Mathf.Min(WheelPromptDelay, maxChargeTime * 0.6f);
-        private float ReleasePromptCharge => Mathf.Lerp(WheelPromptCharge, maxChargeTime, 0.65f);
-
         private void Awake()
         {
             FindReferences();
             SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
-            SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             currentPounceRange = defaultPounceRange;
         }
 
@@ -144,8 +135,7 @@ namespace StayClose.Game.Player
                 return;
             }
             
-            bool pausedForHint = gameController != null && gameController.IsHuntGuidePaused;
-            if (playerController.IsMovementLocked || playerController.IsFlying || (Time.timeScale <= 0f && !pausedForHint)
+            if (playerController.IsMovementLocked || playerController.IsFlying || Time.timeScale <= 0f
                 || (gameInput != null && !gameInput.GameplayEnabled))
             {
                 SetAiming(false);
@@ -162,57 +152,20 @@ namespace StayClose.Game.Player
             if (!isAiming)
                 return;
 
-            if (huntGuidePhase != HuntGuidePhase.None && !story.IsFirstHuntActive)
+            if (GameInput.WasPounceCancelPressed())
             {
                 SetAiming(false);
                 return;
             }
 
-            // Left click cancels aiming, but not during a hunt lesson.
-            if (GameInput.WasPounceCancelPressed() && huntGuidePhase == HuntGuidePhase.None)
-            {
-                SetAiming(false);
-                return;
-            }
-
-            UpdateChargeTimer();
-            bool movedLandingCircle = huntGuidePhase != HuntGuidePhase.BeforeWheel
-                && AdjustAimDistance(GameInput.ReadPounceDistanceScroll());
+            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, maxChargeTime);
+            AdjustAimDistance(GameInput.ReadPounceDistanceScroll());
             if (Time.time >= nextPreviewTime)
                 RefreshPreview();
 
-            if (huntGuidePhase is HuntGuidePhase.BeforeWheel or HuntGuidePhase.Wheel)
-            {
-                if (huntGuidePhase == HuntGuidePhase.BeforeWheel && !GameInput.IsPounceHeld())
-                    SetAiming(false);
-                else
-                    UpdateHuntGuide(movedLandingCircle);
-                return;
-            }
-
-            if (GameInput.WasPounceReleased())
-            {
-                gameController?.ResumeFromHuntGuide();
-                if (TryPounce())
-                {
-                    story?.RecordHuntStep(StoryController.HuntAimStep);
-                    story?.RecordHuntStep(StoryController.HuntReleaseStep);
-                }
-                return;
-            }
-
-            // A lost focus or disconnected mouse may clear the hold without a release event.
-            if (huntGuidePhase != HuntGuidePhase.None && !GameInput.IsPounceHeld())
-            {
-                SetAiming(false);
-                return;
-            }
-
-            if (huntGuidePhase != HuntGuidePhase.None)
-            {
-                UpdateHuntGuide(movedLandingCircle);
-                return;
-            }
+            if (GameInput.WasPounceReleased() && TryPounce()
+                && story != null && story.IsEventCompleted(StoryController.HuntWheelStep))
+                story.RecordHuntStep(StoryController.HuntReleaseStep);
 
             // a full charge waits for the release, the pounce never starts on its own
         }
@@ -233,21 +186,8 @@ namespace StayClose.Game.Player
                 return;
 
             isAiming = aiming;
-            huntGuidePhase = HuntGuidePhase.None;
-            if (aiming && story != null && story.IsFirstHuntActive)
-            {
-                if (gameController != null && !story.IsEventCompleted(StoryController.HuntReleaseStep))
-                {
-                    huntGuidePhase = story.IsEventCompleted(StoryController.HuntWheelStep)
-                        ? HuntGuidePhase.BeforeRelease : HuntGuidePhase.BeforeWheel;
-                }
-                else
-                {
-                    story.RecordHuntStep(StoryController.HuntAimStep);
-                }
-            }
-            if (!aiming)
-                gameController?.ResumeFromHuntGuide();
+            if (aiming)
+                story?.RecordHuntStep(StoryController.HuntAimStep);
             lastAimFrame = Time.frameCount;
             aimDistance = minimumAimDistance;
             
@@ -266,41 +206,6 @@ namespace StayClose.Game.Player
         public bool UsesPounceScroll => isAiming || lastAimFrame == Time.frameCount;
 
 
-        private void UpdateChargeTimer()
-        {
-            float limit = huntGuidePhase switch
-            {
-                HuntGuidePhase.BeforeWheel or HuntGuidePhase.Wheel => WheelPromptCharge,
-                HuntGuidePhase.BeforeRelease or HuntGuidePhase.Release => ReleasePromptCharge,
-                _ => maxChargeTime
-            };
-            chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, limit);
-        }
-
-        private void UpdateHuntGuide(bool movedLandingCircle)
-        {
-            switch (huntGuidePhase)
-            {
-                case HuntGuidePhase.BeforeWheel when chargeTimer >= WheelPromptCharge:
-                    story.RecordHuntStep(StoryController.HuntAimStep);
-                    huntGuidePhase = HuntGuidePhase.Wheel;
-                    gameController.PauseForHuntGuide();
-                    break;
-
-                case HuntGuidePhase.Wheel when movedLandingCircle:
-                    huntGuidePhase = HuntGuidePhase.BeforeRelease;
-                    gameController.ResumeFromHuntGuide();
-                    if (!GameInput.IsPounceHeld()) SetAiming(false);
-                    break;
-
-                case HuntGuidePhase.BeforeRelease when chargeTimer >= ReleasePromptCharge:
-                    story.RecordHuntStep(StoryController.HuntReleasePrompt);
-                    huntGuidePhase = HuntGuidePhase.Release;
-                    gameController.PauseForHuntGuide();
-                    break;
-            }
-        }
-
         private float GetPounceStrength()
         {
             return Mathf.Lerp(minPounceStrength, 1f, GetPoweredCharge());
@@ -317,22 +222,20 @@ namespace StayClose.Game.Player
             return Mathf.Clamp(aimDistance, Mathf.Min(minimumAimDistance, maxDistance), maxDistance);
         }
 
-        private bool AdjustAimDistance(float scroll)
+        private void AdjustAimDistance(float scroll)
         {
             if (Mathf.Abs(scroll) < 0.0001f)
-                return false;
+                return;
 
             float maxDistance = currentPounceRange * GetPounceStrength();
             
             // charging increases range. Only scrolling changes the landing circle position
             float previousDistance = GetAimDistance();
             aimDistance = Mathf.Clamp(previousDistance + scroll * aimScrollSpeed, Mathf.Min(minimumAimDistance, maxDistance), maxDistance);
-            bool moved = !Mathf.Approximately(previousDistance, aimDistance);
-            if (moved)
+            if (!Mathf.Approximately(previousDistance, aimDistance))
                 story?.RecordHuntStep(StoryController.HuntWheelStep);
 
             nextPreviewTime = 0f;
-            return moved;
         }
 
         // select around the base landing point so assistance cannot push the target farther away
@@ -649,12 +552,6 @@ namespace StayClose.Game.Player
             
             if (indicator != null)
                 indicator.Hide();
-        }
-
-        private void OnApplicationFocus(bool focused)
-        {
-            if (!focused && huntGuidePhase != HuntGuidePhase.None)
-                SetAiming(false);
         }
 
         private void OnDisable() => CancelHunt();

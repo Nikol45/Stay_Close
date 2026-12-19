@@ -481,8 +481,8 @@ namespace StayClose.Game.Save
                 Physics.SyncTransforms();
                 if (data.ravineCheckpoint == RavineCheckpoint.Entrance)
                 {
-                    if (data.cubMovement?.followMode == CubFollowSaveMode.Unspecified)
-                        PlaceCubBehindMother();
+                    if (cub != null && data.cubMovement?.followMode == CubFollowSaveMode.Unspecified)
+                        cub.JoinMother();
                 }
                 else if (data.ravineCheckpoint != RavineCheckpoint.None)
                     bridge.ResumeCheckpoint(data.ravineCheckpoint, data.ravineEntryPlayerStats, data.ravineEntryCubStats);
@@ -499,17 +499,6 @@ namespace StayClose.Game.Save
                 RefreshCamera();
             }
             return true;
-        }
-
-        // Older entrance saves omitted the cub's following state.
-        private void PlaceCubBehindMother()
-        {
-            if (cub == null || !cub.GetStats().IsAlive()) return;
-            Transform mother = playerStats.transform;
-            Vector3 back = Vector3.ProjectOnPlane(-mother.forward, Vector3.up).normalized;
-            cub.PlaceOnGround(mother.position + back * 1.2f, Quaternion.LookRotation(-back, Vector3.up));
-            Physics.SyncTransforms();
-            cub.StartFollowing();
         }
 
         private TrapSaveData CaptureTraps()

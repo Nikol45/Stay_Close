@@ -149,21 +149,11 @@ namespace StayClose.Game.Inventory
             return true;
         }
 
-        public bool TryRemoveRange(IReadOnlyList<ItemInstance> items) =>
-            items != null && items.Count > 0 && TryRemoveTogether(items, null, Array.Empty<ItemInstance>());
-
-        internal bool TryRemoveTogether(IReadOnlyList<ItemInstance> items, ItemContainer other, IReadOnlyList<ItemInstance> otherItems)
+        public bool TryRemoveRange(IReadOnlyList<ItemInstance> items)
         {
-            if (!CanRemoveRange(items)) return false;
-            bool usesOtherContainer = otherItems.Count > 0;
-            if (usesOtherContainer && (other == null || other == this || !other.CanRemoveRange(otherItems)))
-                return false;
-
+            if (items == null || items.Count == 0 || !CanRemoveRange(items)) return false;
             foreach (var item in items) RemoveUnchecked(item);
-            foreach (var item in otherItems) other.RemoveUnchecked(item);
-            if (usesOtherContainer) other.totalWeight = null;
-            if (items.Count > 0) NotifyContentsChanged();
-            if (usesOtherContainer) other.NotifyContentsChanged();
+            NotifyContentsChanged();
             return true;
         }
 

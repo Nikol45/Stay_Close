@@ -97,8 +97,8 @@ namespace StayClose.Game.Hunter
         private bool StealsFirstPortion => IsHanging && CurrentPortion == 1;
         internal float PullShare => Mathf.Clamp01(pullProgress / pullDuration);
         internal bool ShowsProgress => IsHanging && (puller != null || pullProgress > 0f);
-        internal string HunterStatus => !IsHunterSleeping ? "Poľovník nespí"
-            : IsHunterAboutToWake ? "Poľovník sa budí" : "Poľovník spí";
+        internal string HunterStatus => !IsHunterSleeping ? "Poľovník nechrape a počuje ťa"
+            : IsHunterAboutToWake ? "Poľovník prestáva chrápať" : "Poľovník chrape a nepočuje ťa";
 
         private int CurrentPortion => portions - RemainingPortions + 1;
 

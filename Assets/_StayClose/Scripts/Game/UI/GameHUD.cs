@@ -71,7 +71,6 @@ namespace StayClose.Game.UI
         private RectTransform actionIcons;
         private StormJourney storm;
         private SaveManager saveManager;
-        private bool overloaded;
         private GameObject nursingBar;
         private RectTransform messageLayer;
         private Image cubHealthFill;
@@ -89,6 +88,8 @@ namespace StayClose.Game.UI
         private RectTransform statusTooltip;
         private Text statusTooltipText;
         private const float SubtitleDuration = 5f;
+        private const float MotherLowNeed = 0.2f;
+        private const float CubLowNeed = 0.3f;
         private static readonly Color BarColor = new Color(0.75f, 0.7f, 0.6f);
         private static readonly Color WarningColor = new Color(0.9f, 0.1f, 0.08f);
         private StoryController story;
@@ -112,6 +113,7 @@ namespace StayClose.Game.UI
         private float instructionsTop, nextGuidanceRefresh;
         private readonly HashSet<string> shownCompletedSteps = new HashSet<string>();
         private static readonly Color StepGreen = new Color(0.6f, 0.92f, 0.55f);
+        private static readonly Color TipColor = new Color(0.94f, 0.91f, 0.8f, 0.78f);
         private static readonly Regex InstructionParts = new Regex(@"\[[^\]]+\]|[^\s\[]+|\[");
         private WeekTask objectiveInText;
         private bool sleepHintInText, objectivePresented;
@@ -131,12 +133,6 @@ namespace StayClose.Game.UI
         private Image doneCheck;
         private Texture2D checkTexture;
         private Sprite checkSprite;
-        // while a hunt lesson stops the game, the step to do now pulses in soft gold
-        private static readonly Color GuideGold = new Color(1f, 0.8f, 0.36f);
-        private Texture2D glowTexture;
-        private Sprite glowSprite;
-        private Image guideGlow;
-        private readonly List<(Text Label, Color Color)> guideTexts = new List<(Text, Color)>();
         private float damageFlash, cubDamageFlash;
         private Image healthTrail, cubHealthTrail;
         private float healthTrailShown = 1f, healthTrailHold, cubTrailShown = 1f, cubTrailHold;
@@ -245,7 +241,6 @@ namespace StayClose.Game.UI
                 RefreshObjectiveInstructions(animate: true);
             }
             RefreshWeekAndTime();
-            UpdateGuideHighlight();
             UpdatePops();
         }
 
@@ -367,8 +362,6 @@ namespace StayClose.Game.UI
             if (savedCheck != null) Destroy(savedCheck.gameObject);
             if (checkSprite != null) Destroy(checkSprite);
             if (checkTexture != null) Destroy(checkTexture);
-            if (glowSprite != null) Destroy(glowSprite);
-            if (glowTexture != null) Destroy(glowTexture);
             if (story != null)
             {
                 story.ObjectiveCompleted -= ShowObjectiveDone;
@@ -520,11 +513,11 @@ namespace StayClose.Game.UI
             if (staminaSlider != null) { staminaSlider.value = stPct; UpdateFillColor(staminaFill, origStamina, stPct); }
 
             // update radial rings and apply pulsing directly to the Image component
-            if (satietyRing != null) { satietyRing.fillAmount = sPct; BlinkLowNeed(satietyRing, origSatiety, sPct, 0.2f); }
-            if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; BlinkLowNeed(hydrationRing, origHydration, hyPct, 0.2f); }
+            if (satietyRing != null) { satietyRing.fillAmount = sPct; BlinkLowNeed(satietyRing, origSatiety, sPct, MotherLowNeed); }
+            if (hydrationRing != null) { hydrationRing.fillAmount = hyPct; BlinkLowNeed(hydrationRing, origHydration, hyPct, MotherLowNeed); }
             if (energyRing != null) { energyRing.fillAmount = ePct; UpdateFillColor(energyRing, origEnergy, ePct); }
             if (overloadIcon != null)
-                RefreshOverload();
+                overloadIcon.gameObject.SetActive(playerInventory.IsOverloaded);
             RefreshUpgradeIcons();
 
             // handle low health screen fade
@@ -545,15 +538,6 @@ namespace StayClose.Game.UI
             }
         }
 
-        private void RefreshOverload()
-        {
-            bool tooHeavy = playerInventory.IsOverloaded;
-            overloadIcon.gameObject.SetActive(tooHeavy);
-            if (tooHeavy && !overloaded)
-                ShowSubtitle("Líškin úlovok je príliš ťažký, tvoja stamina má nižšie maximum a míňa sa rýchlejšie.");
-            overloaded = tooHeavy;
-        }
-
         private void RefreshCubStats()
         {
             float hPct = GetPercentage(cubStats.GetHealth(), cubStats.GetMaximumHealth());
@@ -571,8 +555,8 @@ namespace StayClose.Game.UI
             UpdateTrail(cubHealthTrail, hPct, ref cubTrailShown, ref cubTrailHold);
             WatchGain(cubSatietyRing, sPct);
             WatchGain(cubHydrationRing, hyPct);
-            if (cubSatietyRing != null) { cubSatietyRing.fillAmount = sPct; BlinkLowNeed(cubSatietyRing, origCubSatiety, sPct, 0.3f); }
-            if (cubHydrationRing != null) { cubHydrationRing.fillAmount = hyPct; BlinkLowNeed(cubHydrationRing, origCubHydration, hyPct, 0.3f); }
+            if (cubSatietyRing != null) { cubSatietyRing.fillAmount = sPct; BlinkLowNeed(cubSatietyRing, origCubSatiety, sPct, CubLowNeed); }
+            if (cubHydrationRing != null) { cubHydrationRing.fillAmount = hyPct; BlinkLowNeed(cubHydrationRing, origCubHydration, hyPct, CubLowNeed); }
             RefreshCubDistance();
         }
 
@@ -682,7 +666,9 @@ namespace StayClose.Game.UI
 
         private void CreateNeedWarning(Font font)
         {
-            needWarningText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(0f, 218f), new Vector2(900f, 60f), 20);
+            needWarningText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(0f, 218f), new Vector2(900f, 60f), 20,
+                TextAnchor.LowerCenter);
+            needWarningText.verticalOverflow = VerticalWrapMode.Overflow;
             needWarningText.rectTransform.anchorMin = needWarningText.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             needWarningText.rectTransform.pivot = new Vector2(0.5f, 0f);
             UIFactory.Border(needWarningText.rectTransform, ObjectiveOutline, 1.5f);
@@ -692,28 +678,61 @@ namespace StayClose.Game.UI
         private void RefreshNeedWarning()
         {
             if (needWarningText == null) return;
-            string message = GetNeedWarning();
+            string message = GetNeedWarning(out bool empty);
+            string overload = GetOverloadWarning();
+            if (message.Length > 0 && overload.Length > 0) message += "\n";
+            message += overload;
             if (needWarningText.text != message) needWarningText.text = message;
             bool visible = message.Length > 0;
             if (needWarningText.gameObject.activeSelf != visible) needWarningText.gameObject.SetActive(visible);
+
+            Color color = UIFactory.TextColor;
+            if (empty) color.a = Mathf.Lerp(0.35f, 1f, (Mathf.Sin(Time.unscaledTime * 4f) + 1f) * 0.5f);
+            needWarningText.color = color;
         }
 
-        private string GetNeedWarning()
+        private string GetOverloadWarning()
         {
+            if (playerInventory == null || !playerInventory.IsOverloaded || playerStats.NeedsFrozen) return string.Empty;
+            bool cubCanCarry = cub != null && !cub.CanNurse && cubStats.IsAlive();
+            return "Si preťažená, máš menej staminy a míňa sa rýchlejšie.\n"
+                + (cubCanCarry ? "Daj nejaké veci mláďaťu, nech nie si preťažená." : "Odlož niečo do skladu v brlohu.");
+        }
+
+        private string GetNeedWarning(out bool empty)
+        {
+            empty = true;
+            bool needsMilk = cub != null && cub.CanNurse;
+            string drinkAdvice = needsMilk ? "Nakoj ho." : "Doveď ho k vode.";
+            string foodAdvice = needsMilk ? "Nakoj ho." : "Nakŕm ho.";
             if (cubStats != null && cubStats.IsLosingHealthFromNeeds)
+                return cubStats.GetHydration() <= 0f ? "Mláďa je smädné a stráca zdravie. " + drinkAdvice
+                    : "Mláďa je hladné a stráca zdravie. " + foodAdvice;
+
+            bool motherAlive = playerStats != null && playerStats.IsAlive();
+            if (motherAlive)
             {
-                bool needsMilk = cub != null && cub.CanNurse;
-                if (cubStats.GetHydration() <= 0f)
-                    return needsMilk ? "Mláďa je smädné a stráca zdravie. Nakoj ho."
-                        : "Mláďa je smädné a stráca zdravie. Doveď ho k vode.";
-                return needsMilk ? "Mláďa je hladné a stráca zdravie. Nakoj ho."
-                    : "Mláďa je hladné a stráca zdravie. Nakŕm ho.";
+                if (playerStats.GetHydration() <= 0f) return "Si smädná. Napi sa.";
+                if (playerStats.GetSatiety() <= 0f) return "Si hladná. Najedz sa.";
+                if (playerStats.GetRest() <= 0f) return "Si vyčerpaná. Oddýchni si v brlohu.";
             }
 
-            if (playerStats == null || !playerStats.IsAlive()) return string.Empty;
-            if (playerStats.GetHydration() <= 0f) return "Si smädná. Napi sa.";
-            if (playerStats.GetSatiety() <= 0f) return "Si hladná. Najedz sa.";
-            return playerStats.GetRest() <= 0f ? "Si vyčerpaná. Oddýchni si v brlohu." : string.Empty;
+            empty = false;
+            if (cubStats != null && cubStats.IsAlive())
+            {
+                if (GetPercentage(cubStats.GetHydration(), cubStats.GetMaximumHydration()) <= CubLowNeed)
+                    return "Mláďa začína byť smädné. " + drinkAdvice;
+                if (GetPercentage(cubStats.GetSatiety(), cubStats.GetMaximumSatiety()) <= CubLowNeed)
+                    return "Mláďa začína byť hladné. " + foodAdvice;
+            }
+            if (motherAlive)
+            {
+                if (GetPercentage(playerStats.GetHydration(), playerStats.GetMaximumHydration()) <= MotherLowNeed)
+                    return "Začínaš byť smädná. Napi sa.";
+                if (GetPercentage(playerStats.GetSatiety(), playerStats.GetMaximumSatiety()) <= MotherLowNeed)
+                    return "Začínaš byť hladná. Najedz sa.";
+            }
+            return string.Empty;
         }
 
         private void CreateStoryTexts(Font font)
@@ -841,20 +860,10 @@ namespace StayClose.Game.UI
                 return 0f;
             }
 
-            guideGlow = null;
-            guideTexts.Clear();
-            string[] steps = description.Split('\n');
-            // the step to do now is the last one that is neither done nor a tip
-            int currentStep = System.Array.FindLastIndex(steps, step =>
-            {
-                string trimmed = step.Trim();
-                return trimmed.Length > 0 && trimmed[0] != '+' && trimmed[0] != '?';
-            });
-
             float top = 0f;
-            for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
+            foreach (string step in description.Split('\n'))
             {
-                string instruction = steps[stepIndex].Trim();
+                string instruction = step.Trim();
                 if (instruction.Length == 0) continue;
 
                 var row = new GameObject("Step", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -863,16 +872,17 @@ namespace StayClose.Game.UI
 
                 bool done = instruction[0] == '+';
                 bool tip = instruction[0] == '?';
-                if (done || tip) instruction = instruction.Substring(1);
+                bool highlighted = instruction[0] == '!';
+                if (done || tip || highlighted) instruction = instruction.Substring(1);
+                Color textColor = highlighted ? ControlIcons.Highlight : tip ? TipColor : UIFactory.TextColor;
 
                 float availableWidth = ObjectiveWidth - (done ? StepCheckSize + InstructionGap : 0f);
                 var content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
                 content.SetParent(row, false);
                 PlaceAtTopRight(content, Vector2.zero);
-                var lines = LayoutInstruction(content, instruction, availableWidth, tip);
+                var lines = LayoutInstruction(content, instruction, availableWidth, textColor);
                 float rowHeight = lines.Count * InstructionLineHeight;
                 content.sizeDelta = row.sizeDelta = new Vector2(ObjectiveWidth, rowHeight);
-                if (stepIndex == currentStep) CreateGuideGlow(row, content, lines, rowHeight);
 
                 if (done)
                 {
@@ -908,61 +918,7 @@ namespace StayClose.Game.UI
             return height;
         }
 
-        // A soft gold band behind the current step, hidden until a hunt lesson stops the game.
-        private void CreateGuideGlow(RectTransform row, RectTransform content, List<RectTransform> lines, float rowHeight)
-        {
-            float width = 0f;
-            foreach (RectTransform line in lines) width = Mathf.Max(width, line.sizeDelta.x);
-            const float padding = 18f;
-            RectTransform glow = UIFactory.Box("Guide glow", row, new Vector2(padding * 0.6f, padding * 0.3f),
-                new Vector2(width + padding * 2f, rowHeight + padding * 0.6f), Color.clear, false);
-            glow.anchorMin = glow.anchorMax = glow.pivot = Vector2.one;
-            glow.SetAsFirstSibling();
-            guideGlow = glow.GetComponent<Image>();
-            guideGlow.sprite = GetGlowSprite();
-            guideGlow.enabled = false;
-            foreach (Text label in content.GetComponentsInChildren<Text>()) guideTexts.Add((label, label.color));
-        }
-
-        private void UpdateGuideHighlight()
-        {
-            if (guideGlow == null) return;
-
-            bool paused = gameController != null && gameController.IsHuntGuidePaused;
-            if (!paused && !guideGlow.enabled) return;
-
-            guideGlow.enabled = paused;
-            float pulse = paused ? (Mathf.Sin(Time.unscaledTime * 4.2f) + 1f) * 0.5f : 0f;
-            guideGlow.color = new Color(GuideGold.r, GuideGold.g, GuideGold.b, Mathf.Lerp(0.14f, 0.42f, pulse));
-            float tint = paused ? Mathf.Lerp(0.35f, 0.9f, pulse) : 0f;
-            foreach (var (label, color) in guideTexts)
-                if (label != null) label.color = Color.Lerp(color, GuideGold, tint);
-        }
-
-        // Fades out toward every edge, so the band has no hard border.
-        private Sprite GetGlowSprite()
-        {
-            if (glowSprite != null) return glowSprite;
-            const int width = 64, height = 32;
-            glowTexture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = "Guide glow", wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color[width * height];
-            for (int y = 0; y < height; y++)
-            {
-                for (int x = 0; x < width; x++)
-                {
-                    float edgeX = Mathf.Min(x + 0.5f, width - x - 0.5f) / (width * 0.25f);
-                    float edgeY = Mathf.Min(y + 0.5f, height - y - 0.5f) / (height * 0.45f);
-                    float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edgeX)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edgeY));
-                    pixels[y * width + x] = new Color(1f, 1f, 1f, alpha);
-                }
-            }
-            glowTexture.SetPixels(pixels);
-            glowTexture.Apply();
-            glowSprite = Sprite.Create(glowTexture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 32);
-            return glowSprite;
-        }
-
-        private List<RectTransform> LayoutInstruction(RectTransform parent, string instruction, float availableWidth, bool tip)
+        private List<RectTransform> LayoutInstruction(RectTransform parent, string instruction, float availableWidth, Color textColor)
         {
             var lines = new List<RectTransform>();
             RectTransform line = AddInstructionLine(parent, lines);
@@ -1003,7 +959,7 @@ namespace StayClose.Game.UI
                         new Vector2(availableWidth, InstructionLineHeight), 22, TextAnchor.MiddleLeft);
                     phrase.horizontalOverflow = HorizontalWrapMode.Overflow;
                     phrase.verticalOverflow = VerticalWrapMode.Overflow;
-                    if (tip) phrase.color = new Color(0.94f, 0.91f, 0.8f, 0.78f);
+                    phrase.color = textColor;
                     element = phrase.rectTransform;
                     element.sizeDelta = new Vector2(Mathf.Ceil(phrase.preferredWidth), InstructionLineHeight);
                     UIFactory.Border(element, ObjectiveOutline, 1.25f);

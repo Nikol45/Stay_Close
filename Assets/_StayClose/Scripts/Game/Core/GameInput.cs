@@ -57,7 +57,6 @@ namespace StayClose.Game.Core
             return (Pressed(Key.D) ? 1 : 0) - (Pressed(Key.A) ? 1 : 0);
         }
 
-        public static bool WasToggleViewPressed() => Pressed(Key.V);
         public static bool WasInteractPressed() => Pressed(Key.E);
         public static bool IsInteractHeld() => Held(Key.E);
         public static bool IsEatModifierHeld() => Held(Key.LeftAlt) || Held(Key.RightAlt);
@@ -132,7 +131,6 @@ namespace StayClose.Game.Core
         public static bool IsSprintHeld() => Held(Key.LeftShift) || Held(Key.RightShift);
         public static bool IsCrouchHeld() => Held(Key.LeftCtrl) || Held(Key.RightCtrl);
         public static bool WasPouncePressed() => Mouse.current?.rightButton.wasPressedThisFrame == true;
-        internal static bool IsPounceHeld() => Mouse.current?.rightButton.isPressed == true;
         public static bool WasPounceReleased() => Mouse.current?.rightButton.wasReleasedThisFrame == true;
         public static bool WasPounceCancelPressed() => Mouse.current?.leftButton.wasPressedThisFrame == true;
 
