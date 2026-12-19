@@ -29,7 +29,7 @@ namespace StayClose.Game.UI
                     if (story.CubIsFollowing)
                         return "+Stlač [R] mimo brlohu a privolaj mláďa.\nPríď s mláďaťom k chatke.\n!Kompas ti môže pomôcť chatku nájsť.\n?Pozor na pasce.";
                     return story.IsEventCompleted(StoryController.CabinCallStep)
-                        ? "+Stlač [R] mimo brlohu a privolaj mláďa.\nStlač [R] a zavolaj mláďa späť."
+                        ? "+Stlač [R] mimo brlohu a privolaj mláďa.\nMláďa sa zastavilo. Stlač [R] a zavolaj ho znova."
                         : "Stlač [R] mimo brlohu a privolaj mláďa.";
                 case "Week2_CubFollow":
                     string callRangeHint = story.CubCallRangeHint;
@@ -45,6 +45,11 @@ namespace StayClose.Game.UI
                     return "+" + build + (story.UpgradeRemark != null ? "\n?" + story.UpgradeRemark : string.Empty);
                 case "Week2_CollectMaterials":
                     return DescribeMaterials(task, story.QuestDenUpgrades);
+                case StoryController.SneakTask:
+                    const string distract = "Drž [Q], namier, kam má mláďa ísť, a po pustení odláka poľovníka.";
+                    return story.IsEventCompleted(StoryController.DistractionStep)
+                        ? "+" + distract + "\nUlov sliepku v ohrade."
+                        : distract;
                 case HunterLoot.StealObjectiveId:
                     return DescribeTheft(story);
                 case StormJourney.ReturnToDen:

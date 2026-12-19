@@ -57,8 +57,8 @@ MonoBehaviour:
   landingSpread: 0.35
   carcassCollider: {fileID: 4198651771304295733}
   pullDuration: 12
-  progressLoss: 0.25
-  secondPortionProgressLoss: 0.35
+  progressLoss: 0.175
+  secondPortionProgressLoss: 0.245
   releaseTolerance: 0.25
 --- !u!1 &4509143526149632905
 GameObject:

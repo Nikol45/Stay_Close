@@ -164,9 +164,9 @@ MonoBehaviour:
   rainVolume: 0.6
   frogChorus: {fileID: 8300000, guid: 3390d6d42ab472342ae81006fd56b718, type: 3}
   lakeChorusPoints:
-  - {x: 233, y: 30.5, z: 99}
-  - {x: 258, y: 30.5, z: 135}
-  - {x: 247, y: 30.5, z: 60}
+  - {x: 195, y: 30.5, z: 88}
+  - {x: 207.5, y: 30.5, z: 106}
+  - {x: 202, y: 30.5, z: 68.5}
   pondChorusPoint: {x: 131, y: 30.5, z: 76}
   owl: {fileID: 8300000, guid: 5c0bf32029cbdf6478c47942ec93ea7c, type: 3}
   owlInterval: {x: 25, y: 60}
@@ -181,7 +181,7 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: 9029eb8a579fb9d4d90f23786a1d5fa1, type: 3}
     - {fileID: 8300000, guid: 5c5db21b76531b94f85badb999f0644e, type: 3}
-  loggingPoint: {x: 195, y: 45, z: 85}
+  loggingPoint: {x: 176, y: 45, z: 81.3}
   loggingVolume: 0.35
   loggingMinDistance: 35
   loggingMaxDistance: 200

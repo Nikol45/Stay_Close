@@ -22,7 +22,8 @@ namespace StayClose.Game.UI
         protected override void Refresh()
         {
             Show(cub.GetCallProblem() == null);
-            string caption = cub.IsFollowing ? "Nechať čakať" : "Zavolať mláďa";
+            // once the cub follows, R has nothing to do and stays grey
+            string caption = cub.IsFollowing ? "Mláďa je s tebou" : "Zavolať mláďa";
             SetCaption(cub.IsBeyondCallRange ? "Mimo dosahu" : caption);
         }
     }

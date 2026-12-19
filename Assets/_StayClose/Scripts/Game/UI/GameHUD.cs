@@ -1417,10 +1417,10 @@ namespace StayClose.Game.UI
             if (callIcon == null)
                 return;
             AddActionIcon(callIcon, 0, 0,
-                $"Zavolať mláďa / nechať čakať\n{cub.CallRangeHint}");
+                $"Zavolať mláďa\nMláďa potom chodí stále s tebou a obchádza pasce. {cub.CallRangeHint}");
             if (cubStats.TryGetComponent(out CubDistraction distraction))
                 AddActionIcon(DistractionCooldownIcon.Create(actionIcons, font, inventory, distraction), 0, 1,
-                    "Odlákanie poľovníka\nMláďa si nájde úkryt a z neho vydá zvuk na rozptýlenie poľovníka.");
+                    "Odlákanie poľovníka\nPodrž Q a pozri sa, za ktorý strom sa má mláďa schovať. Silueta ukáže miesto, zelená znamená, že to pôjde. Po pustení Q mláďa pobeží do úkrytu a zavolá. Poľovník ide preveriť zvuk a mláďa sa vráti, keď sa poľovník upokojí.");
         }
 
         private void AddActionIcon(ActionIcon icon, int column, int row, string tip)

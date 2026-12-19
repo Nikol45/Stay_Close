@@ -24,6 +24,8 @@ namespace StayClose.Game.Story
         internal const string FirstHuntTask = "Week1_CatchPrey";
         internal const string CabinTask = "Week3_FindCabin";
         internal const string CabinCallStep = "CabinGuideCubCalled";
+        internal const string SneakTask = "Week3_Sneak";
+        internal const string DistractionStep = "Week3_DistractedHunter";
         internal const string TheftArrivalStep = "Week4_ArrivedAtCabin";
         private const float TheftArrivalDistance = 30f;
         internal const string HuntAimStep = "GuideHuntAim";

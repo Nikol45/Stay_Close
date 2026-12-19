@@ -55,8 +55,8 @@ namespace StayClose.Game.Hunter
         [SerializeField] private CapsuleCollider carcassCollider;
         [SerializeField, Min(0.1f)] private float pullDuration = 12f;
         [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
-        [SerializeField, Min(0f)] private float progressLoss = 0.25f;
-        [SerializeField, Min(0f)] private float secondPortionProgressLoss = 0.35f;
+        [SerializeField, Min(0f)] private float progressLoss = 0.175f;
+        [SerializeField, Min(0f)] private float secondPortionProgressLoss = 0.245f;
         [Tooltip("Time to let go of the loot after the hunter wakes up.")]
         [SerializeField, Min(0f)] private float releaseTolerance = 0.25f;
 

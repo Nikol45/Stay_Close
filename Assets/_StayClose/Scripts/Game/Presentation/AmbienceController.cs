@@ -25,7 +25,7 @@ namespace StayClose.Game.Presentation
         [Tooltip("Points along the shore of the big lake.")]
         [SerializeField] private Vector3[] lakeChorusPoints =
         {
-            new Vector3(233f, 30.5f, 99f), new Vector3(258f, 30.5f, 135f), new Vector3(247f, 30.5f, 60f)
+            new Vector3(195f, 30.5f, 88f), new Vector3(207.5f, 30.5f, 106f), new Vector3(202f, 30.5f, 68.5f)
         };
         [Tooltip("The pond by the den croaks only in the evenings of the first week.")]
         [SerializeField] private Vector3 pondChorusPoint = new Vector3(131f, 30.5f, 76f);
@@ -39,7 +39,7 @@ namespace StayClose.Game.Presentation
         [SerializeField] private AudioVariants chainsaw = new AudioVariants();
         [SerializeField] private AudioVariants loggingTreeFall = new AudioVariants();
         [Tooltip("Point behind the den hill, away from the hunter's cabin, so the sound is quieter there.")]
-        [SerializeField] private Vector3 loggingPoint = new Vector3(195f, 45f, 85f);
+        [SerializeField] private Vector3 loggingPoint = new Vector3(176f, 45f, 81.3f);
         [SerializeField, Range(0f, 1f)] private float loggingVolume = 0.35f;
         [Tooltip("Up to this distance the logging is at full volume, then it fades out until the max distance.")]
         [SerializeField] private float loggingMinDistance = 35f;

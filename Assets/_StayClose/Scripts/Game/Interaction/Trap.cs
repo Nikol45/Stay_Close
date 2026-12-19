@@ -34,6 +34,9 @@ namespace StayClose.Game.Interaction
         private Transform[] jaws;
         private Vector3[] jawSides;
 
+        // Armed traps in the scene, the cub walks around them.
+        private static readonly List<Trap> armedTraps = new();
+
         public bool IsSprung => used;
 
         private void Awake()
@@ -42,6 +45,38 @@ namespace StayClose.Game.Interaction
             plate.isTrigger = true;
             activationRadius = GetActivationRadius(plate);
         }
+
+        private void OnEnable() => armedTraps.Add(this);
+
+        // True when the step from current to next goes deeper into the area around an armed trap.
+        // A step out of the area is allowed, so the cub never gets stuck inside it.
+        public static bool IsStepIntoTrap(Vector3 current, Vector3 next, float margin)
+        {
+            foreach (Trap trap in armedTraps)
+            {
+                if (trap.used)
+                    continue;
+
+                Vector3 center = trap.plate.bounds.center;
+                float radius = trap.activationRadius + margin;
+                float nextDistance = FlatDistance(next, center);
+                if (nextDistance < radius && nextDistance < FlatDistance(current, center))
+                    return true;
+            }
+            return false;
+        }
+
+        public static bool IsNearTrap(Vector3 point, float margin)
+        {
+            foreach (Trap trap in armedTraps)
+            {
+                if (!trap.used && FlatDistance(point, trap.plate.bounds.center) < trap.activationRadius + margin)
+                    return true;
+            }
+            return false;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
         private void Start()
         {
@@ -281,6 +316,7 @@ namespace StayClose.Game.Interaction
 
         private void OnDisable()
         {
+            armedTraps.Remove(this);
             StopAllCoroutines();
             ReleasePlayer();
             if (used)

@@ -67,6 +67,7 @@ namespace StayClose.Game.Core
         public static bool WasScentPressed() => Pressed(Key.C);
         public static bool WasFollowPressed() => Pressed(Key.R);
         public static bool WasDistractPressed() => Pressed(Key.Q);
+        public static bool IsDistractHeld() => Held(Key.Q);
         public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
         internal static bool WasEscapePressed() => Pressed(Key.Escape);
         internal static bool IsEscapeHeld() => Held(Key.Escape);

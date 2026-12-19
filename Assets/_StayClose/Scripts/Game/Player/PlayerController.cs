@@ -85,7 +85,7 @@ namespace StayClose.Game.Player
         private LayerMask groundMask = ~0;
 
         [Header("Stamina")]
-        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 8.5f;
+        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 6.8f;
 
         [Header("Swimming")]
         [SerializeField, Min(0.1f)] private float swimSpeed = 0.8f;

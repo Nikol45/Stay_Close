@@ -85,6 +85,7 @@ namespace StayClose.Game.Hunter
         private bool HoldsGunRaised => Time.time < aimHoldUntil;
         // how long the hunter still knows where the mother is after losing sight of her
         private const float LoseTrackTime = 0.5f;
+        private const float PlayerSearchDuration = 12f;
 
         [Header("Kreslo")]
         [Tooltip("How far the chair rocks forward and back in degrees.")]
@@ -187,6 +188,7 @@ namespace StayClose.Game.Hunter
         private float suspicion;
         private bool searchingForPlayer;
         private DetectionIndicator detectionIndicator;
+        private float callStartDistance;
         private SleepIndicator sleepIndicator;
 
         private PlayerStats player;
@@ -987,7 +989,7 @@ namespace StayClose.Game.Hunter
                 case State.PostTheftSearch:
                     bool expanded = state == State.PostTheftSearch;
 
-                    if (age >= (expanded ? 25f : 12f))
+                    if (age >= (expanded ? 25f : PlayerSearchDuration))
                     {
                         if (expanded)
                         {
@@ -1096,9 +1098,23 @@ namespace StayClose.Game.Hunter
         private bool IsSuspicious => ShowsDetection && suspicion < 1f;
         private bool HasSpotted => ShowsDetection && suspicion >= 1f;
 
+        // the call ring fills on the way to the sound (first half) and while looking around there (second half)
+        private float CallCheckProgress
+        {
+            get
+            {
+                if (inspectionTime > 0f)
+                    return 0.5f + 0.5f * Mathf.Clamp01(inspectionTime / callCheckDuration);
+                float distance = Vector3.Distance(actor.transform.position, lastKnownPosition);
+                if (callStartDistance <= 0f) callStartDistance = Mathf.Max(distance, 0.1f);
+                return 0.5f * (1f - Mathf.Clamp01(distance / callStartDistance));
+            }
+        }
+
         private void UpdateDetectionIndicator()
         {
-            if (!ShowsDetection)
+            bool checksCall = AgentReady && state == State.InvestigateCall && !ShowsDetection;
+            if (!ShowsDetection && !checksCall)
             {
                 if (detectionIndicator != null)
                     detectionIndicator.Hide();
@@ -1107,7 +1123,14 @@ namespace StayClose.Game.Hunter
 
             if (detectionIndicator == null)
                 detectionIndicator = DetectionIndicator.Create(actor.transform, actor.GetComponent<Collider>(), throughWalls: true);
-            detectionIndicator.Show(suspicion);
+            if (checksCall)
+                detectionIndicator.ShowCallCheck(CallCheckProgress);
+            else if (searchingForPlayer && state == State.Search)
+                detectionIndicator.ShowSearch(1f - age / PlayerSearchDuration);
+            else if (searchingForPlayer && state != State.ChaseShoot)
+                detectionIndicator.ShowSearch(1f);
+            else
+                detectionIndicator.Show(suspicion);
         }
 
         private void CheckChickens()
@@ -1347,6 +1370,7 @@ namespace StayClose.Game.Hunter
             lastKnownPosition = NavMesh.SamplePosition(callPosition, out NavMeshHit reachable, 4f, filter)
                 ? reachable.position : callPosition;
             ChangeState(State.InvestigateCall);
+            callStartDistance = Mathf.Max(Vector3.Distance(actor.transform.position, lastKnownPosition), 0.1f);
             PlayVoice(weakAlert, 0.7f, true);
         }
 

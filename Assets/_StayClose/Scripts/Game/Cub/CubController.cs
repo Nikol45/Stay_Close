@@ -153,6 +153,7 @@ namespace StayClose.Game.Cub
         public bool IsStealingChicken { get; private set; }
 
         private const string OutOfCallRange = "Mláďa je príliš ďaleko, nepočuje ťa.";
+        internal const string AlreadyFollowing = "Mláďa je už s tebou.";
         private const string SitState = "FoxCubSit";
         private const string DrinkState = "FoxSniffing_100";
         private const string HeadTiltState = "FoxCubSitHeadTilt";
@@ -210,6 +211,8 @@ namespace StayClose.Game.Cub
         private SwimmingWater water;
         private bool IsWeak => GetStage() == CubStage.Companion && stats.HasLowNeeds;
         private Transform MotherBody => mother != null ? mother.transform : null;
+        internal Transform Mother => MotherBody;
+        internal Animator Model => animator;
 
         [System.Serializable]
         public class CareSettings
@@ -297,29 +300,15 @@ namespace StayClose.Game.Cub
             if (GetStage() < CubStage.WaterTrips || (care != null && care.IsStormUnderway) || IsBeyondCallRange)
                 return;
 
+            // R only calls the cub, once it follows it stays with the mother
             string problem = GetCallProblem();
             if (problem != null)
             {
                 care?.ShowMessage(problem);
+                return;
             }
-            else if (IsFollowing)
-            {
-                AudioController.Instance?.PlayCall(false);
-                AfterLeap(StopFollowing);
-            }
-            else
-            {
-                AudioController.Instance?.PlayCall(true);
-                StartFollowing();
-            }
-        }
-
-        private void AfterLeap(Action action)
-        {
-            if (leaping)
-                afterLeap = action;
-            else
-                action();
+            AudioController.Instance?.PlayCall(true);
+            StartFollowing();
         }
 
         public string GetCallProblem()
@@ -329,7 +318,7 @@ namespace StayClose.Game.Cub
             if (IsBeyondCallRange)
                 return OutOfCallRange;
             if (IsFollowing)
-                return IsSwimming ? "Mláďa práve pláva, počkať môže až na brehu." : null;
+                return AlreadyFollowing;
             if (!CanFollow)
                 return "Mláďa je ešte príliš malé, aby ťa nasledovalo.";
             if (IsSleeping)
@@ -342,16 +331,23 @@ namespace StayClose.Game.Cub
                 return "Mláďa beží do úkrytu.";
             if (IsStealingChicken)
                 return "Mláďa práve kradne sliepku.";
-            if (isLyingLow)
-                return "Mláďa sa skrýva. Zavolaj ho, keď poľovník odíde.";
             if (guidedMovement || mother == null)
                 return "Mláďa teraz nemôže prísť.";
             return null;
         }
 
+        // after hiding the cub comes back on its own, even when the mother went out of call range
+        internal void ReturnToMother()
+        {
+            if (IsFollowing || IsSleeping || IsReturningHome || guidedMovement || mother == null || !stats.IsAlive()
+                || !body || !bodyCollider)
+                return;
+            FollowMotherFromHere();
+        }
+
         public void StartFollowing()
         {
-            if (IsFollowing || GetCallProblem() != null || !body || !bodyCollider)
+            if (GetCallProblem() != null || !body || !bodyCollider)
                 return;
 
             FollowMotherFromHere();
@@ -359,6 +355,7 @@ namespace StayClose.Game.Cub
 
         private void FollowMotherFromHere()
         {
+            SitUp();
             IsFollowing = true;
             BeginGuidedMovement();
         }
@@ -491,7 +488,9 @@ namespace StayClose.Game.Cub
                 return RouteStep.Arrived;
 
             Vector3 delta = Vector3.ProjectOnPlane(route[0] - body.position, Vector3.up);
-            return TryStepOnGround(route[0], Quaternion.LookRotation(delta), MotherBody, speed) ? RouteStep.Moving : RouteStep.Blocked;
+            bool moved = TryStepOnGround(route[0], Quaternion.LookRotation(delta), MotherBody, speed)
+                || (IsHeadingIntoTrap(delta, speed) && TryStepAround(delta, speed));
+            return moved ? RouteStep.Moving : RouteStep.Blocked;
         }
 
         private readonly List<Vector3> pointRoute = new();
@@ -1162,7 +1161,7 @@ namespace StayClose.Game.Cub
             foreach (Collider other in Physics.OverlapSphere(landing + Vector3.up * (radius + 0.1f), radius,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 if (other is not TerrainCollider && CanBlockStep(other, MotherBody)) return false;
-            return true;
+            return !Trap.IsNearTrap(landing, TrapMargin);
         }
 
         private bool IsAirborne => leaping && leapTime >= LeapCrouchTime && leapTime < LeapCrouchTime + leapDuration;
@@ -1276,6 +1275,12 @@ namespace StayClose.Game.Cub
 
         private void RecoverWhenStuck()
         {
+            // the cub waits beside a trap the mother stands at instead of jumping elsewhere
+            if (Trap.IsNearTrap(mother.transform.position, TrapMargin + followStopDistance))
+            {
+                stuckTime = 0f;
+                return;
+            }
             stuckTime += Time.fixedDeltaTime;
             if (stuckTime >= stuckRecoveryTime && TryMoveToSafePoint())
                 stuckTime = 0f;
@@ -1287,7 +1292,7 @@ namespace StayClose.Game.Cub
             for (int i = safePoints.Count - 1; i >= 0; i--)
             {
                 Vector3 point = safePoints[i];
-                if (IsInCameraView(camera, point) || !TryGetGroundHeight(point, mother.transform, out point.y))
+                if (IsInCameraView(camera, point) || Trap.IsNearTrap(point, TrapMargin) || !TryGetGroundHeight(point, mother.transform, out point.y))
                     continue;
 
                 body.position = point;
@@ -1765,13 +1770,23 @@ namespace StayClose.Game.Cub
             float clearance = 0f)
         {
             if (!TryGetStep(body.position, goal, ignoredActor, speed * Time.fixedDeltaTime,
-                out Vector3 next, out bool swimming, clearance))
+                out Vector3 next, out bool swimming, clearance)
+                || Trap.IsStepIntoTrap(body.position, next, TrapMargin))
                 return false;
 
             body.MovePosition(next);
             body.MoveRotation(Quaternion.RotateTowards(body.rotation, facing, 420f * Time.fixedDeltaTime));
             IsSwimming = swimming;
             return true;
+        }
+
+        // room kept between the cub and an armed trap, so its paws never touch the plate
+        internal float TrapMargin => bodyCollider.radius * transform.lossyScale.x + 0.5f;
+
+        private bool IsHeadingIntoTrap(Vector3 direction, float speed)
+        {
+            Vector3 next = body.position + direction.normalized * (speed * Time.fixedDeltaTime);
+            return Trap.IsStepIntoTrap(body.position, next, TrapMargin);
         }
 
         internal bool CanWalkSegment(ref Vector3 current, Vector3 goal, Transform ignoredActor)

@@ -15,9 +15,10 @@ namespace StayClose.Game.Story
     public class EndingSequence : MonoBehaviour
     {
         private static readonly Vector3 CubFaceHeight = Vector3.up * 0.27f;
-        // how far from the middle of the mother's body the cub stops, in metres
-        private const float CubFarewellDistance = 0.7f;
+        // Horizontal distance from the mother's head.
+        private const float CubFarewellDistance = 0.6f;
         private static readonly Quaternion LyingTilt = Quaternion.AngleAxis(-30f, Vector3.forward);
+        private const float CubRunAfterImpact = 1.5f;
         private const float CubStepsAfterImpact = 0.5f;
 
         private const float FaintingBlur = 0.024f;
@@ -153,19 +154,17 @@ namespace StayClose.Game.Story
                     yield return null;
                 }
                 events.Fired = null;
-                // from here she stays on one spot, the cub can take its place in front of her
-                motherSettled = true;
                 if (falling) yield return Collapse(mother, motherAnimator, terrain, position, facing);
             }
             else
             {
-                motherSettled = true;
                 StartMusic();
                 AudioController.Instance?.PlayCollapse();
                 keepHeadAboveGround = true;
                 if (motherAnimator != null) ActorAnimation.BlendToAction(motherAnimator, ActorAnimation.LayDownState, 0.35f);
                 yield return new WaitForSeconds(3f);
             }
+            motherSettled = true;
             yield return new WaitUntil(() => cubRun == null);
 
             Vector3 eye = motherHead != null
@@ -362,7 +361,7 @@ namespace StayClose.Game.Story
             motherSettled = false;
         }
 
-        // After the impact effect, the cub finishes a few steps if it is still running,
+        // After the impact effect, the cub keeps running a little farther and finishes a few steps,
         // then turns back and sneaks for the second half of the return.
         private IEnumerator CubRun(CubController cub, Transform mother)
         {
@@ -372,6 +371,10 @@ namespace StayClose.Game.Story
                 running = cub.TryMoveToPoint(cubTurnPoint.position, true, null, _ => running = false);
 
             yield return new WaitUntil(() => Time.unscaledTime >= cubTurnAt);
+            Vector3 impactPosition = cub.transform.position;
+            while (running && FlatDistance(cub.transform.position, impactPosition) < CubRunAfterImpact)
+                yield return null;
+
             Vector3 stop = cub.transform.position;
             if (running)
             {
@@ -390,11 +393,11 @@ namespace StayClose.Game.Story
             cubRun = null;
         }
 
-        // The spot in front of the mother moves with her until she lies still, so the cub follows it:
+        // The spot in front of the mother's head follows her animation until she lies still:
         // the first half of the way it runs, the second half it sneaks.
         private IEnumerator ReturnToMother(CubController cub, Transform mother)
         {
-            const float Near = 0.25f;
+            const float Near = 0.08f;
             float halfway = FlatDistance(cub.transform.position, FarewellSpot(mother)) * 0.5f;
             bool moving = false, blocked = false, sneaking = false, tripSneaks = false;
             Vector3 target = Vector3.zero;
@@ -421,7 +424,7 @@ namespace StayClose.Game.Story
                 {
                     target = spot;
                     tripSneaks = sneaking;
-                    moving = cub.TryMoveToPoint(spot, !sneaking, mother, arrived =>
+                    moving = cub.TryMoveToPoint(spot, !sneaking, motherHead != null ? motherHead : mother, arrived =>
                     {
                         moving = false;
                         blocked = !arrived;
@@ -439,7 +442,9 @@ namespace StayClose.Game.Story
         private Vector3 FarewellSpot(Transform mother)
         {
             Vector3 forward = Vector3.ProjectOnPlane(mother.forward, Vector3.up).normalized;
-            return mother.position + Quaternion.AngleAxis(cubFarewellAngle, Vector3.up) * forward * CubFarewellDistance;
+            Vector3 headPosition = motherHead != null ? motherHead.position : mother.position + forward * 0.36f;
+            headPosition.y = mother.position.y;
+            return headPosition + Quaternion.AngleAxis(cubFarewellAngle, Vector3.up) * forward * CubFarewellDistance;
         }
 
         private static float FlatDistance(Vector3 a, Vector3 b) => Vector3.ProjectOnPlane(a - b, Vector3.up).magnitude;

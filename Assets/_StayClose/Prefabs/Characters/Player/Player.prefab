@@ -353,7 +353,7 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  sprintStaminaPerSecond: 8.5
+  sprintStaminaPerSecond: 6.8
   safeFallDistance: 4
   fallDamageMultiplier: 15
   creativeMode: 0
