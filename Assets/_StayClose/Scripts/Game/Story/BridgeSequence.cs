@@ -347,9 +347,7 @@ namespace StayClose.Game.Story
             approachSaveRetry -= Time.deltaTime;
             if (!initialized || IsActive || !storyAllowsBoarding || storyLogVisible == false || approachSaveRetry > 0f
                 || saveManager == null || saveManager.HasRavineCheckpoint) return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugCrossing) return;
-#endif
             if (!gameInput.GameplayEnabled || gameController.IsPaused || gameController.HasFailed
                 || !mother.IsGrounded || mother.IsFlying || motherStats == null || !motherStats.IsAlive()
                 || (cubStats != null && !cubStats.IsAlive())) return;
@@ -423,14 +421,11 @@ namespace StayClose.Game.Story
 
         private void SaveCheckpoint(RavineCheckpoint checkpoint)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugCrossing) return;
-#endif
             if (saveManager != null && TryGetCheckpointPose(checkpoint, out PlayerMovementSaveData pose))
                 saveManager.TryCreateRavineCheckpoint(checkpoint, pose, entryPlayerStats, entryCubStats);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool debugCrossing;
 
         // The story is prepared by StormJourney first, then the crossing resumes like a loaded checkpoint.
@@ -445,7 +440,6 @@ namespace StayClose.Game.Story
             if (!IsActive) debugCrossing = false;
             return IsActive;
         }
-#endif
 
         internal void ResumeCheckpoint(RavineCheckpoint checkpoint, PlayerStatsSaveData savedEntryPlayerStats,
             CubStatsSaveData savedEntryCubStats, bool refillNeeds = false)
@@ -489,10 +483,7 @@ namespace StayClose.Game.Story
                 if (!gameController || !motherStats || gameController.HasFailed || !motherStats.IsAlive()) return;
                 if (progress < ProgressAt(RavineCheckpoint.Midpoint) && mother.HasLandedOnRavineBank())
                 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                    if (!debugCrossing)
-#endif
-                    ResetCrossing(true);
+                    if (!debugCrossing) ResetCrossing(true);
                     return;
                 }
                 fallTime += Time.fixedDeltaTime;
@@ -952,9 +943,7 @@ namespace StayClose.Game.Story
 
         internal void ResetCrossing(bool restoreEntryStats = false)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             debugCrossing = false;
-#endif
             if (!IsActive) return;
             ResetFinale();
             IsActive = aligning = falling = onMoss = false;

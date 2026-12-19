@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Globalization;
 using System.Linq;
@@ -445,4 +444,3 @@ namespace StayClose.Game.UI
             && string.Equals(result.ToString(), (value ?? "").Replace("-", ""), StringComparison.OrdinalIgnoreCase);
     }
 }
-#endif

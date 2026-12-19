@@ -34,7 +34,7 @@ namespace StayClose.Game.Player
         private float absoluteMaxStamina = 100f;
 
         [Header("Drain Rates & Thresholds")]
-        [SerializeField, Min(0f)] private float staminaRecoveryRate = 18f;
+        [SerializeField, Min(0f)] private float staminaRecoveryRate = 27f;
         [SerializeField] private float sprintRecoveryThreshold = 30f;
         [SerializeField, Min(0.1f)] private float staminaLimitFallPerSecond = 30f;
         [Header("Exhaustion and Rest")]
@@ -64,7 +64,7 @@ namespace StayClose.Game.Player
         [Header("Death")]
         [Tooltip("Pod touto vyskou matka vypadla zo sveta a zomrie.")]
         [SerializeField] private float fallOutHeight = -30f;
-        [Tooltip("Sekundy animacie smrti po smrtelnom vystrele polovnika, kym obrazovka zacne tmavnut.")]
+        [Tooltip("Sekundy animacie smrti, kym obrazovka zacne tmavnut.")]
         [SerializeField, Min(0f)] private float deathAnimationDelay = 1.2f;
 
         private GameClock clock;
@@ -77,12 +77,11 @@ namespace StayClose.Game.Player
         private float staminaCapacityMultiplier = 1f;
         private float staminaRecoveryMultiplier = 1f;
         private bool isDead = false;
-        // the hunter's bullet took the last health, so the fox plays her death before the screen fades
-        private bool killedByShot;
+        // a fall into the ravine or out of the world has no death animation, other deaths play it before the fade
+        private bool skipDeathAnimation;
         private bool isExhausted = false;
         public bool NeedsFrozen { get; private set; }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugNeedsFrozen { get; set; }
 
         internal void DebugSetNeeds(string need, float value)
@@ -97,7 +96,6 @@ namespace StayClose.Game.Player
             RestoreState(state);
             CheckDeath();
         }
-#endif
 
         public void SetSequenceNeedsFrozen(bool frozen, bool refill = true)
         {
@@ -174,16 +172,17 @@ namespace StayClose.Game.Player
             if (isDead || IsCreativeMode) return;
 
             if (transform.position.y < fallOutHeight)
+            {
                 health = 0f;
+                skipDeathAnimation = true;
+            }
 
             Tick(clock.GetDeltaTime());
         }
 
         private void LateUpdate()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugNeedsFrozen) return;
-#endif
             if (NeedsFrozen) return;
             if (!IsAlive() || Time.timeScale <= 0f) return;
             float staminaLimit = GetMaximumStamina();
@@ -198,9 +197,7 @@ namespace StayClose.Game.Player
         // potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania
         public void Tick(float elapsedGameSeconds)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugNeedsFrozen) { CheckDeath(); return; }
-#endif
             if (NeedsFrozen) { CheckDeath(); return; }
             if (isDead || IsCreativeMode) return;
             float gameHours = Mathf.Max(0f, elapsedGameSeconds) / 3600f;
@@ -286,8 +283,8 @@ namespace StayClose.Game.Player
             if (rb != null) rb.linearVelocity = Vector3.zero;
 
             // after a deadly shot the fox first falls, the screen fades while she lies down
-            ActorAnimation actor = killedByShot ? GetComponent<ActorAnimation>() : null;
-            killedByShot = false;
+            ActorAnimation actor = !skipDeathAnimation ? GetComponent<ActorAnimation>() : null;
+            skipDeathAnimation = false;
             if (actor != null && actor.PlayDeath())
                 yield return new WaitForSeconds(deathAnimationDelay);
 
@@ -313,6 +310,7 @@ namespace StayClose.Game.Player
         internal void DieInRavine()
         {
             health = 0f;
+            skipDeathAnimation = true;
             CheckDeath();
         }
 
@@ -443,11 +441,10 @@ namespace StayClose.Game.Player
             dailyEnergy = Mathf.Clamp(dailyEnergy - Mathf.Max(0f, amount), 0f, maximumDailyEnergy);
         }
 
-        public void TakeDamage(float amount, bool fromHunterShot = false)
+        public void TakeDamage(float amount)
         {
             if (IsCreativeMode || NeedsFrozen) return;
             health = Mathf.Max(0, health - amount);
-            if (health <= 0f && !isDead) killedByShot = fromHunterShot;
             if (amount > 0f) Damaged?.Invoke(amount);
         }
 
@@ -486,7 +483,9 @@ namespace StayClose.Game.Player
         public float GetHealth() => health;
         public float GetMaximumHealth() => maxHealth;
         public float GetSatiety() => satiety;
-        public float GetSatietyDrainPerGameHour() => Mathf.Max(0f, satietyDrainPerGameHour);
+        // after midnight the fox and the cub get hungry half as fast
+        public float GetSatietyDrainPerGameHour() => Mathf.Max(0f, satietyDrainPerGameHour)
+            * (clock != null && clock.IsAfterMidnight ? 0.5f : 1f);
         public float GetHydrationDrainPerGameHour() => Mathf.Max(0f, hydrationDrainPerGameHour);
         public float GetSleepSatietyCost() => Mathf.Max(0f, sleepSatietyCost);
         public float GetSleepHydrationCost() => Mathf.Max(0f, sleepHydrationCost);

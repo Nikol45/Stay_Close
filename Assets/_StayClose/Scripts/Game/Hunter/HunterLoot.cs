@@ -108,7 +108,6 @@ namespace StayClose.Game.Hunter
 
         internal CapsuleCollider CarcassCollider => carcassCollider;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugTryGetApproach(out Vector3 position, out Quaternion rotation)
         {
             position = default;
@@ -130,7 +129,6 @@ namespace StayClose.Game.Hunter
             }
             return false;
         }
-#endif
 
         private void OnEnable() => activeLoot.Add(this);
 

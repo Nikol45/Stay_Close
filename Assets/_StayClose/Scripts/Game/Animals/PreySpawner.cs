@@ -16,7 +16,16 @@ namespace StayClose.Game.Animals
         [SerializeField, Min(1)] private int preyDisappearsInWeek = 4;
         [Tooltip("Distance range of an extra animal from its spawn point, used when a week needs more animals than there are points.")]
         [SerializeField] private Vector2 extraPreyDistance = new Vector2(1.5f, 3f);
+        [Tooltip("Share of the weekly count of each kind, except chickens, that is restored at 0:00.")]
+        [SerializeField, Range(0f, 1f)] private float midnightRespawnShare = 0.5f;
+        [Tooltip("Missing animals return at midnight only at spawn spots farther than this from the fox.")]
+        [SerializeField, Min(0f)] private float midnightRespawnMinDistance = 10f;
         private const string ExtraSuffix = "_Extra";
+
+        private GameClock clock;
+        private Transform player;
+        private int lastMidnight;
+        private float checkedRestoredAt = float.NaN;
 
         private readonly Dictionary<string, PreyController> spawnedPrey = new Dictionary<string, PreyController>();
         private readonly HashSet<string> capturedSpawnIds = new HashSet<string>();
@@ -25,7 +34,6 @@ namespace StayClose.Game.Animals
         // the current prey was spawned without the other animals because the first hunt was not done yet
         private bool spawnedOnlyFrogs;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private readonly List<PreyController> debugPrey = new();
 
         internal void DebugSpawn(PreyController prefab, Vector3 position, Quaternion rotation)
@@ -33,12 +41,13 @@ namespace StayClose.Game.Animals
             debugPrey.RemoveAll(prey => prey == null);
             debugPrey.Add(Instantiate(prefab, position, rotation, transform));
         }
-#endif
 
         private void Awake()
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out weekProgression))
                 enabled = false;
+            SceneReferences.TryFindUnique(SceneReferences.SystemsTag, this, out clock, false);
+            SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out player, false);
         }
 
         private void Start()
@@ -87,13 +96,37 @@ namespace StayClose.Game.Animals
             SpawnMissingPrey(week);
         }
 
+        // one animal the week should have: its point, its saved id and where it appears
+        private readonly struct PlannedPrey
+        {
+            public readonly PreySpawnPoint Point;
+            public readonly string Id;
+            public readonly Vector3 Position;
+
+            public PlannedPrey(PreySpawnPoint point, string id, Vector3 position)
+            {
+                Point = point;
+                Id = id;
+                Position = position;
+            }
+        }
+
         // adds the prey that should live this week and is not in the world yet, the rest stays where it is
         private void SpawnMissingPrey(int week)
         {
-            if (week >= preyDisappearsInWeek)
-                return;
+            foreach (List<PlannedPrey> kind in PlanWeek(week))
+                foreach (PlannedPrey prey in kind)
+                    TrySpawn(prey.Point, prey.Id, prey.Position);
+        }
 
-            // the same points get the same animals every time, so saved catches stay valid
+        // Groups the animals of the week by kind. The same points get the same animals every time,
+        // so saved catches stay valid.
+        private List<List<PlannedPrey>> PlanWeek(int week)
+        {
+            var plan = new List<List<PlannedPrey>>();
+            if (week >= preyDisappearsInWeek)
+                return plan;
+
             var kinds = new Dictionary<PreyData, List<PreySpawnPoint>>();
             var withoutData = new List<PreySpawnPoint>();
             foreach (PreySpawnPoint point in FindSpawnPoints())
@@ -109,18 +142,22 @@ namespace StayClose.Game.Animals
             foreach (KeyValuePair<PreyData, List<PreySpawnPoint>> kind in kinds)
             {
                 int count = kind.Key.GetSpawnCount(week);
-                if (count >= 0) SpawnCount(kind.Value, week, count);
+                if (count >= 0) plan.Add(PlanCount(kind.Value, week, count));
                 else withoutData.AddRange(kind.Value);
             }
+
+            var single = new List<PlannedPrey>();
             foreach (PreySpawnPoint point in withoutData)
                 if (point.IsActiveInWeek(week))
-                    TrySpawn(point, point.SpawnId, point.transform.position);
+                    single.Add(new PlannedPrey(point, point.SpawnId, point.transform.position));
+            if (single.Count > 0) plan.Add(single);
+            return plan;
         }
 
-        // Spawns the set number of one kind of animal. Points active in this week are used first, the longer
+        // Plans the set number of one kind of animal. Points active in this week are used first, the longer
         // living ones before the others. When the week needs more animals than there are points,
         // the points get more animals nearby.
-        private void SpawnCount(List<PreySpawnPoint> points, int week, int count)
+        private List<PlannedPrey> PlanCount(List<PreySpawnPoint> points, int week, int count)
         {
             points.Sort((a, b) =>
             {
@@ -130,14 +167,61 @@ namespace StayClose.Game.Animals
                 return last != 0 ? last : string.CompareOrdinal(a.SpawnId, b.SpawnId);
             });
 
+            var planned = new List<PlannedPrey>();
             for (int i = 0; i < count && points.Count > 0; i++)
             {
                 PreySpawnPoint point = points[i % points.Count];
                 int round = i / points.Count;
                 if (round == 0)
-                    TrySpawn(point, point.SpawnId, point.transform.position);
+                    planned.Add(new PlannedPrey(point, point.SpawnId, point.transform.position));
                 else
-                    TrySpawn(point, point.SpawnId + ExtraSuffix + (round > 1 ? round.ToString() : ""), ExtraPosition(point, round));
+                    planned.Add(new PlannedPrey(point, point.SpawnId + ExtraSuffix + (round > 1 ? round.ToString() : ""),
+                        ExtraPosition(point, round)));
+            }
+            return planned;
+        }
+
+        // At 0:00 every kind except chickens comes back to half of its weekly count. Living animals stay,
+        // only the missing ones appear, and never close to the fox.
+        private void RespawnAtMidnight()
+        {
+            RememberCapturedPrey();
+            if (player == null) SceneReferences.TryFindUnique(SceneReferences.PlayerTag, this, out player, false);
+            Vector3? fox = player != null ? player.position : (Vector3?)null;
+            foreach (List<PlannedPrey> plannedKind in PlanWeek(weekProgression.GetCurrentWeek()))
+            {
+                List<PlannedPrey> kind = plannedKind.FindAll(prey => !IsChicken(prey.Point));
+                if (kind.Count == 0) continue;
+                int wanted = Mathf.CeilToInt(kind.Count * midnightRespawnShare);
+                int alive = kind.FindAll(prey => spawnedPrey.TryGetValue(prey.Id, out PreyController living) && living != null).Count;
+                foreach (PlannedPrey prey in kind)
+                {
+                    if (alive >= wanted) break;
+                    if (!capturedSpawnIds.Contains(prey.Id)) continue;
+                    if (fox.HasValue && Vector3.Distance(fox.Value, prey.Position) <= midnightRespawnMinDistance) continue;
+                    capturedSpawnIds.Remove(prey.Id);
+                    spawnedPrey.Remove(prey.Id);
+                    Spawn(prey.Point, prey.Id, prey.Position);
+                    if (spawnedPrey.ContainsKey(prey.Id)) alive++;
+                }
+            }
+        }
+
+        private void Update()
+        {
+            // the count grows by one every 0:00, also when the night is slept through
+            if (clock == null) return;
+            int midnight = clock.MidnightsPassed;
+            if (clock.RestoredAt != checkedRestoredAt)
+            {
+                checkedRestoredAt = clock.RestoredAt;
+                lastMidnight = midnight;
+                return;
+            }
+            if (midnight > lastMidnight)
+            {
+                lastMidnight = midnight;
+                RespawnAtMidnight();
             }
         }
 
@@ -160,6 +244,9 @@ namespace StayClose.Game.Animals
 
         private static bool IsFrog(PreySpawnPoint point) =>
             point.PreyPrefab != null && point.PreyPrefab.GetComponent<FrogController>() != null;
+
+        private static bool IsChicken(PreySpawnPoint point) =>
+            point.PreyPrefab != null && point.PreyPrefab.GetComponent<ChickenController>() != null;
 
         private void HandleProgressChanged()
         {
@@ -208,7 +295,6 @@ namespace StayClose.Game.Animals
 
         private void RemoveSpawnedPrey()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             foreach (PreyController prey in debugPrey)
             {
                 if (prey == null) continue;
@@ -216,7 +302,6 @@ namespace StayClose.Game.Animals
                 Destroy(prey.gameObject);
             }
             debugPrey.Clear();
-#endif
             foreach (PreyController prey in spawnedPrey.Values)
             {
                 if (prey == null)

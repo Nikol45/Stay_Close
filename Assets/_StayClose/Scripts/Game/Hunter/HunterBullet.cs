@@ -82,7 +82,7 @@ namespace StayClose.Game.Hunter
             if (TryFindHit(position, step, out RaycastHit hit))
             {
                 PlayerStats mother = hit.collider.GetComponentInParent<PlayerStats>();
-                if (mother != null) mother.TakeDamage(damage, fromHunterShot: true);
+                if (mother != null) mother.TakeDamage(damage);
                 Destroy(gameObject);
                 return;
             }

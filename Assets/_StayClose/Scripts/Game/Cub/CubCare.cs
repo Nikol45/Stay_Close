@@ -457,7 +457,7 @@ namespace StayClose.Game.Cub
         {
             stats.Drink();
             cub.PlayDrinking();
-            AudioController.Instance?.PlayCubDrink(cub.transform.position);
+            AudioController.Instance?.PlayDrink(cub.transform, isCub: true);
             Drank?.Invoke();
         }
 
@@ -544,13 +544,14 @@ namespace StayClose.Game.Cub
 
         // Food the mother puts straight into the cub's mouth is eaten right away,
         // unless the cub is already full. Then it keeps carrying it.
-        internal void EatGivenFood(ItemInstance food)
+        internal void ReceiveItemFromPlayer(ItemInstance item)
         {
-            if (food == null || !food.IsFood() || !CanEatSolidFood || !stats.IsAlive()
-                || !Inventory.Contains(food))
-                return;
-            if (IsFeedingTaskActive || CanBenefitFrom(food.GetDefinition()))
-                TryEat(Inventory, food);
+            if (item == null || !Inventory.Contains(item)) return;
+
+            story?.ReportItemGivenToCub();
+            if (item.IsFood() && CanEatSolidFood && stats.IsAlive()
+                && (IsFeedingTaskActive || CanBenefitFrom(item.GetDefinition())))
+                TryEat(Inventory, item);
         }
 
         private void EatServedFood()

@@ -355,7 +355,6 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   sprintStaminaPerSecond: 8.5
-  jumpStaminaCost: 7.5
   safeFallDistance: 4
   fallDamageMultiplier: 15
   creativeMode: 0
@@ -471,7 +470,7 @@ MonoBehaviour:
   maxSatiety: 100
   maxHydration: 100
   maximumDailyEnergy: 100
-  staminaRecoveryRate: 18
+  staminaRecoveryRate: 27
   sprintRecoveryThreshold: 30
   staminaLimitFallPerSecond: 30
   tiredThreshold: 0.4

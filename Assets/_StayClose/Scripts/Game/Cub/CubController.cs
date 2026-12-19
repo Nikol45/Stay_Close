@@ -224,7 +224,7 @@ namespace StayClose.Game.Cub
         }
 
         [Header("Stage needs and nursing (game hours, costs per restored point)")]
-        [SerializeField] private CareSettings newborn = new CareSettings { satietyDrainMultiplier = 3f };
+        [SerializeField] private CareSettings newborn = new CareSettings { satietyDrainMultiplier = 3.3f };
         [SerializeField] private CareSettings weaning = new CareSettings {
             satietyDrainMultiplier = 2f, motherSatietyPerPoint = 0.1f, motherEnergyPerPoint = 0.05f,
             motherSatietyForFullMeal = 0.3f
@@ -1328,10 +1328,8 @@ namespace StayClose.Game.Cub
 
         private int GetGrowthWeek()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugStage.HasValue)
                 return DebugStage.Value switch { CubStage.Companion => 3, CubStage.WaterTrips => 2, _ => 1 };
-#endif
             return weekProgression != null ? weekProgression.GetCurrentWeek() : 1;
         }
 
@@ -1874,15 +1872,11 @@ namespace StayClose.Game.Cub
         }
 
         // stadium mladata vyplyva z hratelneho dna
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal CubStage? DebugStage { get; set; }
-#endif
 
         public CubStage GetStage()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (DebugStage.HasValue) return DebugStage.Value;
-#endif
             int week = weekProgression != null ? weekProgression.GetCurrentWeek() : 1;
             if (week >= companionFromWeek) return CubStage.Companion;
             return week >= olderFromWeek ? CubStage.WaterTrips : week >= 2 ? CubStage.Weaning : CubStage.Newborn;

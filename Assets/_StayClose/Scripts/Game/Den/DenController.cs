@@ -114,6 +114,8 @@ namespace StayClose.Game.Den
         private SaveManager saveManager;
         private BoxCollider playerBody;
         private CubController cub;
+        private CubCare cubCare;
+        internal ItemContainer CubInventory => cubCare != null ? cubCare.Inventory : null;
         private bool nightActive;
 
         public event System.Action NightStarted;
@@ -169,6 +171,7 @@ namespace StayClose.Game.Den
             if (cubStats != null)
             {
                 cub = cubStats.GetComponent<CubController>();
+                cubCare = cubStats.GetComponent<CubCare>();
             }
             inventory = playerStats.GetComponent<PlayerInventory>();
             denPanel = GetComponent<DenPanel>();
@@ -211,8 +214,8 @@ namespace StayClose.Game.Den
                 amounts[name] = amount + 1;
             }
             string summary = intro;
-            if (inventory != null && inventory.GetContainer().GetItems().Exists(item => item.IsFood()))
-                summary += "\nJedlo v papuli sa cez noc minie.";
+            if (CountCarriedFood() > 0)
+                summary += "\nJedlo v papuliach sa cez noc minie.";
             if (amounts.Count == 0) return summary;
 
             var portions = new List<string>();
@@ -231,7 +234,7 @@ namespace StayClose.Game.Den
             {
                 WeekTask task = story.CurrentObjective;
                 problems.Add(task?.Goal == TaskGoal.StockDen
-                    ? $"Doplň zásoby pred spaním ({CountStoredFood()}/{task.RequiredFood})."
+                    ? $"Doplň zásoby pred spaním ({CountQuestFood()}/{task.RequiredFood})."
                     : "Nemôžeš ísť spať, kým nemáš všetky denné úlohy splnené.");
             }
             if (story == null && CountStoredFood() == 0)
@@ -534,14 +537,14 @@ namespace StayClose.Game.Den
         private void PassNight()
         {
             if (!CanContinueSleep()) return;
+            int mealsFromStorage = HasCooledStorage && story != null ? story.RequiredStoredFood - CountCarriedFood() : 0;
             UseUpFood(inventory.GetContainer());
             // what the cub carries is eaten or spoils overnight like the food in the mouth
-            if (cub != null && cub.TryGetComponent(out CubCare care))
-                UseUpFood(care.Inventory);
+            if (CubInventory != null) UseUpFood(CubInventory);
             if (!HasCooledStorage)
                 UseUpFood(GetStorage());
             else
-                EatRequiredStoredFood();
+                EatRequiredStoredFood(mealsFromStorage);
 
             SetStorageDecayRate(0f);
             clock.AdvanceToMorning();
@@ -566,9 +569,8 @@ namespace StayClose.Game.Den
         }
 
         // the family eats the pieces the week required, the ones closest to spoiling first
-        private void EatRequiredStoredFood()
+        private void EatRequiredStoredFood(int required)
         {
-            int required = story != null ? story.RequiredStoredFood : 0;
             if (required <= 0) return;
             List<ItemInstance> food = GetStoredFood();
             food.Sort((a, b) => a.GetFreshness01().CompareTo(b.GetFreshness01()));
@@ -591,22 +593,31 @@ namespace StayClose.Game.Den
                 container.TryRemoveRange(food);
         }
 
-        internal int CountStoredFood()
+        private int CountStoredFood() => CountMeals(GetStorage());
+
+        private int CountCarriedFood() => CountMeals(inventory?.GetContainer()) + CountMeals(CubInventory);
+
+        internal int CountQuestFood() => CountStoredFood() + CountCarriedFood();
+
+        private static int CountMeals(ItemContainer container)
         {
-            ItemContainer supplies = GetStorage();
+            if (container == null) return 0;
             int count = 0;
-            for (int slot = 0; slot < supplies.GetCapacity(); slot++)
-                foreach (ItemInstance item in supplies.GetSlot(slot))
+            for (int slot = 0; slot < container.GetCapacity(); slot++)
+                foreach (ItemInstance item in container.GetSlot(slot))
                     if (IsFreshFood(item)) count += item.GetDefinition().MealValue;
             return count;
         }
 
-        // "Zajac sa ráta za 2 jedlá." for the bigger catch lying in the supplies, empty without it
+        // "Zajac sa ráta za 2 jedlá." for the bigger catches that count toward the objective.
         internal string GetMealValueNote()
         {
+            List<ItemInstance> foodForQuest = GetStoredFood();
+            if (inventory != null) foodForQuest.AddRange(inventory.GetContainer().GetItems().FindAll(IsFreshFood));
+            if (CubInventory != null) foodForQuest.AddRange(CubInventory.GetItems().FindAll(IsFreshFood));
             var names = new List<string>();
             int value = 1;
-            foreach (ItemInstance item in GetStoredFood())
+            foreach (ItemInstance item in foodForQuest)
             {
                 ItemData food = item.GetDefinition();
                 if (food.MealValue <= 1 || names.Exists(name => string.Equals(name, food.DisplayName, System.StringComparison.OrdinalIgnoreCase))) continue;

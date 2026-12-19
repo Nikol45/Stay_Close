@@ -16,11 +16,9 @@ namespace StayClose.Game.Data
 
         public int InventorySlotCount => Mathf.Max(1, inventorySlotCount);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal System.Collections.Generic.IEnumerable<ItemData> RegisteredItems => items;
         [SerializeField] private GameObject[] debugPreyPrefabs = new GameObject[0];
         internal System.Collections.Generic.IEnumerable<GameObject> DebugPreyPrefabs => debugPreyPrefabs;
-#endif
 
         public ItemData FindItem(string id)
         {

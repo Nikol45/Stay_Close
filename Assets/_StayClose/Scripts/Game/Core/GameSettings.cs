@@ -77,7 +77,20 @@ namespace StayClose.Game.Core
         private static void ApplyScreenMode(bool fullscreen)
         {
 #if UNITY_STANDALONE && !UNITY_EDITOR
-            Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            DisplayInfo display = Screen.mainWindowDisplayInfo;
+            if (fullscreen)
+            {
+                Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+                return;
+            }
+
+            const int windowWidth = 1280;
+            const int windowHeight = 720;
+            RectInt workArea = display.workArea;
+            float scale = Mathf.Min(1f, 0.8f * workArea.width / windowWidth, 0.8f * workArea.height / windowHeight);
+            if (scale <= 0f) scale = 1f;
+            Screen.SetResolution(Mathf.RoundToInt(windowWidth * scale), Mathf.RoundToInt(windowHeight * scale),
+                FullScreenMode.Windowed);
 #endif
         }
     }

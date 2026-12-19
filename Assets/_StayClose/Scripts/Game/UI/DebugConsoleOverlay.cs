@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using StayClose.Game.Core;
 using StayClose.Game.Hunter;
 using StayClose.Game.Player;
@@ -81,4 +80,3 @@ namespace StayClose.Game.UI
         }
     }
 }
-#endif

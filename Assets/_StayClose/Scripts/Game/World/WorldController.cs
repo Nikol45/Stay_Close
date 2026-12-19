@@ -127,14 +127,12 @@ namespace StayClose.Game.World
             return TryPlaceDrop(selection, player, source);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugDrop(ItemData definition, int count, Transform player)
         {
             var pieces = new List<ItemInstance>(count);
             for (int i = 0; i < count; i++) pieces.Add(new ItemInstance(definition));
             return TryPlaceDrop(pieces, player, null);
         }
-#endif
 
         private bool TryPlaceDrop(List<ItemInstance> selection, Transform player, ItemContainer source)
         {

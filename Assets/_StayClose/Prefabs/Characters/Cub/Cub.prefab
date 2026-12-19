@@ -1542,7 +1542,7 @@ MonoBehaviour:
   followRunSpeed: 3.2
   gazeHead: {fileID: 8183474698117337601}
   newborn:
-    satietyDrainMultiplier: 3
+    satietyDrainMultiplier: 3.3
     hydrationDrainMultiplier: 1
     satietyPerGameHour: 300
     hydrationPerGameHour: 300

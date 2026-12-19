@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -289,4 +288,3 @@ namespace StayClose.Game.UI
         private static string[] Split(string options) => options.Split(' ');
     }
 }
-#endif

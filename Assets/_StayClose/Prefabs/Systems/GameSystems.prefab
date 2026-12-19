@@ -144,6 +144,7 @@ MonoBehaviour:
   drink: {fileID: 8300000, guid: dc8634d3811a63d478a1ca2573e7af24, type: 3}
   meatTear: {fileID: 8300000, guid: c4fe4f6bf271cb947b4aff9f9b26ed84, type: 3}
   nursing: {fileID: 8300000, guid: 15047cada2c14d29bc98e9a606ada288, type: 3}
+  nursingVolume: 0.24
   trapSnap: {fileID: 8300000, guid: 5e20bfd8f9cf83a4b8433a5ea21be6ba, type: 3}
 --- !u!114 &7800000000003
 MonoBehaviour:
@@ -159,8 +160,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StayClose.Game.Presentation.AmbienceController
   forestDay: {fileID: 8300000, guid: 999219f52a5b14044b60759ee53fd222, type: 3}
   forestVolume: 0.4
-  crickets: {fileID: 8300000, guid: d27fa7b452386f24cbc3eea04229c347, type: 3}
-  cricketsVolume: 0.35
   rain: {fileID: 8300000, guid: 70a703d01c6239849a4401ec3dad1873, type: 3}
   rainVolume: 0.6
   frogChorus: {fileID: 8300000, guid: 3390d6d42ab472342ae81006fd56b718, type: 3}

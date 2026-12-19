@@ -71,7 +71,6 @@ namespace StayClose.Game.Core
         public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
         internal static bool WasEscapePressed() => Pressed(Key.Escape);
         internal static bool IsEscapeHeld() => Held(Key.Escape);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         // The debug console opens when "help" is typed. Nothing is tracked until "h";
         // a wrong letter or a long pause starts over.
         private const string DebugConsoleWord = "help";
@@ -126,7 +125,6 @@ namespace StayClose.Game.Core
             debugWordLength = 0;
             debugWordFrame = -10;
         }
-#endif
         public static bool IsMenuActivationHeld() => Keyboard.current?.anyKey.isPressed == true
             || Mouse.current?.leftButton.isPressed == true || Mouse.current?.rightButton.isPressed == true
             || Mouse.current?.middleButton.isPressed == true || Mouse.current?.forwardButton.isPressed == true

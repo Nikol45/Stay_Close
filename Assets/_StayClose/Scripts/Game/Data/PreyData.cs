@@ -38,7 +38,7 @@ namespace StayClose.Game.Data
         [Tooltip("Walking is heard in this range. Running here is detected immediately and is audible halfway to the outer range.")]
         [SerializeField, InspectorName("Close Range (m)"), Min(0f)] private float closeSightRange = 1.5f;
         [SerializeField, InspectorName("Outer Detection Time (s)"), Min(0f)] private float detectionTime = 1f;
-        [SerializeField, Range(1f, 360f)] private float fieldOfView = 270f;
+        [SerializeField, Range(1f, 360f)] private float fieldOfView = 300f;
         [Tooltip("Slows visual detection while the fox sneaks outside the close range.")]
         [SerializeField, Min(1f)] private float crouchDetectionTimeMultiplier = 4f;
 

@@ -118,6 +118,7 @@ namespace StayClose.Game.UI
         internal WeekTask VisibleObjective => objectivePresented ? objectiveInText : null;
         internal bool ShowsSleepHint => objectivePresented && sleepHintInText;
         private Text subtitleText;
+        private Text needWarningText;
         private Coroutine subtitleRoutine;
 
         private Color origHealth, origSatiety, origHydration, origEnergy, origStamina;
@@ -192,6 +193,7 @@ namespace StayClose.Game.UI
                 CreateActionIcons(font);
                 CreateStatusTooltip(font, screen);
                 CreateStoryTexts(font);
+                CreateNeedWarning(font);
                 if (story != null && playerStats != null) CompassBar.Create(messageLayer, font, this, playerStats);
                 if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
             }
@@ -234,9 +236,10 @@ namespace StayClose.Game.UI
             cubDamageFlash = Mathf.MoveTowards(cubDamageFlash, 0f, Time.unscaledDeltaTime / 0.6f);
             if (playerStats != null) RefreshPlayerStats();
             if (cubStats != null) RefreshCubStats();
+            RefreshNeedWarning();
             if (actionIcons != null) actionIcons.gameObject.SetActive(storm == null || !storm.IsUnderway);
             UpdateObjectivePresentation();
-            if (objectivePresented && objectiveInText != null && Time.unscaledTime >= nextGuidanceRefresh)
+            if (objectivePresented && Time.unscaledTime >= nextGuidanceRefresh)
             {
                 nextGuidanceRefresh = Time.unscaledTime + 0.1f;
                 RefreshObjectiveInstructions(animate: true);
@@ -532,7 +535,7 @@ namespace StayClose.Game.UI
                 {
                     float severity = 1f - (hPct / 0.3f);
                     // beats like a heart, faster when the health is lower
-                    float beat = 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * Mathf.Lerp(3f, 7f, severity));
+                    float beat = 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * Mathf.Lerp(0.75f, 1.75f, severity));
                     vignetteAlpha = severity * beat;
                 }
                 // a fresh hit flashes over the low health glow
@@ -544,7 +547,7 @@ namespace StayClose.Game.UI
 
         private void RefreshOverload()
         {
-            bool tooHeavy = playerInventory.GetCarriedWeight() > playerInventory.CarryingCapacityKg;
+            bool tooHeavy = playerInventory.IsOverloaded;
             overloadIcon.gameObject.SetActive(tooHeavy);
             if (tooHeavy && !overloaded)
                 ShowSubtitle("Líškin úlovok je príliš ťažký, tvoja stamina má nižšie maximum a míňa sa rýchlejšie.");
@@ -677,6 +680,42 @@ namespace StayClose.Game.UI
             if (fadeScreen != null) fadeScreen.raycastTarget = true;
         }
 
+        private void CreateNeedWarning(Font font)
+        {
+            needWarningText = UIFactory.Label(messageLayer, font, string.Empty, new Vector2(0f, 218f), new Vector2(900f, 60f), 20);
+            needWarningText.rectTransform.anchorMin = needWarningText.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            needWarningText.rectTransform.pivot = new Vector2(0.5f, 0f);
+            UIFactory.Border(needWarningText.rectTransform, ObjectiveOutline, 1.5f);
+            needWarningText.gameObject.SetActive(false);
+        }
+
+        private void RefreshNeedWarning()
+        {
+            if (needWarningText == null) return;
+            string message = GetNeedWarning();
+            if (needWarningText.text != message) needWarningText.text = message;
+            bool visible = message.Length > 0;
+            if (needWarningText.gameObject.activeSelf != visible) needWarningText.gameObject.SetActive(visible);
+        }
+
+        private string GetNeedWarning()
+        {
+            if (cubStats != null && cubStats.IsLosingHealthFromNeeds)
+            {
+                bool needsMilk = cub != null && cub.CanNurse;
+                if (cubStats.GetHydration() <= 0f)
+                    return needsMilk ? "Mláďa je smädné a stráca zdravie. Nakoj ho."
+                        : "Mláďa je smädné a stráca zdravie. Doveď ho k vode.";
+                return needsMilk ? "Mláďa je hladné a stráca zdravie. Nakoj ho."
+                    : "Mláďa je hladné a stráca zdravie. Nakŕm ho.";
+            }
+
+            if (playerStats == null || !playerStats.IsAlive()) return string.Empty;
+            if (playerStats.GetHydration() <= 0f) return "Si smädná. Napi sa.";
+            if (playerStats.GetSatiety() <= 0f) return "Si hladná. Najedz sa.";
+            return playerStats.GetRest() <= 0f ? "Si vyčerpaná. Oddýchni si v brlohu." : string.Empty;
+        }
+
         private void CreateStoryTexts(Font font)
         {
             if (!SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false)) return;
@@ -770,6 +809,16 @@ namespace StayClose.Game.UI
         {
             string description = objectiveInText == null ? string.Empty
                 : QuestGuidance.Describe(objectiveInText, story, playerHunt);
+            if (story.ShowsHuntHideTip)
+            {
+                if (!string.IsNullOrEmpty(description)) description += "\n";
+                description += "?Tip na ďalší lov: Podrž [Ctrl] vo vysokej tráve, aby ťa korisť nevidela.";
+            }
+            if (story.ShowsCubCarryTip)
+            {
+                if (!string.IsNullOrEmpty(description)) description += "\n";
+                description += "?Stlač [F] pri mláďati a presuň mu predmet do papule. Odľahčíš si náklad.";
+            }
             if (description == instructionText) return;
 
             instructionText = description;

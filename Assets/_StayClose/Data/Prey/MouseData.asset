@@ -25,7 +25,7 @@ MonoBehaviour:
   maxPauseDuration: 5
   detectionDistance: 6
   closeSightRange: 2.5
-  fieldOfView: 240
+  fieldOfView: 270
   detectionTime: 2
   crouchDetectionTimeMultiplier: 4
   escapeMode: 0

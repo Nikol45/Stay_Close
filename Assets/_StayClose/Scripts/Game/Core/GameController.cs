@@ -52,21 +52,9 @@ namespace StayClose.Game.Core
         public bool HasFailed { get; private set; }
         public bool IsTraversalActive { get; private set; }
         private bool demoEnding;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private DebugConsole debugConsole;
-#endif
 
-        internal bool IsDebugConsoleOpen
-        {
-            get
-            {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                return debugConsole != null && debugConsole.IsOpen;
-#else
-                return false;
-#endif
-            }
-        }
+        internal bool IsDebugConsoleOpen => debugConsole != null && debugConsole.IsOpen;
 
         internal bool CanUseInventoryShortcuts => IsInventoryOpen && !IsDebugConsoleOpen;
 
@@ -160,7 +148,6 @@ namespace StayClose.Game.Core
 
             // pause, death and failure menus stop the time and with it all world sounds
             AudioListener.pause = Time.timeScale <= 0f;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen)
             {
                 // letters typed into the console must not reopen it later
@@ -181,7 +168,6 @@ namespace StayClose.Game.Core
                     ? inventory.Config : null);
                 return;
             }
-#endif
             if (HasFailed || demoEnding || loadingFromMenu) return;
             if (cubStats != null && !cubStats.IsAlive()) { HandleCubDeath(); return; }
             if (!menuController.isActiveAndEnabled)
@@ -311,9 +297,7 @@ namespace StayClose.Game.Core
         private void HandleCubDeath()
         {
             if (HasFailed) return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen) debugConsole.Close();
-#endif
             ResumeFromHuntGuide();
             HasFailed = true;
             failureTransition = true;
@@ -438,9 +422,7 @@ namespace StayClose.Game.Core
         private void OnDisable()
         {
             ResumeFromHuntGuide();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsDebugConsoleOpen) debugConsole.Close();
-#endif
             if (cubStats != null) cubStats.Died -= HandleCubDeath;
             StopAllCoroutines();
             // restore time when disabling the controller

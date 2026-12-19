@@ -50,7 +50,7 @@ namespace StayClose.Game.Interaction
         public override void Interact(PlayerInteraction player) {
             PlayerStats stats = player.GetPlayerStats();
             stats.Drink(stats.GetMaximumHydration());
-            AudioController.Instance?.PlayDrink();
+            AudioController.Instance?.PlayDrink(player.transform);
             if (player.TryGetComponent(out ActorAnimation animation))
                 animation.Sniff(DrinkAnimationDelay);
         }

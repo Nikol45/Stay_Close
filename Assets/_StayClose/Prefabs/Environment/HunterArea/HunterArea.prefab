@@ -102,16 +102,10 @@ MonoBehaviour:
     - {fileID: 8300000, guid: bd19f9b418be45fa8ac00f18ce1bffd2, type: 3}
   leftSteps:
     clips:
-    - {fileID: 8300000, guid: 2ba856935bd342749d754c15d0798f4f, type: 3}
-    - {fileID: 8300000, guid: e7fcb696e7424061abda8ec8775c8e2e, type: 3}
-    - {fileID: 8300000, guid: f5ba1f92b17742cbbec3485b2ee21b4e, type: 3}
-    - {fileID: 8300000, guid: 704e3482eea140658c263b073cfe90df, type: 3}
+    - {fileID: 8300000, guid: 849e191f36b24dbf8035e58c0938cfe7, type: 3}
   rightSteps:
     clips:
-    - {fileID: 8300000, guid: ee86ba55f6404d9eb49ee3ba51ed4e10, type: 3}
-    - {fileID: 8300000, guid: 2ea5f8600f094ccf8ba58b02b9c9ec19, type: 3}
-    - {fileID: 8300000, guid: 807585f68bf84add90c0c7ef4f91636e, type: 3}
-    - {fileID: 8300000, guid: 1e0b5418c06143169fd46f4adf553a59, type: 3}
+    - {fileID: 8300000, guid: 849e191f36b24dbf8035e58c0938cfe7, type: 3}
   gunshot: {fileID: 8300000, guid: c1e2a7e1e208381499a42c326c2dbac1, type: 3}
   actor: {fileID: 8302134506375676996}
   animator: {fileID: 2224592658557793846}

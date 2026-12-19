@@ -17,8 +17,6 @@ namespace StayClose.Game.Presentation
         [Header("Na kamere")]
         [SerializeField] private AudioClip forestDay;
         [SerializeField, Range(0f, 1f)] private float forestVolume = 0.4f;
-        [SerializeField] private AudioClip crickets;
-        [SerializeField, Range(0f, 1f)] private float cricketsVolume = 0.35f;
         [SerializeField] private AudioClip rain;
         [SerializeField, Range(0f, 1f)] private float rainVolume = 0.6f;
 
@@ -57,7 +55,7 @@ namespace StayClose.Game.Presentation
         private WeekProgression weeks;
         private DenController den;
         private NightLighting lighting;
-        private AudioSource forestSource, cricketsSource, rainSource, pondSource;
+        private AudioSource forestSource, rainSource, pondSource;
         private AudioSource[] lakeSources;
         private float nextOwl;
         private int owlCalls;
@@ -73,7 +71,6 @@ namespace StayClose.Game.Presentation
             lighting = FindFirstObjectByType<NightLighting>();
 
             forestSource = CreateLoop(forestDay, gameObject, 0f, 25f);
-            cricketsSource = CreateLoop(crickets, gameObject, 0f, 25f);
             rainSource = CreateLoop(rain, gameObject, 0f, 25f);
             lakeSources = new AudioSource[lakeChorusPoints.Length];
             for (int i = 0; i < lakeChorusPoints.Length; i++)
@@ -110,7 +107,6 @@ namespace StayClose.Game.Presentation
             float hour = clock.GetTimeOfDay();
             // before 6:00 it is still night
             float dusk = hour < 6f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DuskStart, DuskEnd, hour));
-            float evening = hour < 6f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DuskStart + 1f, DuskEnd, hour));
             float storm = lighting != null ? lighting.StormAmount : 0f;
             float calm = 1f - storm;
             // in the den the world sounds muffled
@@ -118,7 +114,6 @@ namespace StayClose.Game.Presentation
             int week = weeks != null ? weeks.GetCurrentWeek() : 1;
 
             Fade(forestSource, forestVolume * (1f - dusk) * calm * muffle);
-            Fade(cricketsSource, cricketsVolume * evening * calm * muffle);
             Fade(rainSource, rainVolume * (lighting != null ? lighting.RainAmount : 0f) * muffle);
             float lake = Mathf.Lerp(0.3f, 0.8f, dusk) * (1f - storm * 0.7f) * muffle;
             foreach (AudioSource source in lakeSources) Fade(source, lake);

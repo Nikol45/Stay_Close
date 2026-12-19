@@ -61,8 +61,8 @@ namespace StayClose.Game.Hunter
         [SerializeField] private AudioClip snoreLoop;
         [SerializeField] private AudioVariants leftSteps = new AudioVariants();
         [SerializeField] private AudioVariants rightSteps = new AudioVariants();
-        [Tooltip("The steps use the fox recordings, a lower pitch makes them sound heavier.")]
-        [SerializeField, Range(0.5f, 1.5f)] private float stepPitch = 0.8f;
+        [Tooltip("Pitch of the hunter's step recording, 1 keeps it as recorded.")]
+        [SerializeField, Range(0.5f, 1.5f)] private float stepPitch = 1f;
         [SerializeField] private AudioClip gunshot;
         [Tooltip("Gunshot heard from far away.")]
         [SerializeField] private AudioClip gunshotEcho;
@@ -70,7 +70,8 @@ namespace StayClose.Game.Hunter
         private AudioSource voice;
         private AudioSource steps;
         private AudioSource snore;
-        private int lastStep = int.MinValue;
+        private float stepTimer;
+        private bool leftFootNext;
         private float legLength;
         private float nextGrunt;
         private float nextSuspicionVoice;
@@ -103,6 +104,8 @@ namespace StayClose.Game.Hunter
         [SerializeField, Min(0.1f)] private float walkSpeed = 1.4f;
         [SerializeField, Min(0.1f)] private float chaseSpeed = 3f;
         [SerializeField, Min(0.1f)] private float alarmSpeed = 2f;
+        [Tooltip("Lowest speed while the orange detection mark is above him, he walks in the fast pose.")]
+        [SerializeField, Min(0.1f)] private float suspiciousSpeed = 2f;
         [SerializeField, InspectorName("Territory Radius (m)"), Min(5f)] private float territoryRadius = 35f;
         [Header("Sight")]
         [SerializeField, InspectorName("Outer Range (m)"), Min(0.1f)] private float sightRange = 14f;
@@ -632,13 +635,11 @@ namespace StayClose.Game.Hunter
             RestoreState(saved);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool debugPaused;
         internal string DebugStatus => debugPaused ? $"{state} (pozastavený)" : state.ToString();
         internal Transform DebugActor => actor != null ? actor.transform : null;
         internal (Transform Pose, float Range, float Angle) DebugVision => (DebugActor, sightRange, sightFieldOfView);
         internal void DebugSetPaused(bool paused) => debugPaused = paused;
-#endif
 
         private void LateUpdate()
         {
@@ -709,9 +710,7 @@ namespace StayClose.Game.Hunter
 
         private void UpdateBehaviour()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (debugPaused) { Stop(); return; }
-#endif
             if (!AgentReady || player == null || !player.isActiveAndEnabled || !player.IsAlive() ||
                 player.GetHealth() <= 0f)
             {
@@ -1093,6 +1092,9 @@ namespace StayClose.Game.Hunter
         }
 
         internal bool ShowsDetection => AgentReady && (searchingForPlayer || suspicion > 0f);
+        // the mark is orange until the circle fills, then it turns red
+        private bool IsSuspicious => ShowsDetection && suspicion < 1f;
+        private bool HasSpotted => ShowsDetection && suspicion >= 1f;
 
         private void UpdateDetectionIndicator()
         {
@@ -1155,33 +1157,29 @@ namespace StayClose.Game.Hunter
             PlayVoice(lootStolen ? angry : weakAlert, 0.75f, true);
         }
 
-        // A step sounds when a foot touches the ground in the walk animation: the left one at the start
-        // of the cycle, the right one in the middle.
+        // Steps sound on their own timer with the pace of the walk clip: one clip cycle (1 s at
+        // WalkSpeed 1) has two steps, so the slow walk and the fast pose each get one sound per step.
         private void UpdateSteps()
         {
-            if (animator == null || actor.isStopped || actor.velocity.sqrMagnitude < 0.01f)
+            if (animator == null || actor.isStopped || actor.velocity.sqrMagnitude < 0.01f
+                || animator.GetCurrentAnimatorStateInfo(0).shortNameHash != LocomotionState)
             {
-                lastStep = int.MinValue;
+                stepTimer = 0f;
                 return;
             }
 
-            AnimatorStateInfo walk = animator.GetCurrentAnimatorStateInfo(0);
-            if (walk.shortNameHash != LocomotionState)
-            {
-                lastStep = int.MinValue;
-                return;
-            }
+            // the fast pose with the chest leaning forward is louder, the mother should hear him coming
+            bool running = animator.GetFloat(MoveParameter) > 1.2f;
+            float interval = 0.5f / Mathf.Max(animator.GetFloat(WalkSpeedParameter), 0.1f);
+            // the first step sounds soon after he starts moving
+            if (stepTimer <= 0f) stepTimer = interval * 0.75f;
+            stepTimer += Time.deltaTime;
+            if (stepTimer < interval) return;
+            stepTimer = Mathf.Min(stepTimer - interval, interval);
 
-            int step = Mathf.FloorToInt(walk.normalizedTime * 2f);
-            bool newStep = lastStep != int.MinValue && step != lastStep;
-            lastStep = step;
-            if (!newStep) return;
-
-            bool leftFoot = step % 2 == 0;
-            AudioClip clip = (leftFoot ? leftSteps : rightSteps).Next();
-            // the mother should hear him coming, running is louder
-            bool running = actor.velocity.magnitude > walkSpeed * 1.25f;
-            AudioController.PlaySpatial(ref steps, actor.transform, clip, running ? 0.75f : 0.55f, allowOverlap: true,
+            leftFootNext = !leftFootNext;
+            AudioClip clip = (leftFootNext ? leftSteps : rightSteps).Next();
+            AudioController.PlaySpatial(ref steps, actor.transform, clip, running ? 0.64f : 0.47f, allowOverlap: true,
                 maxDistance: 30f, pitch: stepPitch * AudioController.RandomPitch(0.05f) * (running ? 1.05f : 1f));
         }
 
@@ -1199,6 +1197,10 @@ namespace StayClose.Game.Hunter
             velocity.y = 0f;
             float speed = seated || aiming ? 0f : velocity.magnitude;
             float move = speed <= walkSpeed ? speed / walkSpeed : 1f + Mathf.InverseLerp(walkSpeed, chaseSpeed, speed);
+            // the orange mark always means the fast pose, without a mark he always walks slowly,
+            // the chase under the red mark keeps the pose of its speed
+            if (speed > 0.05f && !HasSpotted)
+                move = IsSuspicious ? 2f : Mathf.Min(move, 1f);
             animator.SetFloat(MoveParameter, move, 0.15f, Time.deltaTime);
 
             float blended = animator.GetFloat(MoveParameter);
@@ -1238,7 +1240,7 @@ namespace StayClose.Game.Hunter
             if (reloadAt > 0f && Time.time >= reloadAt)
             {
                 reloadAt = 0f;
-                AudioController.PlayAt(reloads.Next(), actor.transform.position + Vector3.up, 0.6f, 25f,
+                AudioController.PlayAt(reloads.Next(), actor.transform.position + Vector3.up, 0.48f, 25f,
                     AudioController.RandomPitch(0.03f));
             }
 
@@ -1273,7 +1275,7 @@ namespace StayClose.Game.Hunter
             Camera listener = Camera.main;
             bool far = listener != null && Vector3.Distance(listener.transform.position, muzzle) > 50f;
             AudioClip clip = far && gunshotEcho != null ? gunshotEcho : gunshot;
-            AudioController.PlayAt(clip, muzzle, 1f, 300f, AudioController.RandomPitch(0.03f), 20f);
+            AudioController.PlayAt(clip, muzzle, 0.8f, 300f, AudioController.RandomPitch(0.03f), 20f);
             reloadAt = Time.time + Random.Range(0.8f, 1.2f);
             aimHoldUntil = reloadAt + ReloadDuration;
         }
@@ -1379,9 +1381,7 @@ namespace StayClose.Game.Hunter
             PlayVoice(weakAlert, 0.7f, true);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal void DebugAlarm() => Alarm();
-#endif
 
         private void Alarm()
         {
@@ -1587,7 +1587,8 @@ namespace StayClose.Game.Hunter
             if (limitToTerritory)
                 destination = ClampToTerritory(destination);
 
-            actor.speed = speed;
+            // with the orange mark above him he hurries in the fast pose
+            actor.speed = IsSuspicious ? Mathf.Max(speed, suspiciousSpeed) : speed;
             if (moveTimer > 0f)
                 return;
 

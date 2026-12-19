@@ -175,8 +175,8 @@ namespace StayClose.Game.UI
         private static readonly Dictionary<string, (string Area, string Name)> MaterialPlaces = new Dictionary<string, (string, string)>
         {
             { "Twig", ("Twig", "Les za brlohom") },
-            { "DryGrass", ("DryGrass", "Stred lúky") },
-            { "FlatStone", ("DryGrass", "Stred lúky") }
+            { "DryGrass", ("DryGrass", "Lúka") },
+            { "FlatStone", ("DryGrass", "Lúka") }
         };
 
         private void FindMaterialAreas()
@@ -204,8 +204,7 @@ namespace StayClose.Game.UI
                 foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
                 {
                     if (requirement.Key == null) continue;
-                    long count = Mathf.Max(0, upgrades.CountAvailable(requirement.Key))
-                        + (long)upgrades.GetContributed(recipe.DenUpgrade, requirement.Key);
+                    long count = upgrades.CountCollected(recipe.DenUpgrade, requirement.Key);
                     if (count >= requirement.Value || !MaterialPlaces.TryGetValue(requirement.Key.Id, out var place)
                         || !materialAreas.TryGetValue(place.Area, out Vector3 position)
                         || openAreas.Exists(area => area.Name == place.Name))

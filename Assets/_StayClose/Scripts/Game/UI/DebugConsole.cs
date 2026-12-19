@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -548,4 +547,3 @@ namespace StayClose.Game.UI
             selectable.navigation = new Navigation { mode = Navigation.Mode.None };
     }
 }
-#endif

@@ -47,7 +47,6 @@ namespace StayClose.Game.World
             return currentWeek < WeekCount;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugSetWeek(int week)
         {
             if (week < 1 || week > WeekCount) return false;
@@ -55,7 +54,6 @@ namespace StayClose.Game.World
             WeekStarted?.Invoke(week);
             return true;
         }
-#endif
 
         public bool StartNextWeek()
         {

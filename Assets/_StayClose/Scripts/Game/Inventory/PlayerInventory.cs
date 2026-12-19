@@ -142,6 +142,7 @@ namespace StayClose.Game.Inventory
 
         public float GetCarriedWeight() => GetContainer()?.GetTotalWeight() ?? 0f;
         public float CarryingCapacityKg => Mathf.Max(0.01f, carryingCapacityKg);
+        internal bool IsOverloaded => GetCarriedWeight() > CarryingCapacityKg;
         public float GetStaminaCapacityMultiplier() => Mathf.Min(1f, CarryingCapacityKg / Mathf.Max(CarryingCapacityKg, GetCarriedWeight()));
         public float GetStaminaCostMultiplier() => Mathf.Min(Mathf.Max(1f, maximumStaminaCostMultiplier),
             1f + Mathf.Max(0f, GetCarriedWeight() - CarryingCapacityKg) * Mathf.Max(0f, staminaCostPerKg));

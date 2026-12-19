@@ -32,6 +32,7 @@ namespace StayClose.Game.Animals
         [Tooltip("Played where the prey was caught. Empty uses the alarm calls.")]
         [SerializeField] private AudioVariants catchCalls = new AudioVariants();
         [SerializeField, Range(0.5f, 1.5f)] private float catchPitch = 1f;
+        [SerializeField, Range(0f, 1f)] private float catchVolume = 0.8f;
         [SerializeField] private AudioClip waterSplash;
         private AudioSource voice;
         private float nextCall;
@@ -178,10 +179,8 @@ namespace StayClose.Game.Animals
             frogController = GetComponent<FrogController>();
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal Quaternion DebugFacing(Vector3 forward) =>
             Quaternion.LookRotation(forward) * Quaternion.Euler(0f, modelYawOffset, 0f);
-#endif
 
         private void OnEnable()
         {
@@ -1486,7 +1485,7 @@ namespace StayClose.Game.Animals
             ShowYardAlarm();
             // the prey is destroyed, so the sound plays from its own object
             AudioClip death = catchCalls.HasClips ? catchCalls.Next() : alarmCalls.Next();
-            AudioController.PlayAt(death, transform.position, 0.8f, 20f, catchPitch * AudioController.RandomPitch(0.06f));
+            AudioController.PlayAt(death, transform.position, catchVolume, 20f, catchPitch * AudioController.RandomPitch(0.06f));
             Destroy(gameObject);
             return true;
         }

@@ -53,8 +53,10 @@ namespace StayClose.Game.Cub
         private CubCare care;
         private bool isDead;
         public bool NeedsFrozen { get; private set; }
+        private bool CanTickNeeds => !DebugNeedsFrozen && !NeedsFrozen && !isDead && mother != null && !mother.AreNeedsPaused;
+        internal bool IsLosingHealthFromNeeds => CanTickNeeds && healthDamagePerGameHour > 0f
+            && NeedRules.EmptyNeedsDamage(satiety, hydration) > 0f;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugNeedsFrozen { get; set; }
 
         internal void DebugSetNeeds(string need, float value)
@@ -67,7 +69,6 @@ namespace StayClose.Game.Cub
             if (need == null || need == "thirst") state.hydration = need == null ? GetMaximumHydration() : value;
             RestoreState(state);
         }
-#endif
 
         internal void FillSatiety() => satiety = GetMaximumSatiety();
 
@@ -111,10 +112,7 @@ namespace StayClose.Game.Cub
         // elapsedGameSeconds are game seconds, not seconds spent playing
         public void Tick(float elapsedGameSeconds)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (DebugNeedsFrozen) return;
-#endif
-            if (NeedsFrozen || isDead || mother == null || mother.AreNeedsPaused || elapsedGameSeconds <= 0f)
+            if (!CanTickNeeds || elapsedGameSeconds <= 0f)
                 return;
 
             float previousLowestNeed = GetLowestNeedForCall();

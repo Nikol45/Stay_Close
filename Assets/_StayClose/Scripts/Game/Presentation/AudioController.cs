@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace StayClose.Game.Presentation
@@ -34,6 +35,7 @@ namespace StayClose.Game.Presentation
     public class AudioController : MonoBehaviour
     {
         public static AudioController Instance { get; private set; }
+        private const float DrinkSoundDelay = 1.5f;
 
         [Header("Matka")]
         // Fallback for prefabs that only have the original single step.
@@ -50,7 +52,7 @@ namespace StayClose.Game.Presentation
         [SerializeField] private AudioClip meatTear;
         [SerializeField] private AudioClip nursing;
         // the breastfeeding recording is only softly audible
-        [SerializeField, Range(0f, 1f)] private float nursingVolume = 0.18f;
+        [SerializeField, Range(0f, 1f)] private float nursingVolume = 0.24f;
 
         [Header("Svet")]
         [SerializeField] private AudioClip trapSnap;
@@ -153,17 +155,26 @@ namespace StayClose.Game.Presentation
         public void PlayLanding(float strength) => PlayOwn(landing, Mathf.Lerp(0.018f, 0.045f, strength), RandomPitch(0.05f));
         // the broken half of the hunter's loot hits the ground
         public void PlayLootFall(Vector3 position) => PlayAt(landing, position, 0.35f, 25f, 0.8f);
-        public void PlaySniff() => PlayOwn(sniff, 0.24f, RandomPitch(0.04f));
+        public void PlaySniff() => PlayOwn(sniff, 0.14f, RandomPitch(0.04f));
         public void PlayCall(bool follow) => PlayOwn(follow ? callFollow : callWait, 0.34f, RandomPitch(0.03f));
         // The mother falls at the end.
         public void PlayCollapse() => PlayOwn(collapse != null ? collapse : landing, 0.8f, 0.8f);
 
         public void PlayEat() => PlayOwn(eat, 0.7f, RandomPitch(0.05f));
-        public void PlayDrink() => PlayOwn(drink, 0.7f, RandomPitch(0.05f));
-
-        // The cub eats and drinks with the same sounds, only higher.
+        // The cub uses the same clips with a higher pitch.
         public void PlayCubEat(Vector3 position) => PlayAt(eat, position, 0.55f, 15f, 1.2f);
-        public void PlayCubDrink(Vector3 position) => PlayAt(drink, position, 0.55f, 15f, 1.2f);
+
+        public void PlayDrink(Transform drinker, bool isCub = false) =>
+            StartCoroutine(PlayDrinkAfterDelay(drinker, isCub));
+
+        private IEnumerator PlayDrinkAfterDelay(Transform drinker, bool isCub)
+        {
+            yield return new WaitForSeconds(DrinkSoundDelay);
+            if (drinker == null || !drinker.gameObject.activeInHierarchy) yield break;
+
+            if (isCub) PlayAt(drink, drinker.position, 0.55f, 15f, 1.2f);
+            else PlayOwn(drink, 0.7f, RandomPitch(0.05f));
+        }
 
         public void PlayTrap(Vector3 position) => PlayAt(trapSnap, position, 1f, 40f, RandomPitch(0.04f), 3f);
 

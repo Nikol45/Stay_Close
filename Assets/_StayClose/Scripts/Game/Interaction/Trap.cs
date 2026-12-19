@@ -144,14 +144,12 @@ namespace StayClose.Game.Interaction
             }
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool DebugReset()
         {
             if (holdingPlayer) return false;
             RestoreSprung(false);
             return true;
         }
-#endif
 
         internal void RestoreSprung(bool sprung)
         {

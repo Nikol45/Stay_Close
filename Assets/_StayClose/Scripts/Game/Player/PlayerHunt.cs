@@ -42,6 +42,7 @@ namespace StayClose.Game.Player
         private GameInput gameInput;
         private PounceIndicator indicator;
         private const float PounceReach = 1.2f;
+        private const float FullPounceStaminaShare = 0.8f;
 
         private PreyController currentTarget;
         private readonly RaycastHit[] contactHits = new RaycastHit[32];
@@ -432,7 +433,7 @@ namespace StayClose.Game.Player
                 return false;
             }
 
-            float chargedStamina = GetPoweredCharge() * playerStats.GetBaseMaximumStamina();
+            float chargedStamina = GetPoweredCharge() * GetFullPounceCost();
             if (chargedStamina <= 0f)
             {
                 SetAiming(false);
@@ -475,14 +476,14 @@ namespace StayClose.Game.Player
             return playerStats != null && playerStats.CanChargePounce();
         }
 
-        private float GetPoweredCharge() => Mathf.Min(GetChargeProgress(), GetAvailableStaminaShare());
-
-        private float GetAvailableStaminaShare()
+        private float GetPoweredCharge()
         {
             if (playerStats == null) return 0f;
             float available = Mathf.Min(playerStats.GetStamina(), playerStats.GetMaximumStamina());
-            return Mathf.Clamp01(available / Mathf.Max(1f, playerStats.GetBaseMaximumStamina()));
+            return Mathf.Min(GetChargeProgress(), Mathf.Clamp01(available / GetFullPounceCost()));
         }
+
+        private float GetFullPounceCost() => playerStats.GetBaseMaximumStamina() * FullPounceStaminaShare;
 
         public float GetChargeProgress()
         {

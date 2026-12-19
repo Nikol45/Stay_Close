@@ -16,7 +16,7 @@ namespace StayClose.Game.UI
             if (task.Goal == TaskGoal.StockDen)
             {
                 string note = story.MealValueNote;
-                return $"Nalov dostatok koristi a odlož úlovok do skladu. {story.StoredFoodCount}/{task.RequiredFood}"
+                return $"Priprav dosť jedla. Ráta sa jedlo v sklade aj v oboch papuliach. {story.QuestFoodCount}/{task.RequiredFood}"
                     + (note.Length > 0 ? "\n?" + note : string.Empty) + $"\n?{task.Description}";
             }
 
@@ -100,8 +100,7 @@ namespace StayClose.Game.UI
                 foreach (var requirement in DenUpgrades.GetRequiredMaterials(recipe))
                 {
                     if (requirement.Key == null) continue;
-                    long count = Mathf.Max(0, upgrades.CountAvailable(requirement.Key))
-                        + (long)upgrades.GetContributed(recipe.DenUpgrade, requirement.Key);
+                    long count = upgrades.CountCollected(recipe.DenUpgrade, requirement.Key);
                     if (text.Length > 0) text.AppendLine();
                     if (count >= requirement.Value) text.Append('+');
                     text.Append(requirement.Key.DisplayName).Append("  ")
@@ -110,7 +109,7 @@ namespace StayClose.Game.UI
                     if (place != null) places.Append(place).Append(' ');
                 }
                 if (text.Length > 0)
-                    return text.Append("\n?").Append(places).Append("Pomôcť ti môže čuch.").ToString();
+                    return text.Append("\n?").Append(places).Append("Pri hľadaní ti pomôže kompas aj čuch.").ToString();
             }
             return task.Description;
         }

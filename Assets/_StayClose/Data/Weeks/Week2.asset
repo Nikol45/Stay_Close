@@ -28,7 +28,7 @@ MonoBehaviour:
     goal: 10
   - id: Week2_CollectMaterials
     title: "Pozbieraj materi\u00e1l"
-    description: "Nazbieraj 8 ploch\u00fdch kame\u0148ov, 2 vetvi\u010dky a 2 kusy suchej tr\u00e1vy.\n?Ploch\u00e9 kamene n\u00e1jde\u0161 pri jazierkach. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom. Such\u00fa tr\u00e1vu n\u00e1jde\u0161 na l\u00fake. Pom\u00f4c\u0165 ti m\u00f4\u017ee \u010duch."
+    description: "Nazbieraj 8 ploch\u00fdch kame\u0148ov, 2 vetvi\u010dky a 2 kusy suchej tr\u00e1vy.\n?Ploch\u00e9 kamene n\u00e1jde\u0161 pri jazierkach. Vetvi\u010dky n\u00e1jde\u0161 v lese za brlohom. Such\u00fa tr\u00e1vu n\u00e1jde\u0161 na l\u00fake. Pri h\u013eadan\u00ed ti pom\u00f4\u017ee kompas aj \u010duch."
     goal: 7
     denUpgrade: 3
   - id: Week2_UpgradeDen

@@ -16,9 +16,7 @@ namespace StayClose.Game.Story
 {
     [DisallowMultipleComponent, RequireComponent(typeof(NightLighting))]
     public class StormJourney : MonoBehaviour
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         , IDebugStoryTravel
-#endif
     {
         private const string Sheltered = "StormNight";
         private const string ReachedGorge = "GorgeCrossing";
@@ -308,7 +306,6 @@ namespace StayClose.Game.Story
 
         internal void BeginShelterStorm() => lighting.SetStorm(1f, false);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         string IDebugStoryTravel.RunDebugStoryPhase(string phase, WeekProgression weeks, GameClock clock, out bool started)
         {
             started = false;
@@ -473,7 +470,6 @@ namespace StayClose.Game.Story
             started = true;
             return "4. týždeň, 22:00. Nájdi spadnutý strom.";
         }
-#endif
 
         internal void WakeDuringStorm()
         {

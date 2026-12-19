@@ -86,7 +86,6 @@ namespace StayClose.Game.Player
 
         [Header("Stamina")]
         [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 8.5f;
-        [SerializeField, Min(0f)] private float jumpStaminaCost = 7.5f;
 
         [Header("Swimming")]
         [SerializeField, Min(0.1f)] private float swimSpeed = 0.8f;
@@ -342,12 +341,10 @@ namespace StayClose.Game.Player
             Move(currentInput);
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal void DebugSetFlying(bool enabled, bool originalCreativeMode) {
             creativeMode = enabled || originalCreativeMode;
             SetFlying(enabled);
         }
-#endif
 
         private void SetFlying(bool flying) {
             if (isFlying == flying)
@@ -766,8 +763,10 @@ namespace StayClose.Game.Player
                 rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
             }
 
-            // playerStats handles sprint costs, which are skipped while pushing against a wall
-            if (sprinting && current.magnitude > walkSpeed * 1.1f && playerStats != null)
+            // playerStats handles sprint costs, which are skipped while pushing against a wall;
+            // a jump with Shift held keeps costing like the run itself
+            bool payingSprint = sprinting || (IsJumping && WantsSprint());
+            if (payingSprint && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
             rb.linearVelocity = new Vector3(horizontal.x, vertical, horizontal.z)
                 + (onGround ? groundVelocity : Vector3.zero);
@@ -898,8 +897,7 @@ namespace StayClose.Game.Player
 
         public bool TryJump() {
             if (!movementLocked && !isFlying && !isPouncing && !isSwimming && (isGrounded || Time.time - lastGroundedTime <= coyoteTime)
-                && (gameInput == null || gameInput.GameplayEnabled) && (playerHunt == null || !playerHunt.IsAiming())
-                && (playerStats == null || playerStats.TrySpendStamina(jumpStaminaCost))) {
+                && (gameInput == null || gameInput.GameplayEnabled) && (playerHunt == null || !playerHunt.IsAiming())) {
                 Vector3 velocity = rb.linearVelocity;
                 rb.linearVelocity = new Vector3(velocity.x, Mathf.Max(0f, velocity.y), velocity.z);
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);

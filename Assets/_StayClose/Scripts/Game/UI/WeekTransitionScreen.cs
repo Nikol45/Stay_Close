@@ -95,23 +95,25 @@ namespace StayClose.Game.UI
             return true;
         }
 
-        public void TryShowOpening(IReadOnlyList<string> sentences)
+        public bool TryShowOpening(IReadOnlyList<string> sentences, Action onFinished)
         {
-            if (IsOpen || sentences == null || sentences.Count == 0) return;
+            if (IsOpen || sentences == null || sentences.Count == 0) return false;
             openingText.text = string.Join("\n", sentences);
             // the world keeps running under the opening text, only the controls wait for confirmation
             // like a popup the cursor stays visible until the text is confirmed
             Show(opening, pause: false);
-            StartCoroutine(WaitForOpeningConfirmation());
+            StartCoroutine(WaitForOpeningConfirmation(onFinished));
+            return true;
         }
 
-        private IEnumerator WaitForOpeningConfirmation()
+        private IEnumerator WaitForOpeningConfirmation(Action onFinished)
         {
             yield return new WaitUntil(() => GameInput.WasInteractPressed()
                 || Mouse.current?.leftButton.wasPressedThisFrame == true
                 || Mouse.current?.rightButton.wasPressedThisFrame == true);
             yield return null;
             Hide(opening, pause: false);
+            onFinished?.Invoke();
         }
 
         public bool TryShowStory(string heading, IReadOnlyList<string> pages, Action onFinished)

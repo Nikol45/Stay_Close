@@ -188,7 +188,7 @@ namespace StayClose.Game.UI
             {
                 den.UpdateFreshness();
                 moved = Container(slot.InStorage).TryTransferFitting(Container(!slot.InStorage), slot.Index, quantity, out ItemInstance given);
-                if (moved && !slot.InStorage) Cub.EatGivenFood(given);
+                if (moved && !slot.InStorage) Cub.ReceiveItemFromPlayer(given);
             }
             if (!moved)
                 ShowSuppliesMessage(slot.InStorage ? "Do papule sa už nezmestí."
@@ -201,7 +201,7 @@ namespace StayClose.Game.UI
             if (Cub == null) return den.TryMoveSupply(inventory, fromStorage, toStorage, targetSlot, pieces);
             den.UpdateFreshness();
             if (!Container(fromStorage).TryTransferItemsToSlot(Container(toStorage), targetSlot, pieces)) return false;
-            if (toStorage && !fromStorage) Cub.EatGivenFood(pieces[0]);
+            if (toStorage && !fromStorage) Cub.ReceiveItemFromPlayer(pieces[0]);
             return true;
         }
 

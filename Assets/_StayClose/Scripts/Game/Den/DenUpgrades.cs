@@ -60,23 +60,29 @@ namespace StayClose.Game.Den
             return available;
         }
 
-        public bool HasMaterialsFor(DenUpgradeType upgrade)
+        public bool HasMaterialsFor(DenUpgradeType upgrade, bool includeCub = false)
         {
             foreach (UpgradeData recipe in recipes)
             {
                 if (recipe != null && recipe.DenUpgrade == upgrade)
-                    return HasMaterials(recipe);
+                    return HasMaterials(recipe, includeCub);
             }
 
             return false;
         }
 
-        private bool HasMaterials(UpgradeData recipe)
+        private bool HasMaterials(UpgradeData recipe, bool includeCub)
         {
             foreach (var requirement in GetRequiredMaterials(recipe))
-                if (requirement.Key == null || CountAvailable(requirement.Key) <
-                    requirement.Value - GetContributed(recipe.DenUpgrade, requirement.Key)) return false;
+                if (requirement.Key == null || CountCollected(recipe.DenUpgrade, requirement.Key, includeCub) < requirement.Value)
+                    return false;
             return true;
+        }
+
+        internal long CountCollected(DenUpgradeType upgrade, ItemData material, bool includeCub = true)
+        {
+            long count = (long)CountAvailable(material) + GetContributed(upgrade, material);
+            return includeCub ? count + CountIn(den.CubInventory, material) : count;
         }
 
         internal bool TryContribute(UpgradeData recipe)
@@ -193,6 +199,7 @@ namespace StayClose.Game.Den
 
         private static int CountIn(ItemContainer container, ItemData material)
         {
+            if (container == null) return 0;
             int count = 0;
             foreach (ItemInstance item in container.GetItems())
             {
