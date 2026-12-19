@@ -1011,6 +1011,9 @@ namespace StayClose.Game.UI
             rect.anchorMax = Vector2.one;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             Image image = trail.GetComponent<Image>();
+            Image fill = slider.fillRect.GetComponent<Image>();
+            image.sprite = fill.sprite;
+            image.type = fill.type;
             image.color = new Color(1f, 0.78f, 0.72f, 0.9f);
             image.raycastTarget = false;
             return image;
@@ -1029,6 +1032,7 @@ namespace StayClose.Game.UI
                 hold -= Time.unscaledDeltaTime;
                 if (hold <= 0f) shown = Mathf.MoveTowards(shown, value, Time.unscaledDeltaTime * 0.5f);
             }
+            trail.enabled = shown > value;
             trail.rectTransform.anchorMax = new Vector2(shown, 1f);
         }
 

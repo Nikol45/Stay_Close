@@ -1,7 +1,6 @@
 // Evaluates charge, landing, and hits for the player's hunting pounce.
 
 using UnityEngine;
-using UnityEngine.UI;
 using System.Collections;
 using StayClose.Game.Animals;
 using StayClose.Game.Presentation;
@@ -32,14 +31,7 @@ namespace StayClose.Game.Player
         [SerializeField, Min(1f)] private float previewRefreshRate = 15f;
         [SerializeField, Min(0f)] private float targetSwitchBias = 0.1f;
 
-        [Header("UI Indicator")]
-        [SerializeField] private Gradient chargeGradient;
-
-        private Slider boundChargeBarSlider;
-        private Image boundChargeBarFill;
-        private CanvasGroup chargeBarGroup;
-        private float uiLookupTimer;
-        private string uiIssue;
+        private float lookupTimer;
         private ScentTarget currentScentTarget;
         private PreyController highlightedTarget;
         private float detectionLevel;
@@ -80,13 +72,12 @@ namespace StayClose.Game.Player
             SceneReferences.TryFindUnique(SceneReferences.StoryControllerTag, this, out story, false);
             SceneReferences.TryFindUnique(SceneReferences.GameControllerTag, this, out gameController, false);
             currentPounceRange = defaultPounceRange;
-            BindChargeBar();
         }
 
         private void OnEnable()
         {
             FindReferences();
-            uiLookupTimer = 0f;
+            lookupTimer = 0f;
             
             if (currentPounceRange <= 0f)
                 currentPounceRange = defaultPounceRange;
@@ -139,13 +130,12 @@ namespace StayClose.Game.Player
 
         private void Update()
         {
-            uiLookupTimer -= Time.unscaledDeltaTime;
+            lookupTimer -= Time.unscaledDeltaTime;
             
-            if (uiLookupTimer <= 0f)
+            if (lookupTimer <= 0f)
             {
-                uiLookupTimer = 1f;
+                lookupTimer = 1f;
                 FindReferences();
-                BindChargeBar();
             }
 
             if (playerController == null || !playerController.isActiveAndEnabled)
@@ -281,8 +271,6 @@ namespace StayClose.Game.Player
             ClearTargetHighlight();
             detectionLevel = 0f;
             
-            UpdateChargeBar();
-            
             if (indicator != null)
                 indicator.Hide();
         }
@@ -300,7 +288,6 @@ namespace StayClose.Game.Player
                 _ => maxChargeTime
             };
             chargeTimer = Mathf.Min(chargeTimer + Time.deltaTime, limit);
-            UpdateChargeBar();
         }
 
         private void UpdateHuntGuide(bool movedLandingCircle)
@@ -633,73 +620,6 @@ namespace StayClose.Game.Player
             return true;
         }
 
-        private void BindChargeBar()
-        {
-            string issue = null;
-            Slider found = null;
-
-            try
-            {
-                GameObject[] matches = GameObject.FindGameObjectsWithTag(SceneReferences.HuntChargeBarTag);
-                if (matches.Length == 1)
-                {
-                    found = matches[0].GetComponent<Slider>();
-                    
-                    if (found == null)
-                        issue = "The object tagged 'HuntChargeBar' needs a Slider component on the same object.";
-                }
-                else
-                {
-                    issue = "Expected one active object tagged 'HuntChargeBar', found " +
-                        matches.Length + ". Hunting can continue without UI. Will retry.";
-                }
-            }
-            catch (UnityException)
-            {
-                issue = "Define the 'HuntChargeBar' tag and assign it to the active hunt Slider object.";
-            }
-
-            if (issue != null && issue != uiIssue)
-                Debug.LogWarning(name + ": " + issue, this);
-            uiIssue = issue;
-
-            if (boundChargeBarSlider == found && (found == null || chargeBarGroup != null))
-                return;
-
-            if (chargeBarGroup != null)
-                chargeBarGroup.alpha = 0f;
-
-            boundChargeBarSlider = found;
-            boundChargeBarFill = null;
-            chargeBarGroup = null;
-            
-            if (found == null)
-                return;
-
-            boundChargeBarFill = found.fillRect != null ? found.fillRect.GetComponent<Image>() : null;
-            chargeBarGroup = found.GetComponent<CanvasGroup>();
-            
-            if (chargeBarGroup == null)
-                chargeBarGroup = found.gameObject.AddComponent<CanvasGroup>();
-            chargeBarGroup.interactable = false;
-            chargeBarGroup.blocksRaycasts = false;
-            
-            UpdateChargeBar();
-        }
-
-        private void UpdateChargeBar()
-        {
-            // keep the tagged object active so it remains discoverable in other scenes
-            if (chargeBarGroup != null)
-                chargeBarGroup.alpha = isAiming ? 1f : 0f;
-            
-            if (boundChargeBarSlider != null)
-                boundChargeBarSlider.normalizedValue = isAiming ? GetChargeProgress() : 0f;
-            
-            if (boundChargeBarFill != null && chargeGradient != null)
-                boundChargeBarFill.color = chargeGradient.Evaluate(GetChargeProgress());
-        }
-
         private void UpdateTargetHighlight()
         {
             if (highlightedTarget != currentTarget)
@@ -739,8 +659,6 @@ namespace StayClose.Game.Player
             ClearTargetHighlight();
             currentTarget = null;
             detectionLevel = 0f;
-            
-            UpdateChargeBar();
             
             if (indicator != null)
                 indicator.Hide();

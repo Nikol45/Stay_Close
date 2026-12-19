@@ -361,7 +361,7 @@ namespace StayClose.Game.Story
             creditList = panel;
             Text AddLine(string text, float y, int size, Font face = null)
             {
-                return UIFactory.Label(panel, face != null ? face : font, text, new Vector2(0f, y), new Vector2(960f, size + 8),
+                return UIFactory.Label(panel, face != null ? face : font, text, new Vector2(0f, y), new Vector2(960f, size * 1.5f),
                     size);
             }
 
@@ -380,14 +380,9 @@ namespace StayClose.Game.Story
                 y -= 110f;
             }
 
-            AddCredit("Herný dizajn", "Svetlana Pivarčiová");
-            AddCredit("Príbeh", "Nikol Maljarová", "Svetlana Pivarčiová");
+            AddCredit("Programátori", "Nikol Maljarová", "Svetlana Pivarčiová", "Jakub Petrík");
             AddCredit("Dizajn sveta", "Yana Ishchenko");
-            AddCredit("Grafika prostredia a rozhrania", "Yana Ishchenko");
-            AddCredit("Grafika postáv a animácie", "Ingrid Lányiová");
-            AddCredit("Programovanie pohybu, spánku, vylepšení a mláďaťa", "Nikol Maljarová");
-            AddCredit("Programovanie inventára, lovu, kamery a rozhrania", "Svetlana Pivarčiová");
-            AddCredit("Programovanie umelej inteligencie, pascí a príbehu", "Jakub Petrík");
+            AddCredit("Modely a animácie", "Ingrid Lányiová");
             AddCredit("Testovanie", "Yana Ishchenko", "Ingrid Lányiová", "Nikol Maljarová", "Jakub Petrík",
                 "Svetlana Pivarčiová");
             // at least three more empty lines before the schools

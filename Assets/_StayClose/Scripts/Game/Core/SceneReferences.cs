@@ -11,7 +11,6 @@ namespace StayClose.Game.Core
         public const string DenTag = "Den";
         public const string MouseBurrowTag = "MouseBurrow";
         public const string SystemsTag = "GameSystems";
-        public const string HuntChargeBarTag = "HuntChargeBar";
         public const string GameControllerTag = "GameController";
         public const string InventoryPanelTag = "InventoryPanel";
         public const string SpawnPointTag = "SpawnPoint";
