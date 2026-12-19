@@ -82,7 +82,7 @@ Aktuálne pravidlá
 - Kojenie používa široký záber v tretej osobe a po skončení obnoví pôvodný režim.
 
 Potreby matky a stamina
-- Za hernú hodinu ubúda matke 5 sýtosti a 7,5 hydratácie. Po polnoci ubúda sýtosť matke aj mláďaťu o polovicu pomalšie. Počas krádeže a búrky má pravidelný úbytok potrieb pozastavený. Jedlo dopĺňa hodnoty podľa ItemData, neobnovuje odpočinok.
+- Za hernú hodinu ubúda matke 5 sýtosti a 7,5 hydratácie. Po polnoci ubúda sýtosť matke aj mláďaťu o polovicu pomalšie. Počas krádeže a búrky sa matke aj mláďaťu pozastaví hlad, smäd a únava; v búrkovej noci sa zmrazia všetky ich hodnoty vrátane staminy a zdravia. Jedlo dopĺňa hodnoty podľa ItemData, neobnovuje odpočinok.
 - Pri jednej nulovej potrebe matka ihneď stráca 20 % z 50 HP za hernú hodinu, pri oboch celý základ.
 - Odpočinok míňa platenie akcií a kojenie, obnovuje ho spánok. Každý zaplatený bod staminy stojí 0,02 bodu odpočinku.
 - Základná stamina je 100. Podľa najnižšieho percenta sýtosti, hydratácie a odpočinku medzi 40 % a 26 % klesá kapacita zo 100 na 80 a obnova z 27 na 9 bodov/s. Medzi 26 % a 25 % zostáva obnova 9, nižšie klesá na 4,5 pri nule.
@@ -130,7 +130,7 @@ Ukladanie a zlyhanie
 - Zápis a neplatné dáta nesmú poškodiť platné uloženie. Načítanie najprv overí nový stav, potom obnoví svet bez zdvojenia lootu. Zásoby obnoví pred štatistikami kvôli kapacite staminy.
 - Kojenie sa pred uložením/obnovou ukončí. Neukladajú sa priame Unity odkazy, rozpracované akcie ani čas mimo hry.
 - Aktuálna verzia uloženia je 4. Výnimkou je verzia 2 v scéne bez mláďaťa. Neplatné uloženia sa nemažú.
-- Smrť matky obnoví celý posledný platný checkpoint vrátane uložených potrieb, inventára, sveta a postupu úloh.
+- Smrť matky obnoví celý posledný platný checkpoint vrátane uložených potrieb, inventára, sveta a postupu úloh. Okno s voľbou „Vrátiť sa do rána“ alebo „Hlavné menu“ sa ukáže iba pri rannom checkpointe v brlohu; neskoršie checkpointy (chatka, krádež, roklina) sa po stmavnutí načítajú hneď.
 - Smrť mláďaťa jednorazovo ukončí akcie a zastaví simuláciu. Nedokončený spánok nevytvorí checkpoint; mŕtvy priebeh sa nesmie uložiť ako pokračujúca hra.
 - Skúsiť znova obnoví posledný platný checkpoint pod zakrytým obrazom bez zmeny manuálnej histórie. Bez checkpointu je nedostupné, pri chybe zostane hra zastavená. Alternatívou je hlavné menu.
 - Rotácia dvoch checkpointov a úplná obnova AI, úloh a príbehového sveta sú plánované.

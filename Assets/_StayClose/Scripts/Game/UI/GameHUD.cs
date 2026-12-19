@@ -694,8 +694,11 @@ namespace StayClose.Game.UI
         private string GetOverloadWarning()
         {
             if (playerInventory == null || !playerInventory.IsOverloaded || playerStats.NeedsFrozen) return string.Empty;
+            const string warning = "Si preťažená, máš menej staminy a míňa sa rýchlejšie.";
+            // the quest tip already tells the player to give things to the cub
+            if (story != null && story.ShowsCubCarryTip) return warning;
             bool cubCanCarry = cub != null && !cub.CanNurse && cubStats.IsAlive();
-            return "Si preťažená, máš menej staminy a míňa sa rýchlejšie.\n"
+            return warning + "\n"
                 + (cubCanCarry ? "Daj nejaké veci mláďaťu, nech nie si preťažená." : "Odlož niečo do skladu v brlohu.");
         }
 
@@ -828,11 +831,6 @@ namespace StayClose.Game.UI
         {
             string description = objectiveInText == null ? string.Empty
                 : QuestGuidance.Describe(objectiveInText, story, playerHunt);
-            if (story.ShowsHuntHideTip)
-            {
-                if (!string.IsNullOrEmpty(description)) description += "\n";
-                description += "?Tip na ďalší lov: Podrž [Ctrl] vo vysokej tráve, aby ťa korisť nevidela.";
-            }
             if (story.ShowsCubCarryTip)
             {
                 if (!string.IsNullOrEmpty(description)) description += "\n";

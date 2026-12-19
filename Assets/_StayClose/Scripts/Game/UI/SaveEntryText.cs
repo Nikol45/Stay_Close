@@ -13,6 +13,14 @@ namespace StayClose.Game.UI
             return Name(entry.Kind) + "\n" + WeekProgression.WeekLabel(entry.Week) + " · " + GameTime(entry.GameHour) + "   |   " + RealTime(entry.SavedAtUtcTicks);
         }
 
+        // the death screen names the checkpoint and when it was made in the real world
+        public static string DescribeWithDate(SaveEntry entry)
+        {
+            string saved = entry.SavedAtUtcTicks <= 0 || entry.SavedAtUtcTicks > DateTime.MaxValue.Ticks ? "čas uloženia neznámy"
+                : "Uložené " + new DateTime(entry.SavedAtUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("d. M. yyyy 'o' HH:mm");
+            return Name(entry.Kind) + ", " + WeekProgression.WeekLabel(entry.Week) + ", " + GameTime(entry.GameHour) + "\n" + saved;
+        }
+
         public static string LoadWarning(SaveEntry entry)
         {
             double minutes = Math.Max(0, (DateTime.UtcNow.Ticks - entry.SavedAtUtcTicks)
@@ -35,7 +43,7 @@ namespace StayClose.Game.UI
             if (kind == SaveKind.RavineEntrance) return "Roklina - vstup na kmeň";
             if (kind == SaveKind.RavineMidpoint) return "Roklina - stred kmeňa";
             if (kind == SaveKind.RavineTakeoff) return "Roklina - odraz";
-            if (kind == SaveKind.Morning) return "Uloženie pri brlohu";
+            if (kind == SaveKind.Morning) return "Ráno v brlohu";
             if (kind == SaveKind.HunterCabin) return "Pri chatke poľovníka";
             if (kind == SaveKind.LootTheft) return "Začiatok krádeže úlovku";
             if (kind == SaveKind.LootFirstPortion) return "Koniec krádeže 1. porcie úlovku";

@@ -298,6 +298,9 @@ namespace StayClose.Game.Story
         {
             if (ShowsCubCarryTip)
                 TryCompleteEvent(CubCarryTipCompleted, "Presunula si predmet do papule mláďaťa.");
+            // the player already knows it, so the tip never appears later
+            else if (!completedEvents.Contains(CubCarryTipShown))
+                TryCompleteEvent(CubCarryTipCompleted);
         }
 
         private void UpdateScentHint(WeekTask task)
@@ -467,13 +470,10 @@ namespace StayClose.Game.Story
         internal string CubCallRangeHint => cub != null ? cub.CallRangeHint : null;
 
         internal bool IsFirstHuntActive => !HidesObjective && CurrentObjective?.Id == FirstHuntTask;
-        internal bool ShowsHuntHideTip => completedObjectives.Contains(FirstHuntTask)
-            && !completedEvents.Contains(HuntHideStep);
-
+        // the hunt steps only count during the first hunt, after a catch the grass step is not offered again
         internal bool RecordHuntStep(string step)
         {
-            bool canRecordTip = step == HuntHideStep && ShowsHuntHideTip && !HidesObjective;
-            if ((!IsFirstHuntActive && !canRecordTip) || !completedEvents.Add(step)) return false;
+            if (!IsFirstHuntActive || !completedEvents.Add(step)) return false;
             ProgressChanged?.Invoke();
             return true;
         }

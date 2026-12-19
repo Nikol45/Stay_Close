@@ -298,15 +298,22 @@ namespace StayClose.Game.Player
             // save the cursor state so it can be restored after retrying
             cursorLockBeforeDeath = Cursor.lockState;
             cursorVisibleBeforeDeath = Cursor.visible;
+            DeathScreen deathScreen = gameController != null ? gameController.DeathScreen : null;
+            if (deathScreen == null) yield break;
+
+            timeScaleBeforeDeath = Time.timeScale > 0f ? Time.timeScale : 1f;
+            Time.timeScale = 0f;
+            SaveEntry checkpoint = saveManager != null ? saveManager.GetCheckpointEntry() : null;
+            // only the morning checkpoint in the den asks, the later ones (cabin, theft, ravine) load right away
+            if (checkpoint != null && checkpoint.Kind != SaveKind.Morning)
+            {
+                TriggerRespawn();
+                yield break;
+            }
+
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            DeathScreen deathScreen = gameController != null ? gameController.DeathScreen : null;
-            if (deathScreen != null)
-            {
-                timeScaleBeforeDeath = Time.timeScale > 0f ? Time.timeScale : 1f;
-                Time.timeScale = 0f;
-                deathScreen.ShowDeathMenu(saveManager != null ? saveManager.GetCheckpointEntry() : null, this);
-            }
+            deathScreen.ShowDeathMenu(checkpoint, this);
         }
 
         internal void DieInRavine()

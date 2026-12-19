@@ -438,7 +438,7 @@ namespace StayClose.Game.Story
         // Called after the mother wakes up in the storm night: lightning, thunder and the falling tree.
         internal void StrikeRavineTree()
         {
-            if (!IsLookingForTree) return;
+            if (!IsLookingForTree || bridge == null || bridge.TrailEntry == null) return;
             RefillStats();
             StopStrike();
             strike = StartCoroutine(Strike());

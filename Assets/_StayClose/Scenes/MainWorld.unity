@@ -5729,7 +5729,6 @@ MonoBehaviour:
   songVolume: 0.8
   cubTurnPoint: {fileID: 880100061}
   cubFarewellAngle: 15
-  cubFarewellDistance: 0.6
   cubReturnPoint: {fileID: 880100063}
 --- !u!114 &880100035 stripped
 MonoBehaviour:

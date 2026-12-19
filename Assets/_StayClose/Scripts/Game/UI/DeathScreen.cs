@@ -51,7 +51,10 @@ namespace StayClose.Game.UI
         {
             FailureMenuReady = false;
             title.text = heading;
-            checkpoint.text = entry != null ? SaveEntryText.Describe(entry) : "Nie je dostupné platné uloženie.";
+            checkpoint.text = entry != null ? SaveEntryText.DescribeWithDate(entry) : "Nie je dostupné platné uloženie.";
+            Text restartLabel = restartButton.GetComponentInChildren<Text>(true);
+            if (restartLabel != null)
+                restartLabel.text = entry == null || entry.Kind == SaveKind.Morning ? "Vrátiť sa do rána" : "Načítať uloženie";
             message.text = error;
             restartButton.interactable = menuButton.interactable = interactable;
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);

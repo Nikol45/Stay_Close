@@ -10,7 +10,7 @@ namespace StayClose.Game.UI
     [DisallowMultipleComponent, DefaultExecutionOrder(100)]
     public class TutorialController : MonoBehaviour
     {
-        private const int BaseHintCount = 9;
+        private const int BaseHintCount = 8;
         private const int EatHintIndex = BaseHintCount;
         private const int DropHintIndex = BaseHintCount + 1;
 
@@ -38,10 +38,11 @@ namespace StayClose.Game.UI
         private StayClose.Game.Data.ItemData selectedDefinition;
         private bool subscribed;
         private string displayed;
+        private RectTransform grassNote;
 
         private bool HasCompleteUI()
         {
-            if (root == null || group == null || itemGroup == null) return false;
+            if (root == null || group == null || itemGroup == null || grassNote == null) return false;
             for (int i = 0; i < rows.Length; i++)
                 if (rows[i] == null || keySlots[i] == null || descriptions[i] == null) return false;
             return true;
@@ -90,8 +91,35 @@ namespace StayClose.Game.UI
             SetShortcut(DropHintIndex, "G");
             descriptions[DropHintIndex].text = "Položiť";
             rows[DropHintIndex].anchoredPosition = Vector2.zero;
+            CreateGrassNote();
             RefreshSelection(false);
             Subscribe();
+        }
+
+        // while aiming, a short sentence above the keys explains hiding in tall grass
+        private void CreateGrassNote()
+        {
+            grassNote = new GameObject("GrassNote", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            grassNote.SetParent(root, false);
+            grassNote.anchorMin = grassNote.anchorMax = grassNote.pivot = new Vector2(1, 0);
+            grassNote.anchoredPosition = new Vector2(0, 76);
+            grassNote.sizeDelta = new Vector2(540, 28);
+            var layout = grassNote.GetComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleRight;
+            layout.spacing = 6f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+            AddNoteText("Vo vysokej tráve drž");
+            ControlIcons.CreateShortcut(grassNote, "Ctrl", 20f, panel.UIFont);
+            AddNoteText("a korisť ťa neuvidí.");
+            grassNote.gameObject.SetActive(false);
+        }
+
+        private void AddNoteText(string text)
+        {
+            Text label = Label(grassNote, "Text", Vector2.zero, new Vector2(0, 28), 16, panel.UIFont);
+            label.text = text;
+            label.alignment = TextAnchor.MiddleLeft;
         }
 
         private void CreateHint(int index, Transform parent)
@@ -173,9 +201,10 @@ namespace StayClose.Game.UI
             bool aiming = hunt != null && hunt.IsAiming();
             bool canUseItems = inventory.CanUseItems();
             string content = aiming ? "MouseRight|Lovecký skok\nMouseWheel|Vzdialenosť"
-                : canUseItems ? "W A S D|Pohyb\nMouseMove|Rozhliadanie\nShift|Beh\nCtrl|Zakrádanie\nE|Interakcia\nSpace|Skok\nTab|Inventár\nMouseRight|Lovecký skok\nX|Pohľad dozadu"
+                : canUseItems ? "W A S D|Pohyb\nSpace|Skok\nShift|Beh\nCtrl|Zakrádanie\nMouseRight|Lovecký skok\nTab|Inventár\nE|Interakcia\nX|Pohľad dozadu"
                 : string.Empty;
             SetContent(content, aiming);
+            if (grassNote.gameObject.activeSelf != aiming) grassNote.gameObject.SetActive(aiming);
             float fade = Time.deltaTime / Mathf.Max(0.01f, fadeDuration);
             group.alpha = Mathf.MoveTowards(group.alpha, string.IsNullOrEmpty(content) ? 0 : 1, fade);
             // eat and drop work only while the bar is enlarged, so their hints show only then
@@ -190,6 +219,8 @@ namespace StayClose.Game.UI
             if (string.IsNullOrEmpty(content) || content == displayed) return;
             displayed = content;
             string[] lines = content.Split('\n');
+            // the keys are split evenly into two columns, the left one gets the extra row
+            int leftCount = (lines.Length + 1) / 2;
             for (int i = 0; i < BaseHintCount; i++)
             {
                 rows[i].gameObject.SetActive(i < lines.Length);
@@ -197,9 +228,9 @@ namespace StayClose.Game.UI
                 string[] parts = lines[i].Split('|');
                 SetShortcut(i, parts[0]);
                 descriptions[i].text = parts[1];
-                int row = aiming || i < 5 ? i : i - 5;
-                int rowCount = aiming ? lines.Length : 5;
-                float x = !aiming && i < 5 ? -columnSpacing : 0;
+                int row = aiming || i < leftCount ? i : i - leftCount;
+                int rowCount = aiming ? lines.Length : leftCount;
+                float x = !aiming && i < leftCount ? -columnSpacing : 0;
                 rows[i].anchoredPosition = new Vector2(x, (rowCount - 1 - row) * 32);
             }
         }

@@ -15,6 +15,8 @@ namespace StayClose.Game.Story
     public class EndingSequence : MonoBehaviour
     {
         private static readonly Vector3 CubFaceHeight = Vector3.up * 0.27f;
+        // how far from the middle of the mother's body the cub stops, in metres
+        private const float CubFarewellDistance = 0.7f;
         private static readonly Quaternion LyingTilt = Quaternion.AngleAxis(-30f, Vector3.forward);
         private const float CubStepsAfterImpact = 0.5f;
 
@@ -39,8 +41,6 @@ namespace StayClose.Game.Story
         [SerializeField, FormerlySerializedAs("cubRunPoint")] private Transform cubTurnPoint;
         [Tooltip("Where the cub stops by the mother: degrees to the right of the way she walked.")]
         [SerializeField, Range(0f, 90f)] private float cubFarewellAngle = 30f;
-        [Tooltip("How far from the middle of the mother's body the cub stops, in metres.")]
-        [SerializeField, Min(0.3f)] private float cubFarewellDistance = 0.9f;
 
         [Header("Death")]
         [Tooltip("Seconds of blending from the last steps into the FoxDeath clip.")]
@@ -439,7 +439,7 @@ namespace StayClose.Game.Story
         private Vector3 FarewellSpot(Transform mother)
         {
             Vector3 forward = Vector3.ProjectOnPlane(mother.forward, Vector3.up).normalized;
-            return mother.position + Quaternion.AngleAxis(cubFarewellAngle, Vector3.up) * forward * cubFarewellDistance;
+            return mother.position + Quaternion.AngleAxis(cubFarewellAngle, Vector3.up) * forward * CubFarewellDistance;
         }
 
         private static float FlatDistance(Vector3 a, Vector3 b) => Vector3.ProjectOnPlane(a - b, Vector3.up).magnitude;

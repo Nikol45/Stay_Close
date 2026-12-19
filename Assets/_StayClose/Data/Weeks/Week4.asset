@@ -28,7 +28,7 @@ MonoBehaviour:
     goal: 0
   - id: Week4_ReachGorge
     title: "N\u00e1jdi spadnut\u00fd strom"
-    description: "Cho\u010F s ml\xE1\u010Fa\u0165om k stromu, do ktor\xE9ho udrel blesk.\n?Kompas ti uk\xE1\u017Ee cestu a blesk do neho ob\u010Das udrie znova."
+    description: "Cho\u010F s ml\xE1\u010Fa\u0165om k stromu, do ktor\xE9ho udrel blesk.\n?Kompas ti uk\xE1\u017Ee cestu."
     goal: 0
   - id: Week4_CrossLog
     title: "Preve\u010f ml\u00e1\u010fa cez roklinu"

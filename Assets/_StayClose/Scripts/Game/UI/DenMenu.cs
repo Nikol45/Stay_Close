@@ -60,6 +60,8 @@ namespace StayClose.Game.UI
         private readonly List<RaycastResult> hoverHits = new();
         private PointerEventData hoverPointer;
         private bool usingUpgradeCursor;
+        private RectTransform upgradeName;
+        private Text upgradeNameText;
         private static readonly Color UpgradeReady = new Color(0.47f, 0.81f, 0.53f);
         private static readonly Color UpgradeBorder = new Color(0.59f, 0.69f, 0.62f, 0.38f);
         private float messageUntil;
@@ -369,10 +371,42 @@ namespace StayClose.Game.UI
                 DenUpgradeType.CooledStorage => "Jedlo v zásobách vydrží dvakrát dlhšie a ostane aj po spánku.",
                 _ => recipe.Description
             };
+            ShowUpgradeName(recipe, index);
             bool showCursor = recipe != null && upgradeCursor != null;
             if (usingUpgradeCursor == showCursor) return;
             usingUpgradeCursor = showCursor;
             Cursor.SetCursor(showCursor ? upgradeCursor : null, showCursor ? new Vector2(9, 3) : Vector2.zero, CursorMode.Auto);
+        }
+
+        // a small popover with the upgrade's name above its icon, so the player knows which one the quest wants
+        private void ShowUpgradeName(UpgradeData recipe, int index)
+        {
+            if (recipe == null)
+            {
+                if (upgradeName != null) upgradeName.gameObject.SetActive(false);
+                return;
+            }
+
+            if (upgradeName == null)
+            {
+                upgradeName = UIFactory.Box("UpgradeName", supplies.transform, Vector2.zero, Vector2.zero, UIFactory.WindowColor, false);
+                upgradeName.pivot = new Vector2(0.5f, 0f);
+                UIFactory.Border(upgradeName, UIFactory.MutedTextColor, 1f);
+                upgradeNameText = UIFactory.Label(upgradeName, upgradeHint.font, string.Empty, Vector2.zero, Vector2.zero, 17,
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                upgradeNameText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            }
+
+            if (upgradeNameText.text != recipe.DisplayName)
+            {
+                upgradeNameText.text = recipe.DisplayName;
+                var size = new Vector2(Mathf.Ceil(upgradeNameText.preferredWidth) + 20f, 30f);
+                upgradeName.sizeDelta = upgradeNameText.rectTransform.sizeDelta = size;
+            }
+            RectTransform icon = upgradeRows[index].icon.rectTransform;
+            upgradeName.position = icon.TransformPoint(new Vector3(icon.rect.center.x, icon.rect.yMax + 6f, 0f));
+            upgradeName.SetAsLastSibling();
+            upgradeName.gameObject.SetActive(true);
         }
 
         private void OnDisable()
