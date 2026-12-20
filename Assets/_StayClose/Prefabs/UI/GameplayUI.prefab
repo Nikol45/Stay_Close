@@ -41350,7 +41350,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "Program\xE1tori"
+  m_Text: "Programovanie"
 --- !u!1 &7400000005020
 GameObject:
   m_ObjectHideFlags: 0
@@ -41508,7 +41508,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "Dizajn sveta"
+  m_Text: "Modely prostredia a dizajn sveta"
 --- !u!1 &7400000005028
 GameObject:
   m_ObjectHideFlags: 0
@@ -41745,7 +41745,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "Modely a anim\xE1cie"
+  m_Text: "Modely post\xE1v a anim\xE1cie"
 --- !u!1 &7400000005040
 GameObject:
   m_ObjectHideFlags: 0
