@@ -26,6 +26,8 @@ namespace StayClose.Game.Story
         private const float EveningDarkness = 0.7f;
         private const float StormBuildUpDelay = 2f;
         private const float StormBuildUpDuration = 14f;
+        private const float FirstLightningDelay = 1f;
+        private const float SecondLightningDelay = 10f;
         private const float LightningInterval = 30f;
         private static readonly Vector3 TheftArrival = new Vector3(112.5f, 30.7f, 84.3f);
         internal const string ReturnToDen = "Week4_ReturnToDen";
@@ -449,12 +451,15 @@ namespace StayClose.Game.Story
         private IEnumerator Strike()
         {
             Vector3 tree = bridge.TrailEntry.position;
+            // the first bolt comes a second after waking, the second one ten seconds later
+            yield return new WaitForSeconds(FirstLightningDelay);
+            float firstStrike = Time.time;
             yield return StrikeLightning(tree);
             // the tree starts falling one second before the thunder ends
             yield return new WaitForSeconds(thunderStrike != null ? Mathf.Max(0f, thunderStrike.length - 1f) : 0f);
             treeFallAudio = AudioController.PlayAt(treeFall, tree, 1f, 500f, 1f, 120f);
 
-            yield return new WaitForSeconds(LightningInterval);
+            yield return new WaitForSeconds(Mathf.Max(0f, firstStrike + SecondLightningDelay - Time.time));
             while (IsLookingForTree)
             {
                 yield return StrikeLightning(tree);
