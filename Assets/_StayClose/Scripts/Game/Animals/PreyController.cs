@@ -18,6 +18,7 @@ namespace StayClose.Game.Animals
         [Header("Species Settings")]
         [Tooltip("Movement, sight and hearing are set in the assigned PreyData asset.")]
         [SerializeField] private PreyData data;
+        [SerializeField] private bool reactsToCub;
         internal PreyData Data => data;
 
         [Header("Audio")]
@@ -433,12 +434,15 @@ namespace StayClose.Game.Animals
                 if (playerBody == null) player.TryGetComponent(out playerBody);
             }
 
-            if (!IsActive(cub))
+            if (reactsToCub)
             {
-                cub = FindUniqueTagged(SceneReferences.CubTag, false, ref cubIssue);
-                cubBody = null;
+                if (!IsActive(cub))
+                {
+                    cub = FindUniqueTagged(SceneReferences.CubTag, false, ref cubIssue);
+                    cubBody = null;
+                }
+                if (cub != null && cubBody == null) cub.TryGetComponent(out cubBody);
             }
-            if (cub != null && cubBody == null) cub.TryGetComponent(out cubBody);
 
             // only burrow prey depend on MouseBurrow tags or objects
             if (data.EscapeMode != PreyEscapeMode.Burrow)

@@ -497,6 +497,7 @@ namespace StayClose.Game.Den
             if (checkpoint && checkpointWakePose != null)
                 playerController.Teleport(checkpointWakePose.position, checkpointWakePose.rotation);
             if (!playerAnimation.EnterSleepingPose()) return;
+            if (checkpoint) stormJourney?.PrepareRavineTreeStrike();
             PutCubToBed();
             isSleeping = true;
             isWaking = true;

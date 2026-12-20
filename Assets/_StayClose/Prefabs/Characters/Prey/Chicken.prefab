@@ -105,6 +105,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: e63b671ba99e4e23b968cf1f5878fa09, type: 3}
     - {fileID: 8300000, guid: 37c58686be2a4d0d86001c3c53e416fc, type: 3}
   data: {fileID: 11400000, guid: 42e1a1df74e439a4793381ca38ffe3a2, type: 2}
+  reactsToCub: 1
   fallbackFleeDistance: 4
   threatAvoidanceRadius: 1.5
   modelYawOffset: 0

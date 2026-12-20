@@ -26,7 +26,7 @@ namespace StayClose.Game.Story
         private const float EveningDarkness = 0.7f;
         private const float StormBuildUpDelay = 2f;
         private const float StormBuildUpDuration = 14f;
-        private const float FirstLightningDelay = 1f;
+        private const float FirstLightningDelay = 2f;
         private const float SecondLightningDelay = 10f;
         private const float LightningInterval = 30f;
         private static readonly Vector3 TheftArrival = new Vector3(112.5f, 30.7f, 84.3f);
@@ -55,6 +55,7 @@ namespace StayClose.Game.Story
         private HunterController hunter;
         private Coroutine strike;
         private AudioSource thunderAudio, treeFallAudio;
+        private bool treeFallPending;
         private float stormTime;
         private float eveningTime;
         private Coroutine theftReturn;
@@ -249,6 +250,7 @@ namespace StayClose.Game.Story
         {
             CancelTheftReturn(clearFade: false);
             StopStrike();
+            treeFallPending = false;
             theftDeparture = null;
             eveningTime = Mathf.Clamp(data?.eveningTime ?? 0f, 0f, EveningDuration);
             stormTime = Mathf.Clamp(data?.stormTime ?? 0f, 0f, StormBuildUpDelay + StormBuildUpDuration);
@@ -428,6 +430,7 @@ namespace StayClose.Game.Story
         internal void WakeDuringStorm()
         {
             story.CompleteObjective(ReturnToDen);
+            treeFallPending = true;
             story.TryCompleteEvent(Sheltered);
             story.CompleteObjective(Shelter);
             RefillStats();
@@ -439,24 +442,33 @@ namespace StayClose.Game.Story
             if (cub != null) cub.GetStats().RefillStats();
         }
 
+        internal void PrepareRavineTreeStrike()
+        {
+            if (!IsLookingForTree || bridge == null || bridge.TrailEntry == null) return;
+            treeFallPending = true;
+            RefreshBridgeAccess();
+        }
+
         // Called after the mother wakes up in the storm night: lightning, thunder and the falling tree.
         internal void StrikeRavineTree()
         {
             if (!IsLookingForTree || bridge == null || bridge.TrailEntry == null) return;
             RefillStats();
             StopStrike();
+            PrepareRavineTreeStrike();
             strike = StartCoroutine(Strike());
         }
 
         private IEnumerator Strike()
         {
             Vector3 tree = bridge.TrailEntry.position;
-            // the first bolt comes a second after waking, the second one ten seconds later
             yield return new WaitForSeconds(FirstLightningDelay);
             float firstStrike = Time.time;
             yield return StrikeLightning(tree);
             // the tree starts falling one second before the thunder ends
             yield return new WaitForSeconds(thunderStrike != null ? Mathf.Max(0f, thunderStrike.length - 1f) : 0f);
+            treeFallPending = false;
+            RefreshBridgeAccess();
             treeFallAudio = AudioController.PlayAt(treeFall, tree, 1f, 500f, 1f, 120f);
 
             yield return new WaitForSeconds(Mathf.Max(0f, firstStrike + SecondLightningDelay - Time.time));
@@ -494,7 +506,7 @@ namespace StayClose.Game.Story
                 lighting.SetEvening(0f);
             }
             if (night) CancelTheftReturn();
-            bridge.SetStoryAccess(night, night && story.IsEventCompleted(ReachedGorge));
+            RefreshBridgeAccess();
             if (night)
                 lighting.SetStorm(1f, true);
             else if (!CanShelter)
@@ -503,6 +515,12 @@ namespace StayClose.Game.Story
                 lighting.ClearStorm();
                 StopStrike();
             }
+        }
+
+        private void RefreshBridgeAccess()
+        {
+            bool reachedGorge = IsNight && story.IsEventCompleted(ReachedGorge);
+            bridge.SetStoryAccess(IsNight && (!treeFallPending || reachedGorge), reachedGorge);
         }
 
         internal static void RestoreRavineProgress(HashSet<string> events, HashSet<string> objectives)

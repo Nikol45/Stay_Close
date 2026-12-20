@@ -19,13 +19,13 @@ namespace StayClose.Game.Cub
 
         [SerializeField, Min(0f)] private float cooldown = 40f;
         [Tooltip("The nearest tree the cub can hide behind, measured from the mother.")]
-        [SerializeField, Min(1f)] private float minHideDistance = 10f;
+        [SerializeField, Min(1f)] private float minHideDistance = 3f;
         [Tooltip("The farthest tree the cub can hide behind, measured from the mother.")]
-        [SerializeField, Min(1f)] private float maxHideDistance = 20f;
+        [SerializeField, Min(1f)] private float maxHideDistance = 12f;
         [Tooltip("Degrees of aim one metre of extra distance is worth, so a farther tree wins unless a nearer one is aimed at.")]
         [SerializeField, HideInInspector, Min(0f)] private float farTreePreference = 1.5f;
         [Tooltip("Half angle of the cone around the camera view where trees are searched.")]
-        [SerializeField, HideInInspector, Range(5f, 90f)] private float aimAngle = 20f;
+        [SerializeField, HideInInspector, Range(5f, 90f)] private float aimAngle = 25f;
         [Tooltip("Longest way the cub runs to the tree, so it does not take a big detour.")]
         [SerializeField, HideInInspector, Min(1f)] private float maxRouteLength = 30f;
 
