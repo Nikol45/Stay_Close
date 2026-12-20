@@ -1,5 +1,3 @@
-// riadi priebeh hry, pauzu a navrat do menu
-
 using StayClose.Game.Save;
 using StayClose.Game.UI;
 using StayClose.Game.Player;

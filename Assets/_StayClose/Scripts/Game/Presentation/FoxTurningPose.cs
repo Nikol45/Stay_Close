@@ -6,9 +6,9 @@ namespace StayClose.Game.Presentation
     [DefaultExecutionOrder(100), DisallowMultipleComponent]
     public sealed class FoxTurningPose : MonoBehaviour
     {
-        [SerializeField, Range(0f, 75f)] private float headLimit = 60f;
-        [SerializeField, Range(0f, 15f)] private float spineLimit = 8f;
-        [SerializeField, Range(0f, 10f)] private float bankLimit = 6f;
+        [SerializeField, HideInInspector, Range(0f, 75f)] private float headLimit = 60f;
+        [SerializeField, HideInInspector, Range(0f, 15f)] private float spineLimit = 8f;
+        [SerializeField, HideInInspector, Range(0f, 10f)] private float bankLimit = 6f;
         private PlayerController player;
         private ActorAnimation animationState;
         private Transform head, chest, pelvis;

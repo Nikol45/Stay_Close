@@ -10,16 +10,16 @@ namespace StayClose.Game.Presentation
         [SerializeField] private ActorAnimation actorAnimation;
         [SerializeField] private Transform visualRig;
         [SerializeField] private Transform[] paws;
-        [SerializeField, Min(0f)] private float maxPawLift = 0.22f;
-        [SerializeField, Min(0f)] private float maxBodyRaise = 0.07f;
-        [SerializeField, Min(0f)] private float maxBodyLower = 0.25f;
-        [SerializeField, Range(0f, 45f)] private float maxBodyTilt = 26f;
-        [SerializeField, Min(0f)] private float bodyResponse = 12f;
-        [SerializeField, Min(0.01f)] private float bodyHeightSpeed = 0.55f;
-        [SerializeField, Min(1f)] private float bodyTiltSpeed = 90f;
-        [SerializeField, Range(0f, 45f)] private float uphillPoseStart = 22f;
-        [SerializeField, Range(0f, 30f)] private float uphillPitchLimit = 20f;
-        [SerializeField, Min(0f)] private float uphillCrouch = 0.07f;
+        [SerializeField, HideInInspector, Min(0f)] private float maxPawLift = 0.22f;
+        [SerializeField, HideInInspector, Min(0f)] private float maxBodyRaise = 0.07f;
+        [SerializeField, HideInInspector, Min(0f)] private float maxBodyLower = 0.25f;
+        [SerializeField, HideInInspector, Range(0f, 45f)] private float maxBodyTilt = 26f;
+        [SerializeField, HideInInspector, Min(0f)] private float bodyResponse = 12f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float bodyHeightSpeed = 0.55f;
+        [SerializeField, HideInInspector, Min(1f)] private float bodyTiltSpeed = 90f;
+        [SerializeField, HideInInspector, Range(0f, 45f)] private float uphillPoseStart = 22f;
+        [SerializeField, HideInInspector, Range(0f, 30f)] private float uphillPitchLimit = 20f;
+        [SerializeField, HideInInspector, Min(0f)] private float uphillCrouch = 0.07f;
 
         private Quaternion poseRotation;
         private Vector3 posePosition;

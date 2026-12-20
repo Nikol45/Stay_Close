@@ -21,12 +21,12 @@ namespace StayClose.Game.Den
         // reference to the BoxCollider that defines the sleep zone within the den
         [SerializeField] private BoxCollider sleepZone;
         [SerializeField] private BoxCollider entranceTarget;
-        [SerializeField, Min(0.1f)] private float sleepStatsDuration = 2.5f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float sleepStatsDuration = 2.5f;
         [Tooltip("Freshness share that food left over in a cooled storage loses overnight, 0.9 becomes 0.4.")]
         [SerializeField, Range(0f, 1f)] private float cooledNightFreshnessLoss = 0.5f;
         [Tooltip("Seconds the mother waits for the cub to walk to its place before she lies down anyway.")]
         [SerializeField] private Transform checkpointWakePose;
-        [SerializeField, Min(0.1f)] private float wakeCameraDuration = 1.6f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float wakeCameraDuration = 1.6f;
         internal Transform CheckpointWakePose => checkpointWakePose;
         internal Vector3 EntrancePosition => entranceTarget != null ? entranceTarget.bounds.center : transform.position;
         private ItemContainer storage;
@@ -253,8 +253,7 @@ namespace StayClose.Game.Den
             return string.Join("\n", problems);
         }
 
-        // After the theft the family may sleep hungry when there is nothing to eat.
-        // Meat the mother carries is eaten first, or given to the cub when it is the cub's portion.
+        // After the theft, serve the carried meat first and allow sleep when no food remains.
         private string GetShelterProblem()
         {
             bool carriesPortion = inventory != null && inventory.GetContainer().GetItems().Exists(item =>
@@ -607,7 +606,7 @@ namespace StayClose.Game.Den
             return count;
         }
 
-        // "Zajac sa ráta za 2 jedlá." for the bigger catches that count toward the objective.
+        // Explain why a large catch counts as two meals.
         internal string GetMealValueNote()
         {
             List<ItemInstance> foodForQuest = GetStoredFood();

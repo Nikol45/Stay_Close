@@ -1,5 +1,3 @@
-// koordinuje príbehové udalosti a sekvencie
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -34,6 +32,12 @@ namespace StayClose.Game.Story
         internal const string HuntHideStep = "GuideHuntHideInGrass";
         internal const string FeedCubTask = "Week2_FeedCub";
         internal const string FeedCubHuntStep = "Week2_FeedCub_Hunted";
+        internal const string CollectMaterialsTask = "Week2_CollectMaterials";
+        private const string MaterialScentDone = "Week2_MaterialScentDone";
+        private const string MaterialCompassShown = "Week2_MaterialCompassShown";
+        private const string MaterialMeadowFound = "Week2_MaterialMeadowFound";
+        private const float MaterialScentPickupWindow = 5f;
+        private const float MaterialCompassDelay = 60f;
         internal const string UpgradeDenTask = "Week2_UpgradeDen";
         private const string CubCarryTipShown = "DenCubCarryTipShown";
         private const string CubCarryTipCompleted = "DenCubCarryTipCompleted";
@@ -89,7 +93,12 @@ namespace StayClose.Game.Story
         private readonly WeekTask coopEscapeObjective = new("CoopEscape", "Prejdi cez bráničku, keď si sa tam bugol.");
         private bool coopEscapeActive;
         private float timeOverloadedDuringDenQuest;
+        private float timeWithoutQuestGrass;
+        private float materialScentAt = float.NegativeInfinity;
         internal WeekTask HudObjective => coopEscapeActive ? coopEscapeObjective : CurrentObjective;
+        internal bool MaterialScentHintDone => completedEvents.Contains(MaterialScentDone);
+        internal bool ShowsMaterialCompass => completedEvents.Contains(MaterialCompassShown);
+        internal bool MaterialCompassHintDone => completedEvents.Contains(MaterialMeadowFound);
         internal bool ShowsCubCarryTip => completedEvents.Contains(CubCarryTipShown)
             && !completedEvents.Contains(CubCarryTipCompleted) && IsDenUpgradeTask(CurrentObjective);
         private static bool IsDenUpgradeTask(WeekTask task)
@@ -261,6 +270,7 @@ namespace StayClose.Game.Story
             WeekTask task = CurrentObjective;
             UpdateStockObjective(task);
             UpdateCubCarryTip(task);
+            UpdateMaterialCompassHint(task);
             if (task?.Id == CabinTask && CubIsFollowing)
                 completedEvents.Add(CabinCallStep);
             if (task?.Id == HunterLoot.StealObjectiveId && IsNearHunterLoot)
@@ -279,6 +289,43 @@ namespace StayClose.Game.Story
 
         private bool IsNearHunterLoot => hunterLoot != null && playerMovement != null
             && Vector3.Distance(hunterLoot.transform.position, playerMovement.transform.position) < TheftArrivalDistance;
+
+        private void UpdateMaterialCompassHint(WeekTask task)
+        {
+            if (task?.Id != CollectMaterialsTask || HidesObjective || ShowsMaterialCompass || MaterialCompassHintDone)
+                return;
+
+            timeWithoutQuestGrass += Time.deltaTime;
+            if (timeWithoutQuestGrass <= MaterialCompassDelay) return;
+
+            ItemData grass = playerInventory?.Config?.FindItem("DryGrass");
+            if (grass != null && denUpgrades != null && denUpgrades.CountCollected(task.DenUpgrade, grass) > 0)
+                completedEvents.Add(MaterialMeadowFound);
+            else
+                completedEvents.Add(MaterialCompassShown);
+        }
+
+        internal void ReportMaterialScentUsed()
+        {
+            if (CurrentObjective?.Id == CollectMaterialsTask && !HidesObjective)
+                materialScentAt = Time.time;
+        }
+
+        internal void ReportQuestPickup(ItemData item)
+        {
+            if (item == null || item.Type != ItemType.Material || CurrentObjective?.Id != CollectMaterialsTask) return;
+
+            if (Time.time - materialScentAt <= MaterialScentPickupWindow)
+                completedEvents.Add(MaterialScentDone);
+            if (item.Id == "DryGrass")
+                completedEvents.Add(MaterialMeadowFound);
+        }
+
+        internal void ReportMaterialMeadowReached()
+        {
+            if (CurrentObjective?.Id == CollectMaterialsTask && ShowsMaterialCompass)
+                completedEvents.Add(MaterialMeadowFound);
+        }
 
         private void UpdateCubCarryTip(WeekTask task)
         {
@@ -356,8 +403,7 @@ namespace StayClose.Game.Story
                 TaskGoal.Scent => playerScent != null && playerScent.IsScentActive,
                 TaskGoal.CollectDenMaterials => denUpgrades != null
                     && (denUpgrades.HasMaterialsFor(task.DenUpgrade) || denUpgrades.IsBuilt(task.DenUpgrade)),
-                // any built upgrade counts, also after loading a save made before the task was checked;
-                // while the step and remark are shown, FinishUpgradeTask completes it
+                // Count upgrades that were already built, including ones from an older checkpoint.
                 TaskGoal.BuildDenUpgrade => upgradeFinish == null && denUpgrades != null && denUpgrades.HasAnyBuilt,
                 _ => false
             };
@@ -405,8 +451,7 @@ namespace StayClose.Game.Story
             CompleteGoal(TaskGoal.CubDrink);
         }
 
-        // Any finished upgrade completes the task. The step is checked first, a different upgrade
-        // then gets a remark for a few seconds, and only after it the whole task is checked.
+        // Show the checked step and any alternate upgrade message before completing the task.
         private const float UpgradeStepShowTime = 1.2f;
         private const float UpgradeRemarkShowTime = 4f;
         internal bool UpgradeStepDone { get; private set; }
@@ -557,6 +602,8 @@ namespace StayClose.Game.Story
         {
             coopEscapeActive = false;
             timeOverloadedDuringDenQuest = 0f;
+            timeWithoutQuestGrass = 0f;
+            materialScentAt = float.NegativeInfinity;
             if (upgradeFinish != null) StopCoroutine(upgradeFinish);
             upgradeFinish = null;
             UpgradeStepDone = false;

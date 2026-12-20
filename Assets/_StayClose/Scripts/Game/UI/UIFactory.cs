@@ -1,4 +1,3 @@
-// spolocne prvky menu, ktore sa vytvaraju v kode
 using StayClose.Game.Core;
 using UnityEngine;
 using UnityEngine.Events;

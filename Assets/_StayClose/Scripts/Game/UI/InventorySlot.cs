@@ -1,4 +1,4 @@
-// zobrazuje jeden slot maleho HUD, akcie predmetov patria do velkeho inventara
+// Displays a small HUD slot, while the larger inventory window handles item actions.
 
 using StayClose.Game.Inventory;
 using UnityEngine;
@@ -8,16 +8,16 @@ namespace StayClose.Game.UI
 {
     public class InventorySlot : MonoBehaviour
     {
-        [SerializeField] private InventoryPanel panel;
+        [SerializeField, HideInInspector] private InventoryPanel panel;
         [SerializeField] private int slotIndex;
-        [SerializeField] private Image background;
-        [SerializeField] private Image[] borders;
-        [SerializeField] private Text quantityText;
-        [SerializeField] private Text weightText;
-        [SerializeField] private Text itemNameText;
-        [SerializeField] private RectTransform freshnessRoot;
-        [SerializeField] private Image freshnessBackground;
-        [SerializeField] private Image freshnessFill;
+        [SerializeField, HideInInspector] private Image background;
+        [SerializeField, HideInInspector] private Image[] borders;
+        [SerializeField, HideInInspector] private Text quantityText;
+        [SerializeField, HideInInspector] private Text weightText;
+        [SerializeField, HideInInspector] private Text itemNameText;
+        [SerializeField, HideInInspector] private RectTransform freshnessRoot;
+        [SerializeField, HideInInspector] private Image freshnessBackground;
+        [SerializeField, HideInInspector] private Image freshnessFill;
 
         private Image itemIcon;
         private int displayedQuantity = -1;

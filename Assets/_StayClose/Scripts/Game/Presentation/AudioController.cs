@@ -153,8 +153,12 @@ namespace StayClose.Game.Presentation
         }
 
         public void PlayLanding(float strength) => PlayOwn(landing, Mathf.Lerp(0.018f, 0.045f, strength), RandomPitch(0.05f));
-        // the broken half of the hunter's loot hits the ground
-        public void PlayLootFall(Vector3 position) => PlayAt(landing, position, 0.35f, 25f, 0.8f);
+        // The broken half of the hunter's loot lands with two layered thumps, much louder than the fox.
+        public void PlayLootFall(Vector3 position)
+        {
+            PlayAt(landing, position, 1f, 50f, 0.75f, 10f);
+            PlayAt(landing, position, 1f, 50f, 0.6f, 10f);
+        }
         public void PlaySniff() => PlayOwn(sniff, 0.14f, RandomPitch(0.04f));
         public void PlayCall(bool follow) => PlayOwn(follow ? callFollow : callWait, 0.34f, RandomPitch(0.03f));
         // The mother falls at the end.

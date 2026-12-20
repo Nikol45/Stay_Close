@@ -1,5 +1,3 @@
-// zvuky okolia podla casu, tyzdna a burky
-
 using System.Collections;
 using UnityEngine;
 using StayClose.Game.Core;
@@ -32,8 +30,8 @@ namespace StayClose.Game.Presentation
 
         [Header("Sova")]
         [SerializeField] private AudioClip owl;
-        [SerializeField] private Vector2 owlInterval = new Vector2(25f, 60f);
-        [SerializeField, Min(0)] private int owlCallsPerNight = 3;
+        [SerializeField, HideInInspector] private Vector2 owlInterval = new Vector2(25f, 60f);
+        [SerializeField, HideInInspector, Min(0)] private int owlCallsPerNight = 3;
 
         [Header("Ťažba dreva v diaľke")]
         [SerializeField] private AudioVariants chainsaw = new AudioVariants();
@@ -42,14 +40,14 @@ namespace StayClose.Game.Presentation
         [SerializeField] private Vector3 loggingPoint = new Vector3(176f, 45f, 81.3f);
         [SerializeField, Range(0f, 1f)] private float loggingVolume = 0.35f;
         [Tooltip("Up to this distance the logging is at full volume, then it fades out until the max distance.")]
-        [SerializeField] private float loggingMinDistance = 35f;
-        [SerializeField] private float loggingMaxDistance = 200f;
+        [SerializeField, HideInInspector] private float loggingMinDistance = 35f;
+        [SerializeField, HideInInspector] private float loggingMaxDistance = 200f;
         [Tooltip("Seconds of play after waking up when a group of chainsaw sounds starts in the 2nd, 3rd and 4th week.")]
         [SerializeField] private float[] week2Logging = { 45f, 120f, 300f };
         [SerializeField] private float[] week3Logging = { 90f, 210f, 330f };
         [SerializeField] private float[] week4Logging = { 45f, 105f, 165f, 225f, 285f };
         [Tooltip("After loading a save the logging stays quiet at least this many seconds.")]
-        [SerializeField, Min(0f)] private float loggingQuietAfterLoad = 30f;
+        [SerializeField, HideInInspector, Min(0f)] private float loggingQuietAfterLoad = 30f;
 
         private GameClock clock;
         private WeekProgression weeks;

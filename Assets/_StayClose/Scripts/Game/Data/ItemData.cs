@@ -1,5 +1,3 @@
-// definuje vlastnosti typu predmetu
-
 using UnityEngine;
 using StayClose.Game.Core;
 

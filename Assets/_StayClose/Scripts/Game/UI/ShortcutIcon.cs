@@ -1,4 +1,4 @@
-// Nakreslí klávesy a myš podľa zápisu skratky, napríklad "Shift + MouseLeft".
+// Draws shortcuts written as text, such as Shift + MouseLeft.
 using UnityEngine;
 using UnityEngine.UI;
 

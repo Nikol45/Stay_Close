@@ -1,5 +1,3 @@
-// spravuje predmety a nesenu hmotnost hraca
-
 using System;
 using StayClose.Game.Core;
 using StayClose.Game.Interaction;
@@ -18,11 +16,11 @@ namespace StayClose.Game.Inventory
         [SerializeField] private GameConfig gameConfig;
         [SerializeField] private ItemData[] startingItems = Array.Empty<ItemData>();
         [Tooltip("Prirastok nasobku spotreby staminy za 1 kg, pre sprint, skok aj lov.")]
-        [SerializeField, Min(0f)] private float staminaCostPerKg = 0.15f;
-        [SerializeField, Min(1f)] private float maximumStaminaCostMultiplier = 3f;
+        [SerializeField, HideInInspector, Min(0f)] private float staminaCostPerKg = 0.15f;
+        [SerializeField, HideInInspector, Min(1f)] private float maximumStaminaCostMultiplier = 3f;
         [Tooltip("Makka nosnost. Prebytocny naklad sa da niest, ale znizuje maximum staminy.")]
         [SerializeField, Min(0.01f)] private float carryingCapacityKg = 2.5f;
-        [SerializeField, Min(0)] private int selectedSlot;
+        [SerializeField, HideInInspector, Min(0)] private int selectedSlot;
 
         private ItemContainer container;
         private PlayerHunt hunt;
@@ -166,6 +164,7 @@ namespace StayClose.Game.Inventory
             ItemInstance item = worldItem.GetItem();
             if (item == null || item.IsSpoiled() || !container.TryAdd(item)) return false;
             worldItem.RemoveFromWorld();
+            story?.ReportQuestPickup(item.GetDefinition());
             ExpandBar();
             return true;
         }

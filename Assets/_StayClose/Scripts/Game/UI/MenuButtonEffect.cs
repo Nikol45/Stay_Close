@@ -1,5 +1,3 @@
-// zvyraznuje tlacidla menu pri vybere a prejdeni mysou
-
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -11,13 +9,13 @@ namespace StayClose.Game.UI
     public sealed class MenuButtonEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         ISelectHandler, IDeselectHandler
     {
-        [SerializeField] private Image background;
-        [SerializeField] private Text label;
-        [SerializeField, Min(0f)] private float transitionDuration = 0.15f;
+        [SerializeField, HideInInspector] private Image background;
+        [SerializeField, HideInInspector] private Text label;
+        [SerializeField, HideInInspector, Min(0f)] private float transitionDuration = 0.15f;
         [SerializeField] private Color normalText = new Color(0.9f, 0.9f, 0.9f, 1f);
         [SerializeField] private Color highlightedText = Color.white;
-        [SerializeField] private Color disabledText = new Color(0.3f, 0.3f, 0.3f, 1f);
-        [SerializeField] private Color highlightedBackground = new Color(1f, 1f, 1f, 0.1f);
+        [SerializeField] private Color disabledText = new Color(0.6f, 0.6f, 0.6f, 1f);
+        [SerializeField] private Color highlightedBackground = new Color(1f, 1f, 1f, 0.08f);
 
         private Button button;
         private bool hovered;

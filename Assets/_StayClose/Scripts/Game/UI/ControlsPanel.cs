@@ -1,4 +1,3 @@
-// Prehľad skutočného ovládania. Otvára ho menu pauzy, klávesy kreslí ShortcutIcon.
 using StayClose.Game.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,8 +6,8 @@ namespace StayClose.Game.UI
 {
     public class ControlsPanel : MonoBehaviour
     {
-        [SerializeField] private Button closeButton;
-        [SerializeField] private Text helpLabel;
+        [SerializeField, HideInInspector] private Button closeButton;
+        [SerializeField, HideInInspector] private Text helpLabel;
 
         public Button CloseButton => closeButton;
 

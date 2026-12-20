@@ -1,5 +1,3 @@
-// volne obzeranie, pohlad tretej osoby a ochrana kamery pred stenami
-
 using System.Collections;
 using StayClose.Game.Save;
 using StayClose.Game.Animals;
@@ -20,48 +18,48 @@ namespace StayClose.Game.Player
     {
         [Header("Target")]
         [SerializeField, Min(0f)] private float focusHeight = 0.3f;
-        [SerializeField, Min(0f)] private float lookAhead = 0.35f;
+        [SerializeField, HideInInspector, Min(0f)] private float lookAhead = 0.35f;
         [SerializeField, Min(0f)] private float cameraHeight = 0.8f;
 
         [Header("Vertical Look")]
-        [SerializeField, Min(0f)] private float verticalSensitivity = 2f;
-        [SerializeField, Range(-80f, 80f)] private float minPitch = 0f;
+        [SerializeField, HideInInspector, Min(0f)] private float verticalSensitivity = 2f;
+        [SerializeField, Range(-80f, 80f)] private float minPitch = -10f;
         [SerializeField, Range(-80f, 89f)] private float maxPitch = 89f;
 
         [Header("Horizontal Look")]
-        [SerializeField, Min(0f)] private float horizontalSensitivity = 1f;
+        [SerializeField, HideInInspector, Min(0f)] private float horizontalSensitivity = 2f;
 
         [Header("Third Person Framing")]
         [SerializeField, Min(0.1f)] private float distance = 1f;
         [FormerlySerializedAs("movingDistance")]
         [SerializeField, Min(0.1f)] private float closeDistance = 0.65f;
         [FormerlySerializedAs("movingFocusHeight")]
-        [SerializeField, Min(0f)] private float closeFocusHeight = 0.45f;
+        [SerializeField, HideInInspector, Min(0f)] private float closeFocusHeight = 0.45f;
         [FormerlySerializedAs("movingLookAhead")]
-        [SerializeField, Min(0f)] private float closeLookAhead = 0.45f;
+        [SerializeField, HideInInspector, Min(0f)] private float closeLookAhead = 0.45f;
         [FormerlySerializedAs("movingCameraHeight")]
-        [SerializeField, Min(0f)] private float closeCameraHeight = 0.6f;
-        [SerializeField, Min(0f)] private float farHeightOffset = 0.1f;
-        [SerializeField, Min(0f)] private float logExtraDistance = 1.5f;
-        [SerializeField, Min(0.1f)] private float centeredLookDownDistance = 1.15f;
-        [SerializeField, Min(0f)] private float centeredLookDownHeight = 0.25f;
-        [SerializeField, Range(0f, 88f)] private float closeFramingStartPitch = 16f;
-        [SerializeField, Range(1f, 89f)] private float closeFramingFullPitch = 30f;
-        [SerializeField, Min(0f)] private float framingChangeDelay = 0.5f;
-        [SerializeField, Min(0.01f)] private float framingTransitionTime = 0.48f;
+        [SerializeField, HideInInspector, Min(0f)] private float closeCameraHeight = 0.6f;
+        [SerializeField, HideInInspector, Min(0f)] private float farHeightOffset = 0.1f;
+        [SerializeField, HideInInspector, Min(0f)] private float logExtraDistance = 1.5f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float centeredLookDownDistance = 1.15f;
+        [SerializeField, HideInInspector, Min(0f)] private float centeredLookDownHeight = 0.25f;
+        [SerializeField, HideInInspector, Range(0f, 88f)] private float closeFramingStartPitch = 16f;
+        [SerializeField, HideInInspector, Range(1f, 89f)] private float closeFramingFullPitch = 30f;
+        [SerializeField, HideInInspector, Min(0f)] private float framingChangeDelay = 0.5f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float framingTransitionTime = 0.48f;
 
         [Tooltip("Slope grade in percent before the third-person camera starts tilting.")]
-        [SerializeField, Min(0f)] private float terrainTiltStartGrade = 15f;
+        [SerializeField, HideInInspector, Min(0f)] private float terrainTiltStartGrade = 15f;
         [Tooltip("Slope grade in percent at which the camera reaches the configured tilt strength.")]
-        [SerializeField, Min(1f)] private float terrainTiltFullGrade = 35f;
+        [SerializeField, HideInInspector, Min(1f)] private float terrainTiltFullGrade = 35f;
         [Tooltip("Fraction of the terrain pitch applied to the camera.")]
-        [SerializeField, Range(0f, 1f)] private float terrainTiltStrength = 0.5f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float terrainTiltStrength = 0.5f;
 
         [Header("Obstacles")]
         [SerializeField] private LayerMask obstacleMask = ~0;
-        [SerializeField, Min(0.01f)] private float cameraRadius = 0.2f;
-        [SerializeField, Min(0f)] private float collisionPadding = 0.05f;
-        [SerializeField, Min(0.01f)] private float collisionReturnTime = 0.1f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float cameraRadius = 0.2f;
+        [SerializeField, HideInInspector, Min(0f)] private float collisionPadding = 0.05f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float collisionReturnTime = 0.1f;
 
         private Transform target;
         private GroundTilt groundTilt;

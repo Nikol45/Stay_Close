@@ -1,5 +1,3 @@
-// riadi záverečnú sekvenciu a rozlúčku
-
 using System.Collections;
 using StayClose.Game.Core;
 using StayClose.Game.Cub;
@@ -33,23 +31,23 @@ namespace StayClose.Game.Story
         [SerializeField] private AudioClip endingSong;
         [SerializeField, Range(0f, 1f)] private float songVolume = 0.8f;
         [Tooltip("Seconds after the hunter's last shot before the song quietly starts.")]
-        [SerializeField, Min(0f)] private float songDelayAfterShot = 1f;
+        [SerializeField, HideInInspector, Min(0f)] private float songDelayAfterShot = 1f;
         [Tooltip("How long the song slowly fades in.")]
-        [SerializeField, Min(0.1f)] private float songFadeIn = 12f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float songFadeIn = 12f;
 
         [Header("Cub route on the far bank")]
         [Tooltip("Where the cub runs right after landing on the far bank.")]
         [SerializeField, FormerlySerializedAs("cubRunPoint")] private Transform cubTurnPoint;
         [Tooltip("Where the cub stops by the mother: degrees to the right of the way she walked.")]
-        [SerializeField, Range(0f, 90f)] private float cubFarewellAngle = 30f;
+        [SerializeField, Range(0f, 90f)] private float cubFarewellAngle = 15f;
 
         [Header("Death")]
         [Tooltip("Seconds of blending from the last steps into the FoxDeath clip.")]
-        [SerializeField, Min(0f)] private float deathBlend = 0.25f;
+        [SerializeField, HideInInspector, Min(0f)] private float deathBlend = 0.25f;
         [Tooltip("Part of the FoxDeath clip (0 to 1) when the body hits the ground and the thud sounds.")]
-        [SerializeField, Range(0f, 1f)] private float deathThudMoment = 0.6f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float deathThudMoment = 0.6f;
         [Tooltip("Seconds she lies still after the fall before the last view.")]
-        [SerializeField, Min(0f)] private float lyingAfterDeath = 1.5f;
+        [SerializeField, HideInInspector, Min(0f)] private float lyingAfterDeath = 1.5f;
 
         internal Material BloodMaterial => bloodMaterial;
 
@@ -123,9 +121,7 @@ namespace StayClose.Game.Story
 
             if (canAnimate)
             {
-                // The FoxEnding clip plays the landing, getting up and the steps. At its Fall event the fox
-                // switches to the FoxDeath clip, the old fall at the end of FoxEnding is only a fallback.
-                // Its EndingTravel curve says how far she walked, its events start the song and the blood.
+                // The FoxEnding events cue the effects and switch to FoxDeath, while EndingTravel guides the walk.
                 bool hasDeath = ActorAnimation.HasActionState(motherAnimator, ActorAnimation.DeathState);
                 bool falling = false;
                 EndingAnimationEvents events = motherAnimator.GetComponent<EndingAnimationEvents>();
@@ -244,8 +240,7 @@ namespace StayClose.Game.Story
             game.ReturnToMenu();
         }
 
-        // The FoxDeath clip replaces the old fall of FoxEnding: she collapses, the thud and blood follow,
-        // and she lies still for a moment before her eyes begin to close.
+        // FoxDeath plays the collapse before the mother's eyes begin to close.
         private IEnumerator Collapse(PlayerController mother, Animator animator, TerrainCollider terrain,
             Vector3 position, Quaternion facing)
         {
@@ -361,8 +356,7 @@ namespace StayClose.Game.Story
             motherSettled = false;
         }
 
-        // After the impact effect, the cub keeps running a little farther and finishes a few steps,
-        // then turns back and sneaks for the second half of the return.
+        // Finish a few running steps before turning back and sneaking toward the mother.
         private IEnumerator CubRun(CubController cub, Transform mother)
         {
             yield return null;
@@ -393,8 +387,7 @@ namespace StayClose.Game.Story
             cubRun = null;
         }
 
-        // The spot in front of the mother's head follows her animation until she lies still:
-        // the first half of the way it runs, the second half it sneaks.
+        // Track the moving head until the mother lies still so the cub stops in front of her.
         private IEnumerator ReturnToMother(CubController cub, Transform mother)
         {
             const float Near = 0.08f;

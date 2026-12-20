@@ -1,5 +1,3 @@
-// strieborná guľka poľovníka, ktorá letí, zastaví sa o prekážku a zraní matku iba pri skutočnom zásahu
-
 using StayClose.Game.Player;
 using UnityEngine;
 using UnityEngine.Rendering;

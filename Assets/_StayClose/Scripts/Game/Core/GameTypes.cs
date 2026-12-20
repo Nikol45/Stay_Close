@@ -1,5 +1,3 @@
-// definuje spoločné herné typy a pomocné údaje
-
 namespace StayClose.Game.Core
 {
     public enum GameState

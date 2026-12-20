@@ -1,4 +1,4 @@
-// zobrazuje oblast pomoci a skutocne miesto dopadu bez zasahu do cuchu
+// Draws both the landing point and the area where an assisted hit can count.
 
 using StayClose.Game.Animals;
 using StayClose.Game.Player;
@@ -13,9 +13,9 @@ namespace StayClose.Game.Presentation
     {
         [SerializeField] private Color neutralColor = new Color(0.95f, 0.95f, 0.85f, 0.9f);
         [SerializeField] private Color targetColor = new Color(0.3f, 1f, 0.45f, 0.95f);
-        [SerializeField, Range(0f, 1f)] private float opacity = 0.5f;
-        [SerializeField, Min(0.005f)] private float lineWidth = 0.025f;
-        [SerializeField, Min(0.005f)] private float surfaceOffset = 0.02f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float opacity = 0.5f;
+        [SerializeField, HideInInspector, Min(0.005f)] private float lineWidth = 0.025f;
+        [SerializeField, HideInInspector, Min(0.005f)] private float surfaceOffset = 0.02f;
 
         private const int RingSegments = 32;
         private const int LandingSegments = 12;

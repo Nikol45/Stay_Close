@@ -16,14 +16,14 @@ namespace StayClose.Game.Presentation
 
         // preserve existing prefab settings
         [SerializeField] private Renderer targetRenderer;
-        [SerializeField] private Color highlightColor = Color.green;
+        [SerializeField, HideInInspector] private Color highlightColor = Color.green;
         [SerializeField] private ScentKind scentKind = ScentKind.Prey;
 
         [Header("Obrys predmetu")]
         [SerializeField] private BoxCollider outlineBounds;
         [SerializeField] private Material outlineMaterial;
-        [SerializeField] private Color interactionColor = new Color(1f, 0.95f, 0.7f, 1f);
-        [SerializeField, Min(0.001f)] private float outlineWidth = 0.006f;
+        [SerializeField, HideInInspector] private Color interactionColor = new Color(1f, 0.95f, 0.7f, 1f);
+        [SerializeField, HideInInspector, Min(0.001f)] private float outlineWidth = 0.006f;
 
         private LineRenderer interactionOutline;
         private readonly Vector3[] outlinePoints = new Vector3[16];
@@ -31,15 +31,15 @@ namespace StayClose.Game.Presentation
         private static readonly int[] EdgePath = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
 
         [Header("Scent Outline")]
-        [SerializeField] private Color outlineColor = new Color(1f, 0.98f, 0.85f, 1f);
-        [SerializeField, Min(0.001f)] private float scentOutlineWidth = 0.025f;
+        [SerializeField, HideInInspector] private Color outlineColor = new Color(1f, 0.98f, 0.85f, 1f);
+        [SerializeField, HideInInspector, Min(0.001f)] private float scentOutlineWidth = 0.025f;
 
         [Header("Prey Tracks")]
         [SerializeField] private PreyTrackStyle trackStyle = PreyTrackStyle.Mouse;
-        [SerializeField, Min(0.05f)] private float trackSpacing = 0.45f;
-        [SerializeField, Min(0.01f)] private float trackSize = 0.12f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float trackSpacing = 0.45f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float trackSize = 0.12f;
         [SerializeField] private LayerMask groundLayers = ~0;
-        [SerializeField, Min(0.02f)] private float maximumGroundGap = 0.25f;
+        [SerializeField, HideInInspector, Min(0.02f)] private float maximumGroundGap = 0.25f;
 
         private Renderer[] sourceRenderers;
         private PreyController prey;

@@ -28,6 +28,7 @@ namespace StayClose.Game.Player
                 CollectSurfaceColliders(area.transform.position, source.SurfaceHeight, surfaceColliders);
             }
 
+            // Let the swimmer pass through the water surface while keeping other collisions.
             foreach (Collider surface in surfaceColliders)
             {
                 foreach (Collider swimmer in swimmerColliders)

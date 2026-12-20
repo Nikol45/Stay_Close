@@ -23,15 +23,15 @@ namespace StayClose.Game.Animals
         [Header("Audio")]
         [SerializeField] private AudioVariants idleCalls = new AudioVariants();
         [Tooltip("Random pause between idle calls in seconds.")]
-        [SerializeField] private Vector2 idleCallInterval = new Vector2(6f, 14f);
+        [SerializeField, HideInInspector] private Vector2 idleCallInterval = new Vector2(6f, 14f);
         [Tooltip("Idle calls play only when the mother is closer than this.")]
-        [SerializeField, Min(1f)] private float callDistance = 25f;
+        [SerializeField, HideInInspector, Min(1f)] private float callDistance = 25f;
         [Tooltip("Multiplies the volume of idle and alarm calls.")]
         [SerializeField, Range(0f, 2f)] private float callVolume = 1f;
         [SerializeField] private AudioVariants alarmCalls = new AudioVariants();
         [Tooltip("Played where the prey was caught. Empty uses the alarm calls.")]
         [SerializeField] private AudioVariants catchCalls = new AudioVariants();
-        [SerializeField, Range(0.5f, 1.5f)] private float catchPitch = 1f;
+        [SerializeField, HideInInspector, Range(0.5f, 1.5f)] private float catchPitch = 1f;
         [SerializeField, Range(0f, 1f)] private float catchVolume = 0.8f;
         [SerializeField] private AudioClip waterSplash;
         private AudioSource voice;
@@ -40,22 +40,22 @@ namespace StayClose.Game.Animals
         private static float lastIdleCall;
 
         [Header("Navigation")]
-        [SerializeField, Min(1f)]
+        [SerializeField, HideInInspector, Min(1f)]
         private float fallbackFleeDistance = 4f;
 
-        [SerializeField, Min(0.1f)]
+        [SerializeField, HideInInspector, Min(0.1f)]
         private float threatAvoidanceRadius = 1.5f;
 
         [Header("Model")]
-        [SerializeField]
+        [SerializeField, HideInInspector]
         private float modelYawOffset = 180f;
         [SerializeField] private Animator animator;
         [Tooltip("The idle walk goes at most 90 degrees left or right of where the animal looks, never back.")]
-        [SerializeField] private bool wanderAhead;
+        [SerializeField, HideInInspector] private bool wanderAhead;
 
         [Header("Burrow")]
-        [SerializeField, Min(0.1f)] private float burrowDangerRadius = 5f;
-        [SerializeField, Min(0.05f)]
+        [SerializeField, HideInInspector, Min(0.1f)] private float burrowDangerRadius = 5f;
+        [SerializeField, HideInInspector, Min(0.05f)]
         private float burrowEmergeDuration = 0.6f;
 
         private Transform player;
@@ -361,7 +361,6 @@ namespace StayClose.Game.Animals
 
             Transform threat = UpdateDetection();
 
-            // prey is fleeing
             if (isFleeing)
             {
                 UpdateFlee();
@@ -1003,8 +1002,7 @@ namespace StayClose.Game.Animals
             Vector3 along = towardEntrance.normalized * detourOffset;
             Vector3 side = Vector3.Cross(Vector3.up, along);
 
-            // Test both sides of the threat. Two corners can take the mouse around
-            // the whole circle when a single waypoint would cut across it.
+            // Try both sides of the threat so the mouse can go around it without cutting through its range.
             for (int direction = -1; direction <= 1; direction += 2)
             {
                 Vector3 middle = threat + side * direction;

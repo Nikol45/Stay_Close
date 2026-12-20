@@ -9,8 +9,8 @@ namespace StayClose.Game.Story
         [Header("Mláďa na kmeni")]
         [SerializeField, Min(0.3f)] private float cubTrailDistance = 1.1f;
         [SerializeField, Min(0.1f)] private float cubLogSpeed = 0.8f;
-        [SerializeField, Min(0.01f)] private float cubSlideDelay = 0.4f;
-        [SerializeField, Min(0f)] private float cubSlipPush = 0.5f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float cubSlideDelay = 0.4f;
+        [SerializeField, HideInInspector, Min(0f)] private float cubSlipPush = 0.5f;
 
         private const float CubReachDistance = 0.1f;
         private const float CubBankJumpHeight = 0.5f;

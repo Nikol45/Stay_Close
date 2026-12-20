@@ -1,5 +1,4 @@
-// Obrazovka po spánku ukáže nový týždeň a výber schopnosti matky.
-// Okno aj karty vylepšení sú poskladané v prefabe GameplayUI.
+// Shows the next week and the upgrade choices defined in the GameplayUI prefab.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -35,20 +34,20 @@ namespace StayClose.Game.UI
         };
 
         [Header("Nový týždeň")]
-        [SerializeField] private GameObject screen;
-        [SerializeField] private RectTransform content;
-        [SerializeField] private CanvasGroup contentGroup;
-        [SerializeField] private Text title;
-        [SerializeField] private Text summary;
-        [SerializeField] private GameObject choice;
+        [SerializeField, HideInInspector] private GameObject screen;
+        [SerializeField, HideInInspector] private RectTransform content;
+        [SerializeField, HideInInspector] private CanvasGroup contentGroup;
+        [SerializeField, HideInInspector] private Text title;
+        [SerializeField, HideInInspector] private Text summary;
+        [SerializeField, HideInInspector] private GameObject choice;
         [SerializeField] private UpgradeCard[] cards = new UpgradeCard[0];
-        [SerializeField] private Text remainingUpgrades;
-        [SerializeField] private Button continueButton;
+        [SerializeField, HideInInspector] private Text remainingUpgrades;
+        [SerializeField, HideInInspector] private Button continueButton;
 
         [Header("Úvodný príbeh")]
-        [SerializeField] private GameObject opening;
-        [SerializeField] private Image openingBackground;
-        [SerializeField] private Text openingText;
+        [SerializeField, HideInInspector] private GameObject opening;
+        [SerializeField, HideInInspector] private Image openingBackground;
+        [SerializeField, HideInInspector] private Text openingText;
 
         private IReadOnlyList<string> storyPages;
         private int storyPage;
@@ -99,8 +98,7 @@ namespace StayClose.Game.UI
         {
             if (IsOpen || sentences == null || sentences.Count == 0) return false;
             openingText.text = string.Join("\n", sentences);
-            // the world keeps running under the opening text, only the controls wait for confirmation
-            // like a popup the cursor stays visible until the text is confirmed
+            // Keep the world running behind the opening text and block controls until it is confirmed.
             Show(opening, pause: false);
             StartCoroutine(WaitForOpeningConfirmation(onFinished));
             return true;

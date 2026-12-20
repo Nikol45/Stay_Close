@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace StayClose.Game.UI
 {
-    // Krúžok nad korisťou a poľovníkom v štýle herných ikon: tmavý kruh, krémový okraj a znak v strede.
+    // Use the same circle and symbol style for prey and hunter detection.
     [RequireComponent(typeof(Canvas))]
     internal sealed class DetectionIndicator : Graphic
     {

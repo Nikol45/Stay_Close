@@ -1,4 +1,4 @@
-// definuje typ, názov a cenu vylepšenia; silu účinku nastavuje komponent, ktorý ho uplatní
+// Stores the upgrade cost and label, while the component that applies it sets the effect.
 
 using System;
 using System.Collections.Generic;

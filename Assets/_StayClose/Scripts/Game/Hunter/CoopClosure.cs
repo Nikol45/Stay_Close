@@ -4,8 +4,7 @@ using StayClose.Game.Story;
 
 namespace StayClose.Game.Hunter
 {
-    // The hunter protects his chickens: after an early theft the yard gets a net the next week,
-    // in the last week the fence opening is repaired too and the chickens cannot be caught.
+    // An early theft adds a net the next week, and the final week closes the fence gap.
     [DisallowMultipleComponent]
     public class CoopClosure : MonoBehaviour
     {
@@ -17,6 +16,9 @@ namespace StayClose.Game.Hunter
 
         private StoryController story;
         private HunterController hunter;
+
+        internal bool IsClosed => story != null && story.CurrentWeek >= closedFromWeek;
+        internal CoopDefenses Defenses => defenses;
 
         private void Start()
         {
@@ -41,7 +43,7 @@ namespace StayClose.Game.Hunter
 
         private void Refresh()
         {
-            bool closed = story.CurrentWeek >= closedFromWeek;
+            bool closed = IsClosed;
             bool netCovered = closed || story.ChickenStolenInEarlierWeek();
 
             if (closedModel != null)

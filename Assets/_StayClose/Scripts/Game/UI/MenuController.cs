@@ -1,5 +1,3 @@
-// spravuje hlavne menu, pauzu a nastavenia
-
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Presentation;
@@ -36,8 +34,8 @@ namespace StayClose.Game.UI
         [SerializeField] private PauseSavePanel pauseSaves;
         [SerializeField] private ControlsPanel controls;
         [SerializeField] private MenuLoadPanel loadPanel;
-        [SerializeField] private Button continueButton;
-        [SerializeField] private Button loadButton;
+        [SerializeField, HideInInspector] private Button continueButton;
+        [SerializeField, HideInInspector] private Button loadButton;
 
         [Header("Zvuky rozhrania")]
         [SerializeField] private AudioClip buttonHover;
@@ -46,8 +44,8 @@ namespace StayClose.Game.UI
         [SerializeField] private AudioClip inventoryMove;
 
         [Header("Výber klávesnicou")]
-        [SerializeField] private Button homeSelection;
-        [SerializeField] private Button settingsSelection;
+        [SerializeField, HideInInspector] private Button homeSelection;
+        [SerializeField, HideInInspector] private Button settingsSelection;
 
         private EventSystem eventSystem;
         private readonly Dictionary<Panel, GameObject> selections = new Dictionary<Panel, GameObject>();
@@ -63,7 +61,6 @@ namespace StayClose.Game.UI
             InterfaceAudio.Configure(buttonHover, buttonClick, questComplete, inventoryMove);
             gameController = GetComponent<GameController>();
             savePreview = GetComponent<MenuSavePreview>();
-            // scena ma jeden EventSystem, netreba ho prepajat rucne
             eventSystem = FindFirstObjectByType<EventSystem>();
 
             if (gameController == null || menuRoot == null || homePanel == null || settingsPanel == null)
@@ -249,8 +246,7 @@ namespace StayClose.Game.UI
 
         private bool? previewShowsCheckpoint;
 
-        // Continue shows the saved checkpoint picture, New Game the picture of a new game.
-        // The picture follows the mouse and the keyboard selection, other buttons keep it.
+        // Keep the current preview when focus moves off Continue or New Game.
         private void UpdateSavePreview()
         {
             if (mode != MenuMode.MainMenu || savePreview == null || currentPanel != Panel.Home) return;

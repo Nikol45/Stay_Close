@@ -8,12 +8,12 @@ namespace StayClose.Game.UI
 {
     public sealed class PauseSavePanel : MonoBehaviour
     {
-        [SerializeField] private GameObject list;
-        [SerializeField] private GameObject confirmation;
+        [SerializeField, HideInInspector] private GameObject list;
+        [SerializeField, HideInInspector] private GameObject confirmation;
         [SerializeField] private Button[] saveRows;
-        [SerializeField] private Button cancelButton;
-        [SerializeField] private Text question;
-        [SerializeField] private Text listMessage;
+        [SerializeField, HideInInspector] private Button cancelButton;
+        [SerializeField, HideInInspector] private Text question;
+        [SerializeField, HideInInspector] private Text listMessage;
 
         private List<SaveEntry> entries;
         private SaveEntry selected;

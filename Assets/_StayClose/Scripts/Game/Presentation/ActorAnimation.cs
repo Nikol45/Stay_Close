@@ -1,5 +1,3 @@
-// prepája správanie postáv s animáciami
-
 using StayClose.Game.Player;
 using System.Collections;
 using UnityEngine;
@@ -13,21 +11,21 @@ namespace StayClose.Game.Presentation
         [SerializeField] private Animator animator;
         [SerializeField] private PlayerController playerController;
         [Tooltip("Horizontal nursing position for the cub in the mother's local space.")]
-        [SerializeField] private Vector3 nursingCubOffset = new Vector3(-0.39f, 0f, 0.09f);
+        [SerializeField, HideInInspector] private Vector3 nursingCubOffset = new Vector3(-0.28f, 0f, 0.09f);
 
         [Header("Locomotion")]
         [Tooltip("Requested speed in m/s at which the walk clip plays at its authored rate.")]
-        [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 0.51f;
-        [SerializeField, Min(0.1f)] private float stealthReferenceSpeed = 0.48f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float walkReferenceSpeed = 0.51f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float stealthReferenceSpeed = 0.48f;
         [Tooltip("Requested speed in m/s at which the run clip plays at its authored rate.")]
-        [SerializeField, Min(0.1f)] private float runReferenceSpeed = 1.82f;
-        [SerializeField] private Vector2 playbackLimits = new Vector2(0.05f, 7f);
+        [SerializeField, HideInInspector, Min(0.1f)] private float runReferenceSpeed = 1.82f;
+        [SerializeField, HideInInspector] private Vector2 playbackLimits = new Vector2(0.05f, 7f);
         private static readonly int WalkState = Animator.StringToHash("FoxWalk_40");
         private static readonly int RunState = Animator.StringToHash("FoxRun_17");
         [Header("Footsteps")]
         [Tooltip("Seconds between paw sounds while walking at Step Reference Speed. Running steps sound half as often.")]
-        [SerializeField, Min(0.05f)] private float walkStepInterval = 0.24f;
-        [SerializeField, Min(0.1f)] private float stepReferenceSpeed = 1f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float walkStepInterval = 0.24f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float stepReferenceSpeed = 1f;
         private AudioController audioController;
         private float stepTimer;
         private float locomotionSpeed;
@@ -355,7 +353,7 @@ namespace StayClose.Game.Presentation
                 return;
 
             StopAllCoroutines();
-            // pri reloade skriptov alebo vypínaní scény animator nemusí mať controller
+            // The Animator can lose its controller during a script reload or scene shutdown.
             if (animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
             {
                 animator.ResetTrigger("Sniff");

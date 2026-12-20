@@ -215,13 +215,14 @@ namespace StayClose.Game.UI
                 return Done;
             }
 
+            CoopClosure coop = target == "coop" ? Find<CoopClosure>() : null;
             Transform anchor = target switch
             {
                 "home" => den?.CheckpointWakePose,
                 "hunter" => hunter?.DebugActor,
                 "log" => Find<BridgeSequence>()?.TrailEntry,
                 "pond" => NearestPond(fox),
-                "coop" => Find<CoopClosure>()?.transform,
+                "coop" => coop?.transform,
                 "cub" => Find<CubController>()?.transform,
                 _ => null
             };
@@ -231,8 +232,21 @@ namespace StayClose.Game.UI
                 targetPosition = new Vector3(shore.x, anchor.position.y, shore.z);
             if (target is "hunter" or "cub")
                 targetPosition -= Vector3.ProjectOnPlane(anchor.forward, Vector3.up).normalized * 3f;
-            if (!SpawnPoint.TryFindNavMeshPosition(targetPosition, out Vector3 position)) return Result.KeepOpen("Pri cieli chýba bezpečný bod.");
-            if (target == "coop") position += Vector3.up;
+            Vector3 position;
+            if (coop != null && coop.IsClosed)
+            {
+                if (coop.Defenses == null || !coop.Defenses.TryGetRoofTop(out position))
+                    return Result.KeepOpen("Nad ohradou chýba aktívna sieť.");
+
+                // Place the fox just above the roof so the body starts clear of the net.
+                position += Vector3.up * 0.05f;
+            }
+            else
+            {
+                if (!SpawnPoint.TryFindNavMeshPosition(targetPosition, out position))
+                    return Result.KeepOpen("Pri cieli chýba bezpečný bod.");
+                if (coop != null) position += Vector3.up;
+            }
             fox.Teleport(position, Quaternion.Euler(0, anchor.eulerAngles.y, 0));
             previousPosition = current;
             return Done;

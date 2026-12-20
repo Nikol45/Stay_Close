@@ -1,4 +1,4 @@
-// zobrazuje cas do pokazenia iba pri potrave
+// Shows shelf life only for edible items.
 
 using StayClose.Game.Core;
 using StayClose.Game.Data;

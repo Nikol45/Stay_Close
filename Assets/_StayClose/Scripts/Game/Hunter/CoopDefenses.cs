@@ -1,4 +1,4 @@
-// časti domu poľovníka, ktoré zabezpečujú dvor so sliepkami: sieť zhora a opravený vchod do plota
+// Controls the net and fence pieces that keep chickens in the yard.
 
 using UnityEngine;
 
@@ -20,6 +20,17 @@ namespace StayClose.Game.Hunter
         internal bool IsNetCovered => roofNet != null && roofNet.activeSelf;
         internal bool IsOpeningRepaired => repairedOpening != null && repairedOpening.activeSelf;
         internal bool HasEscapeGate => escapeGate != null;
+
+        internal bool TryGetRoofTop(out Vector3 position)
+        {
+            position = default;
+            if (roofNet == null || !roofNet.TryGetComponent(out BoxCollider roof) || !roof.enabled
+                || !roof.gameObject.activeInHierarchy)
+                return false;
+
+            position = roof.transform.TransformPoint(roof.center + Vector3.up * (roof.size.y * 0.5f));
+            return true;
+        }
 
         internal bool IsInsideYard(Vector3 point, float edgeInset = 0f)
         {

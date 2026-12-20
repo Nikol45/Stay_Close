@@ -20,7 +20,7 @@ namespace StayClose.Game.Interaction
 
         [SerializeField, Min(0f)] private float damage = 20f;
         [SerializeField, Min(0f)] private float holdDuration = 1f;
-        [SerializeField, Min(0f)] private float pawContactHeight = 0.05f;
+        [SerializeField, HideInInspector, Min(0f)] private float pawContactHeight = 0.05f;
 
         private BoxCollider plate;
         private float activationRadius;
@@ -48,8 +48,7 @@ namespace StayClose.Game.Interaction
 
         private void OnEnable() => armedTraps.Add(this);
 
-        // True when the step from current to next goes deeper into the area around an armed trap.
-        // A step out of the area is allowed, so the cub never gets stuck inside it.
+        // Block steps deeper into an armed trap's area and let the cub step back out.
         public static bool IsStepIntoTrap(Vector3 current, Vector3 next, float margin)
         {
             foreach (Trap trap in armedTraps)

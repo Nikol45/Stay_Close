@@ -1,4 +1,4 @@
-// zvuky rozhrania, hraju aj v pauze a v hlavnom menu
+// Plays UI sounds in the main menu and during pause.
 
 using UnityEngine;
 

@@ -26,8 +26,7 @@ namespace StayClose.Game.Story
         private float ShotWarningStart => HunterViewDuration + bridgeShotsFired * (HunterShotDelay + HunterShotGap);
         private float ShotWarningProgress => Mathf.Clamp01((shotTime - ShotWarningStart) / HunterShotDelay);
         private const float HunterShotGap = 2.1f;
-        // The last jump is a fully charged pounce in slow motion. Its times are parts of the flight:
-        // 0 is the takeoff, 1 the landing. The time curve is relative to the normal game speed.
+        // The final pounce uses a slow-motion curve from takeoff at zero to landing at one.
         [System.Serializable]
         private class FinalShotSettings
         {
@@ -51,7 +50,7 @@ namespace StayClose.Game.Story
         }
 
         [Header("Posledný výstrel")]
-        [SerializeField] private FinalShotSettings finalShot = new FinalShotSettings();
+        [SerializeField, HideInInspector] private FinalShotSettings finalShot = new FinalShotSettings();
         private const float TakeoffDriftSpeed = 0.64f;
         private const float MotherTakeoffGap = 0.2f;
         private float MotherTakeoffProgress => Mathf.Clamp01(1f - MotherTakeoffGap

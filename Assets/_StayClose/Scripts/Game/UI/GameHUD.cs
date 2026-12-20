@@ -1,5 +1,3 @@
-// zobrazuje herné potreby, úlohy a dostupné akcie
-
 using UnityEngine;
 using UnityEngine.UI;
 using StayClose.Game.Core;
@@ -8,7 +6,6 @@ using StayClose.Game.Player;
 using StayClose.Game.Save;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 using StayClose.Game.Interaction;
 using StayClose.Game.Inventory;
@@ -28,23 +25,23 @@ namespace StayClose.Game.UI
         }
 
         [Header("Horizontal Bars")]
-        [SerializeField] private Slider healthSlider;
-        [SerializeField] private Slider staminaSlider;
+        [SerializeField, HideInInspector] private Slider healthSlider;
+        [SerializeField, HideInInspector] private Slider staminaSlider;
 
         [Header("Circular Radial Rings")]
-        [SerializeField] private Image satietyRing;
-        [SerializeField] private Image hydrationRing;
-        [SerializeField, InspectorName("Rest Ring")] private Image energyRing;
+        [SerializeField, HideInInspector] private Image satietyRing;
+        [SerializeField, HideInInspector] private Image hydrationRing;
+        [SerializeField, HideInInspector, InspectorName("Rest Ring")] private Image energyRing;
 
         [Header("Cub Needs")]
-        [SerializeField] private GameObject cubNeeds;
-        [SerializeField] private Slider cubHealthSlider;
-        [SerializeField] private Image cubSatietyRing;
-        [SerializeField] private Image cubHydrationRing;
+        [SerializeField, HideInInspector] private GameObject cubNeeds;
+        [SerializeField, HideInInspector] private Slider cubHealthSlider;
+        [SerializeField, HideInInspector] private Image cubSatietyRing;
+        [SerializeField, HideInInspector] private Image cubHydrationRing;
 
         [Header("Cinematics")]
-        [SerializeField] private Image fadeScreen;
-        [SerializeField] private Image bloodVignette;
+        [SerializeField, HideInInspector] private Image fadeScreen;
+        [SerializeField, HideInInspector] private Image bloodVignette;
         private bool bloodVignetteHidden;
 
         [Header("Interaction Aim")]
@@ -190,7 +187,7 @@ namespace StayClose.Game.UI
                 CreateStatusTooltip(font, screen);
                 CreateStoryTexts(font);
                 CreateNeedWarning(font);
-                if (story != null && playerStats != null) CompassBar.Create(messageLayer, font, this, playerStats);
+                if (story != null && playerStats != null) CompassBar.Create(messageLayer, font, this, playerStats, story);
                 if (fadeScreen != null) UIFactory.Stretch(fadeScreen.rectTransform, screen.transform);
             }
             if (bloodVignette != null) UIFactory.Stretch(bloodVignette.rectTransform, GetComponentInParent<Canvas>().transform);
@@ -386,8 +383,8 @@ namespace StayClose.Game.UI
 
             bool nursing = cubCare != null && cubCare.IsNursing;
             Interactable target = interaction != null ? interaction.GetTarget() : null;
-            HunterLoot loot = nursing ? null
-                : HunterLoot.ActiveLoot.FirstOrDefault(candidate => candidate.ShowsProgress || candidate == target);
+            HunterLoot loot = !nursing && target is HunterLoot aimedLoot && aimedLoot.CanShowPullMeter
+                ? aimedLoot : null;
             nursingBar.SetActive(nursing || loot != null);
             float progress = nursing ? cubCare.NursingProgress : loot != null ? loot.PullShare : 0f;
             nursingFill.rectTransform.anchorMax = new Vector2(progress, 1f);
@@ -412,7 +409,7 @@ namespace StayClose.Game.UI
             }
             // the root can survive recompilation while readonly row arrays are recreated
             if (nursingBar != null) PlaceMessage((RectTransform)nursingBar.transform, Vector2.zero);
-            // odstranenie stareho varovania aj po rekompilacii pocas uz spustenej hry
+            // Remove any old warning left over from a script reload in Play Mode.
             Transform oldWarning = messageLayer.Find("ExhaustionWarning");
             if (oldWarning == null) oldWarning = transform.Find("ExhaustionWarning");
             if (oldWarning != null) Destroy(oldWarning.gameObject);
@@ -784,7 +781,7 @@ namespace StayClose.Game.UI
             rect.anchoredPosition = position;
         }
 
-        // "2. týždeň · 14.30" in the top right corner, rewritten only every half hour or when the week changes
+        // Update the week and clock labels only on a week change or a new half hour.
         private void RefreshWeekAndTime()
         {
             if (objectiveWeek == null || story == null) return;

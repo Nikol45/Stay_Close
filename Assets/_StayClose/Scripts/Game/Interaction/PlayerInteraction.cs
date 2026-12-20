@@ -16,12 +16,12 @@ namespace StayClose.Game.Interaction
         private float interactionDistance = 2f;
 
         [SerializeField] private LayerMask interactionLayers = ~0;
-        [SerializeField] private Interactable currentTarget;
+        [SerializeField, HideInInspector] private Interactable currentTarget;
 
         [Tooltip("Priemer viditelneho kruzku v pixeloch pri vyske obrazu 1080.")]
-        [SerializeField, Min(4f)] private float aimCircleSize = 16f;
+        [SerializeField, HideInInspector, Min(4f)] private float aimCircleSize = 16f;
         [Tooltip("Neviditelna oblast vyberu lootu voci priemeru viditelneho kruzku.")]
-        [SerializeField, Min(1f)] private float lootAimMultiplier = 2f;
+        [SerializeField, HideInInspector, Min(1f)] private float lootAimMultiplier = 4f;
         [Tooltip("How long E is held at the den entrance before the family goes to sleep.")]
         [SerializeField, Min(0.1f)] private float sleepHoldTime = 1f;
         private float sleepHold = -1f;
@@ -67,8 +67,7 @@ namespace StayClose.Game.Interaction
 
         private CubCare GetCubToNurse() => HasSharedDenPrompt() ? nearbyCub : currentTarget as CubCare;
 
-        // At the den entrance E (held) sleeps, R opens the storage and F nurses the cub when it is close,
-        // an older cub opens its inventory.
+        // At the den, hold E to sleep, press R for storage, and press F to nurse or open the cub's inventory.
         public bool IsAtDen => currentTarget != null && nearbyDen != null
             && (currentTarget == nearbyDen || HasSharedDenPrompt());
         internal DenController Den => nearbyDen;
@@ -159,6 +158,7 @@ namespace StayClose.Game.Interaction
 
         private bool CanUseInteraction()
         {
+            // A locked or pouncing fox cannot interact even while gameplay input is enabled.
             return isActiveAndEnabled && Time.timeScale > 0f && playerStats.IsAlive()
                 && (gameInput == null || gameInput.GameplayEnabled)
                 && (playerController == null
@@ -216,7 +216,7 @@ namespace StayClose.Game.Interaction
                     break;
                 }
 
-                // bezne trigger zony neprekazaju, pevna stena ano
+                // Solid walls block interaction, while ordinary triggers let the ray through.
                 if (!hit.collider.isTrigger)
                     break;
             }
@@ -245,7 +245,7 @@ namespace StayClose.Game.Interaction
                 if (distanceSquared > closestDistanceSquared)
                     continue;
 
-                // Vodorovný lúč na výške úlovku zachová stred zameriavača do strán.
+                // Aim a flat ray at the meat's height to preserve the reticle's horizontal direction.
                 Vector3 origin = camera.transform.position;
                 origin.y = center.y;
                 if (!collider.Raycast(new Ray(origin, horizontalAim), out _, Mathf.Infinity)

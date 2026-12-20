@@ -221,8 +221,7 @@ namespace StayClose.Game.UI
             else ChooseSuggestion(selectedSuggestion);
         }
 
-        // Enter or a click completes the word and runs the command when nothing else is required,
-        // so "give" + a chosen item gives one piece right away. Tab only completes.
+        // Enter or a click runs a completed command when possible, while Tab only fills in the suggestion.
         private void ChooseSuggestion(int index)
         {
             if (index < 0 || index >= suggestions.Length) return;

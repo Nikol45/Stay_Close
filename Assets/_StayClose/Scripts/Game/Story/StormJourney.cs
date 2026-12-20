@@ -274,8 +274,7 @@ namespace StayClose.Game.Story
             };
         }
 
-        // Every ravine phase starts like the real arrival: week 4, 22:00, storm night and the cub at the mother.
-        // A crossing phase then resumes the log the same way as a loaded ravine checkpoint.
+        // Debug starts recreate the storm arrival, then load the requested crossing phase like a checkpoint.
         private string DebugArriveAtRavine(WeekProgression weeks, GameClock clock, RavineCheckpoint? crossing, out bool started)
         {
             started = false;
@@ -348,7 +347,10 @@ namespace StayClose.Game.Story
             progress.completedObjectives.RemoveAll(id => id is HunterLoot.StealObjectiveId or ReturnToDen
                 or Shelter or FindGorge or CrossLog);
             story.RestoreState(progress);
-            loot.RestorePullProgress(0f);
+            loot.DebugResetTheft();
+            // the hunter sleeps in his chair, a loud fall of the first portion still wakes him
+            if (hunter != null)
+                hunter.RestoreState(hunter.CaptureCheckpointState(asleep: true));
             clock.SetTimeOfDay(6f);
             mother.Teleport(position, rotation);
             if (cub != null)

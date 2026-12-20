@@ -1,5 +1,3 @@
-// definuje obsah a úlohy herného týždňa
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;

@@ -1,4 +1,4 @@
-// priesvitná silueta mláďaťa ležiaceho v úkryte, ukazuje sa pri mierení odlákania
+// Previews the cub's hiding pose while aiming a distraction.
 
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,9 +10,15 @@ namespace StayClose.Game.Cub
     {
         private static readonly Color ValidColor = new Color(0.7f, 1f, 0.7f, 0.45f);
         private static readonly Color InvalidColor = new Color(1f, 0.35f, 0.3f, 0.35f);
+        private static readonly Color RingColor = new Color(0.3f, 1f, 0.45f, 1f);
+        private const int RingSegments = 32;
+        private const float RingRadius = 0.75f;
+        private const float RingHeight = 0.04f;
 
+        private readonly Vector3[] ringPoints = new Vector3[RingSegments];
         private GameObject root;
         private Material material;
+        private LineRenderer ring;
 
         public bool IsShown => root != null && root.activeSelf;
 
@@ -41,6 +47,7 @@ namespace StayClose.Game.Cub
                 renderer.receiveShadows = false;
             }
 
+            CreateRing();
             root.SetActive(true);
             if (copy.TryGetComponent(out Animator animator) && animator.runtimeAnimatorController != null)
             {
@@ -61,7 +68,47 @@ namespace StayClose.Game.Cub
             Color color = valid ? ValidColor : InvalidColor;
             material.color = color;
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            if (ring != null)
+            {
+                ring.enabled = valid;
+                if (valid) PositionRing(position);
+            }
             root.SetActive(true);
+        }
+
+        private void CreateRing()
+        {
+            Material ringMaterial = Resources.Load<Material>("PounceIndicator");
+            if (ringMaterial == null) return;
+
+            ring = new GameObject("Cub hiding spot ring").AddComponent<LineRenderer>();
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ring.sharedMaterial = ringMaterial;
+            ring.alignment = LineAlignment.TransformZ;
+            ring.useWorldSpace = true;
+            ring.loop = true;
+            ring.positionCount = RingSegments;
+            ring.widthMultiplier = 0.07f;
+            ring.startColor = ring.endColor = RingColor;
+            ring.shadowCastingMode = ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.enabled = false;
+        }
+
+        private void PositionRing(Vector3 center)
+        {
+            Terrain terrain = Terrain.activeTerrain;
+            float centerHeight = terrain != null ? terrain.SampleHeight(center) : 0f;
+            for (int i = 0; i < ringPoints.Length; i++)
+            {
+                float angle = i * 2f * Mathf.PI / ringPoints.Length;
+                Vector3 point = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * RingRadius;
+                // Follow the slope so the ring stays visible around the hiding spot.
+                point.y += RingHeight + (terrain != null ? terrain.SampleHeight(point) - centerHeight : 0f);
+                ringPoints[i] = point;
+            }
+            ring.SetPositions(ringPoints);
         }
 
         public void Hide()
@@ -76,6 +123,7 @@ namespace StayClose.Game.Cub
             if (material != null) Object.Destroy(material);
             root = null;
             material = null;
+            ring = null;
         }
 
         // the copy keeps only its transforms, renderers and the animator for the pose

@@ -43,13 +43,13 @@ namespace StayClose.Game.UI
                     // after building, the step is checked and a remark may follow before the task is done
                     if (!story.UpgradeStepDone) return build;
                     return "+" + build + (story.UpgradeRemark != null ? "\n?" + story.UpgradeRemark : string.Empty);
-                case "Week2_CollectMaterials":
-                    return DescribeMaterials(task, story.QuestDenUpgrades);
+                case StoryController.CollectMaterialsTask:
+                    return DescribeMaterials(task, story);
                 case StoryController.SneakTask:
                     const string distract = "Drž [Q], namier, kam má mláďa ísť, a po pustení odláka poľovníka.";
                     return story.IsEventCompleted(StoryController.DistractionStep)
                         ? "+" + distract + "\nUlov sliepku v ohrade."
-                        : distract;
+                        : distract + "\n?O mláďa sa neboj, poľovník mu neublíži.";
                 case HunterLoot.StealObjectiveId:
                     return DescribeTheft(story);
                 case StormJourney.ReturnToDen:
@@ -70,9 +70,8 @@ namespace StayClose.Game.UI
                 return steps + "\n!Nasleduj čuch [C]."
                     + "\n?Zvieratá z lesa odišli. Jediný možný úlovok je pri chatke poľovníka."
                     + "\n?Sliepky už nie sú dostupné, poľovník ich oplotil.";
-            return steps + "\n!Keď poľovník chrape, nepočuje ťa."
-                + "\n!Keď nechrape, počuje ťa. Pusť korisť a zakrádaj sa."
-                + "\n?Na stoličke má zatvorené oči a nevidí ťa.";
+            return steps + "\n!Keď poľovník chrápe, nepočuje ťa."
+                + "\n!Keď nechrápe, počuje ťa kradnúť.";
         }
 
         private static string DescribeHunt(StoryController story, PlayerHunt hunt)
@@ -99,15 +98,20 @@ namespace StayClose.Game.UI
         // where the upgrade materials lie in the world
         private static string WhereToFind(ItemData item) => item.Id switch
         {
-            "Twig" => "Vetvičky nájdeš v lese okolo brlohu.",
-            "DryGrass" => "Suchú trávu nájdeš na lúke.",
-            "FlatStone" => "Ploché kamene nájdeš pri jazierkach.",
+            "Twig" => "Vetvičky v lese.",
+            "DryGrass" => "Suchá tráva na lúke.",
+            "FlatStone" => "Ploché kamene pri jazierkach.",
             _ => null
         };
 
-        private static string DescribeMaterials(WeekTask task, DenUpgrades upgrades)
+        private static string DescribeMaterials(WeekTask task, StoryController story)
         {
-            if (upgrades == null) return task.Description;
+            string hints = (story.MaterialScentHintDone ? "+" : "!") + "Pri hľadaní ti pomôže čuch [C].";
+            if (story.ShowsMaterialCompass)
+                hints += "\n" + (story.MaterialCompassHintDone ? "+" : "!") + "Kompas ti pomôže nájsť lúku.";
+
+            DenUpgrades upgrades = story.QuestDenUpgrades;
+            if (upgrades == null) return task.Description + "\n" + hints;
             foreach (UpgradeData recipe in upgrades.Recipes)
             {
                 if (recipe == null || recipe.DenUpgrade != task.DenUpgrade) continue;
@@ -125,9 +129,9 @@ namespace StayClose.Game.UI
                     if (place != null) places.Append(place).Append(' ');
                 }
                 if (text.Length > 0)
-                    return $"?{places}\n!Pri hľadaní ti pomôže kompas aj čuch [C].\n{text}";
+                    return $"?{places}\n{hints}\n{text}";
             }
-            return task.Description;
+            return task.Description + "\n" + hints;
         }
     }
 }

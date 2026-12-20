@@ -15,10 +15,10 @@ namespace StayClose.Game.Player
     public class PlayerScent : MonoBehaviour
     {
         [Header("Scent Pulse")]
-        [SerializeField, Min(0.1f)] private float scentRadius = 15f;
+        [SerializeField, Min(0.1f)] private float scentRadius = 12f;
         internal float DebugRadius => scentRadius;
         [SerializeField, Min(0.1f)] private float revealDuration = 5f;
-        [SerializeField, Min(0f)] private float fadeDuration = 0.4f;
+        [SerializeField, HideInInspector, Min(0f)] private float fadeDuration = 2f;
         [SerializeField, Min(0f)] private float scentCooldown = 8f;
 
         [Header("Material Assets")]
@@ -27,15 +27,15 @@ namespace StayClose.Game.Player
         [SerializeField] private Material trailMaterial;
 
         [Header("Prey Tracks")]
-        [SerializeField, Range(16, 1024)] private int maximumTracks = 160;
-        [SerializeField, Min(0.1f)] private float trackLifetime = 20f;
-        [SerializeField, Min(0.1f)] private float trackDisplayScale = 1.35f;
+        [SerializeField, HideInInspector, Range(16, 1024)] private int maximumTracks = 70;
+        [SerializeField, HideInInspector, Min(0.1f)] private float trackLifetime = 20f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float trackDisplayScale = 1.35f;
 
         [Header("Scent Trail")]
         [SerializeField, Min(1f)] private float trailSearchRadius = 60f;
-        [SerializeField, Min(0.5f)] private float trailArrivalDistance = 1.5f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float trailArrivalDistance = 1.5f;
         [Tooltip("The visible trail starts this far from the middle of the fox.")]
-        [SerializeField, Min(0f)] private float trailStartDistance = 0.5f;
+        [SerializeField, HideInInspector, Min(0f)] private float trailStartDistance = 0.5f;
 
         private readonly List<ScentTarget> targets = new List<ScentTarget>();
         private PlayerController playerController;
@@ -148,6 +148,7 @@ namespace StayClose.Game.Player
 
             // start cooldown for activated scent
             nextScentTime = now + Mathf.Max(pulseDuration, Mathf.Max(0f, scentCooldown));
+            story?.ReportMaterialScentUsed();
             
             return true;
         }

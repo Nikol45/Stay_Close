@@ -8,10 +8,10 @@ namespace StayClose.Game.UI
 {
     public sealed class DenSupplySlot : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        [SerializeField] private Image icon;
-        [SerializeField] private Text count;
-        [SerializeField] private Text weight;
-        [SerializeField] private Image freshness;
+        [SerializeField, HideInInspector] private Image icon;
+        [SerializeField, HideInInspector] private Text count;
+        [SerializeField, HideInInspector] private Text weight;
+        [SerializeField, HideInInspector] private Image freshness;
 
         private DenMenu menu;
         internal int Index { get; private set; }
@@ -28,6 +28,7 @@ namespace StayClose.Game.UI
         {
             gameObject.SetActive(Index < container.GetCapacity());
             var stack = container.GetSlot(Index);
+            // Show the oldest food because that is the first piece the player can use.
             ItemInstance food = container.GetOldestFood(Index);
             ItemInstance item = food ?? (stack.Count > 0 ? stack[0] : null);
             icon.sprite = item?.GetDefinition().Icon;

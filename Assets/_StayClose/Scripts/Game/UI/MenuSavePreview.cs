@@ -35,7 +35,7 @@ namespace StayClose.Game.UI
 
         private void LateUpdate()
         {
-            // pri zmene veľkosti okna drž fotku zarovnanú s hernou kamerou
+            // Refit the picture when the window changes size so it stays aligned with the camera.
             if (image != null && image.texture != null) FitImage();
         }
 
@@ -45,7 +45,7 @@ namespace StayClose.Game.UI
             if (image == null) return;
             SaveData data = null;
             bool hasCheckpoint = checkpoint && TryGetCheckpoint(out data);
-            // checkpoint na kmeni (vstup alebo stred) nemá plynulý prechod, iba fotku do kruhu
+            // Ravine checkpoints use a circular reveal without a camera transition.
             bool bridge = hasCheckpoint && (data.ravineCheckpoint == RavineCheckpoint.Entrance
                 || data.ravineCheckpoint == RavineCheckpoint.Midpoint);
             bool storm = hasCheckpoint && data.progress != null && data.progress.currentWeek == StayClose.Game.World.WeekProgression.WeekCount
@@ -60,8 +60,7 @@ namespace StayClose.Game.UI
             if (image.texture != null) FitImage();
         }
 
-        // Herná kamera má pevný zvislý uhol, širšia obrazovka ukáže viac do strán.
-        // Fotka preto vždy vyplní výšku a je vycentrovaná, ako stred širšieho záberu kamery.
+        // Fill the screen height and center the image to match the camera's fixed vertical view.
         private void FitImage()
         {
             float photoAspect = (float)image.texture.width / image.texture.height;

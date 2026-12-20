@@ -1,4 +1,4 @@
-// Vedie matku po pevnom kmeni a riadi jej rovnovahu aj bocny smyk.
+// Moves the mother along the log and tracks balance and sideways slipping.
 using StayClose.Game.Core;
 using StayClose.Game.Cub;
 using StayClose.Game.Player;
@@ -44,15 +44,15 @@ namespace StayClose.Game.Story
         [SerializeField] private InventoryPanel inventory;
 
         [Header("Pohyb")]
-        [SerializeField, Min(0.05f)] private float alignmentDuration = 0.8f;
-        [SerializeField, Min(0f)] private float surfaceOffset = 0.005f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float alignmentDuration = 0.8f;
+        [SerializeField, HideInInspector, Min(0f)] private float surfaceOffset = 0.005f;
 
         [Header("Pokles kmeňa")]
         [Tooltip("O koľko stupňov je vzdialený koniec pred poklesom vyššie oproti polohe uloženej v scéne.")]
         [SerializeField, Range(0f, 12f)] private float raisedAngle = 5f;
         [SerializeField, Range(0.51f, 0.98f)] private float dropProgress = 0.56f;
-        [SerializeField, Min(0f)] private float crackDelay = 0.45f;
-        [SerializeField, Min(0.05f)] private float dropDuration = 0.55f;
+        [SerializeField, HideInInspector, Min(0f)] private float crackDelay = 0.45f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float dropDuration = 0.55f;
         [SerializeField] private AudioClip bankCrack;
         [SerializeField] private Mesh pebbleMesh;
         [SerializeField] private Material pebbleMaterial;
@@ -61,26 +61,26 @@ namespace StayClose.Game.Story
         [FormerlySerializedAs("maxBalanceAngle")]
         [SerializeField, InspectorName("Náklon trupu na kraji červenej (stupne)"), Range(LeanAtRedStart, 45f)]
         private float maxMotherLeanAngle = 20f;
-        [SerializeField, InspectorName("Oneskorenie vstupu (s)"), Min(0f)] private float balanceInputDelay = 0.1f;
-        [SerializeField, InspectorName("Čas nábehu (s)"), Min(0.01f)] private float balanceRampDuration = 0.4f;
+        [SerializeField, HideInInspector, InspectorName("Oneskorenie vstupu (s)"), Min(0f)] private float balanceInputDelay = 0.1f;
+        [SerializeField, HideInInspector, InspectorName("Čas nábehu (s)"), Min(0.01f)] private float balanceRampDuration = 0.4f;
         [SerializeField, InspectorName("Základný limit zmeny Balance za sekundu"), Min(0f)] private float maxBalanceSpeed = 1.5f;
-        [SerializeField, InspectorName("Násobiteľ rýchlosti náklonu"), Min(0f)] private float balanceSpeedMultiplier = 2f;
-        [SerializeField, InspectorName("Čas utlmenia (s)"), Min(0.01f)] private float balanceDampingDuration = 0.12f;
+        [SerializeField, HideInInspector, InspectorName("Násobiteľ rýchlosti náklonu"), Min(0f)] private float balanceSpeedMultiplier = 1f;
+        [SerializeField, HideInInspector, InspectorName("Čas utlmenia (s)"), Min(0.01f)] private float balanceDampingDuration = 0.12f;
 
         [Header("Samovoľná strata rovnováhy")]
-        [SerializeField, Range(0f, 0.5f)] private float tapCorrectionSpeed = 0.32f;
-        [SerializeField, Min(0f)] private float centerSettleTime = 0.4f;
-        [SerializeField, Range(0.01f, 0.2f)] private float centerBand = 0.065f;
-        [SerializeField, Min(0f)] private float centerSettleSpeed = 0.12f;
+        [SerializeField, HideInInspector, Range(0f, 0.5f)] private float tapCorrectionSpeed = 0.32f;
+        [SerializeField, HideInInspector, Min(0f)] private float centerSettleTime = 0.4f;
+        [SerializeField, HideInInspector, Range(0.01f, 0.2f)] private float centerBand = 0.065f;
+        [SerializeField, HideInInspector, Min(0f)] private float centerSettleSpeed = 0.12f;
         [Tooltip("Zrýchlenie v Balance/s² na začiatku a konci každej zóny.")]
-        [SerializeField] private Vector2 greenDriftAcceleration = new Vector2(0.35f, 0.5f);
-        [SerializeField] private Vector2 orangeDriftAcceleration = new Vector2(0.6f, 1.3f);
-        [SerializeField] private Vector2 redDriftAcceleration = new Vector2(1.3f, 1.4f);
-        [SerializeField, Min(0f)] private float counterDriftBraking = 2.1375f;
-        [SerializeField, Min(0f)] private float centerDriftDamping = 0.95f;
+        [SerializeField, HideInInspector] private Vector2 greenDriftAcceleration = new Vector2(0.38f, 0.52f);
+        [SerializeField, HideInInspector] private Vector2 orangeDriftAcceleration = new Vector2(0.7f, 1.35f);
+        [SerializeField, HideInInspector] private Vector2 redDriftAcceleration = new Vector2(1.35f, 1.45f);
+        [SerializeField, HideInInspector, Min(0f)] private float counterDriftBraking = 2.1375f;
+        [SerializeField, HideInInspector, Min(0f)] private float centerDriftDamping = 0.95f;
         [Tooltip("Podiel z maximálnej rýchlosti ovládania. Zvyšok ostáva hráčovi na korekciu.")]
-        [SerializeField, Range(0f, 0.85f)] private float driftSpeedFraction = 1.25f / 3f;
-        [SerializeField, Range(0f, 0.85f)] private float mossDriftSpeedFraction = 2.35f / 3f;
+        [SerializeField, HideInInspector, Range(0f, 0.85f)] private float driftSpeedFraction = 1.25f / 3f;
+        [SerializeField, HideInInspector, Range(0f, 0.85f)] private float mossDriftSpeedFraction = 2.35f / 3f;
 
         [Header("Šmýkanie podľa vychýlenia matky")]
         [SerializeField] private AnimationCurve slipCurve = CreatePowerCurve();
@@ -91,26 +91,26 @@ namespace StayClose.Game.Story
             new Keyframe(0.75f, 0.65f, 1.3f, 1.3f),
             new Keyframe(1f, 1f, 1.5f, 1.5f));
         [SerializeField, Min(0f)] private float maxSlipSpeed = 0.1f;
-        [SerializeField, Min(0.01f)] private float slipAcceleration = 0.48f;
-        [SerializeField, Min(0.01f)] private float slipBraking = 0.55f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float slipAcceleration = 0.48f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float slipBraking = 0.55f;
         [Tooltip("Polovica sirky rovnej hornej plochy v lokalnych jednotkach kmena.")]
-        [SerializeField, Min(0f)] private float topHalfWidth = 0.6f;
+        [SerializeField, HideInInspector, Min(0f)] private float topHalfWidth = 0.6f;
 
         [Header("Mokrý mach")]
-        [SerializeField, Min(1f)] private float mossDriftMultiplier = 4f;
-        [SerializeField, Min(1f)] private float mossSlipMultiplier = 4f;
+        [SerializeField, Min(1f)] private float mossDriftMultiplier = 3f;
+        [SerializeField, HideInInspector, Min(1f)] private float mossSlipMultiplier = 4f;
         [Tooltip("Dodatočné zrýchlenie samovoľného náklonu a šmyku na mokrom machu.")]
-        [SerializeField, Min(1f)] private float mossAccelerationBoost = 1.5f;
+        [SerializeField, HideInInspector, Min(1f)] private float mossAccelerationBoost = 1f;
         [Tooltip("Náhodný odstup medzi vychýleniami na plne mokrom machu v sekundách.")]
-        [SerializeField] private Vector2 mossJoltInterval = new Vector2(0.15f, 0.35f);
+        [SerializeField, HideInInspector] private Vector2 mossJoltInterval = new Vector2(0.22f, 0.46f);
         [Tooltip("Rozsah náhodného impulzu pridaného k rýchlosti náklonu.")]
-        [SerializeField] private Vector2 mossJoltSpeed = new Vector2(0.10f, 0.19f);
+        [SerializeField, HideInInspector] private Vector2 mossJoltSpeed = new Vector2(0.085f, 0.175f);
 
         [Header("Nastup z brehu, vzdialenosti v metroch")]
-        [SerializeField, Min(0.01f)] private float entryHalfWidth = 0.28f;
-        [SerializeField, Min(0.01f)] private float entryHeightTolerance = 0.3f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float entryHalfWidth = 0.28f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float entryHeightTolerance = 0.3f;
         [Tooltip("Checkpoint pred kmeňom sa uloží raz, keď je matka na brehu v tomto okruhu od vstupu na kmeň.")]
-        [SerializeField, Min(0.5f)] private float approachCheckpointRadius = 5f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float approachCheckpointRadius = 5f;
 
         private Rigidbody body;
         private bool initialized;
@@ -340,8 +340,7 @@ namespace StayClose.Game.Story
             if (checkpoint == RavineCheckpoint.Midpoint) SaveCheckpoint(checkpoint);
         }
 
-        // Saves the entrance checkpoint once, when the mother walks near the log on the bank.
-        // The mother keeps her own position, so loading puts her back where she stood.
+        // Record the mother's actual spot on the bank for the entrance checkpoint.
         private void UpdateApproachCheckpoint()
         {
             approachSaveRetry -= Time.deltaTime;

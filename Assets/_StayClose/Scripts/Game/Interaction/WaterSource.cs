@@ -1,4 +1,3 @@
-// predstavuje zdroj vody pre hráča a mláďa
 using UnityEngine;
 using StayClose.Game.Animals;
 using StayClose.Game.Player;

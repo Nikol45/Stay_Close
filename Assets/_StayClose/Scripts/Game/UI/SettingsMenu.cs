@@ -1,4 +1,3 @@
-// Napojí posuvníky a prepínače v paneli Nastavenia na GameSettings.
 using System.Globalization;
 using StayClose.Game.Core;
 using UnityEngine;

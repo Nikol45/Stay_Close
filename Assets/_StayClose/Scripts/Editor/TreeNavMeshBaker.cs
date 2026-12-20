@@ -35,6 +35,7 @@ namespace StayClose.Editor
             var treeColliders = new GameObject("Tree NavMesh Colliders");
             treeColliders.transform.SetParent(surface.transform, false);
 
+            // Add temporary tree colliders for baking and remove them before saving the scene data.
             try
             {
                 foreach (Terrain terrain in Terrain.activeTerrains)

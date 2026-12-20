@@ -1,5 +1,3 @@
-// spravuje výskyt a obnovu koristi v oblastiach
-
 using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
@@ -15,11 +13,11 @@ namespace StayClose.Game.Animals
     {
         [SerializeField, Min(1)] private int preyDisappearsInWeek = 4;
         [Tooltip("Distance range of an extra animal from its spawn point, used when a week needs more animals than there are points.")]
-        [SerializeField] private Vector2 extraPreyDistance = new Vector2(1.5f, 3f);
+        [SerializeField, HideInInspector] private Vector2 extraPreyDistance = new Vector2(1.5f, 3f);
         [Tooltip("Share of the weekly count of each kind, except chickens, that is restored at 0:00.")]
         [SerializeField, Range(0f, 1f)] private float midnightRespawnShare = 0.5f;
         [Tooltip("Missing animals return at midnight only at spawn spots farther than this from the fox.")]
-        [SerializeField, Min(0f)] private float midnightRespawnMinDistance = 10f;
+        [SerializeField, HideInInspector, Min(0f)] private float midnightRespawnMinDistance = 10f;
         private const string ExtraSuffix = "_Extra";
 
         private GameClock clock;
@@ -119,8 +117,7 @@ namespace StayClose.Game.Animals
                     TrySpawn(prey.Point, prey.Id, prey.Position);
         }
 
-        // Groups the animals of the week by kind. The same points get the same animals every time,
-        // so saved catches stay valid.
+        // Keep spawn choices stable so saved catches still refer to the same animals.
         private List<List<PlannedPrey>> PlanWeek(int week)
         {
             var plan = new List<List<PlannedPrey>>();
@@ -154,9 +151,7 @@ namespace StayClose.Game.Animals
             return plan;
         }
 
-        // Plans the set number of one kind of animal. Points active in this week are used first, the longer
-        // living ones before the others. When the week needs more animals than there are points,
-        // the points get more animals nearby.
+        // Use active points with longer lifetimes first, then place extra animals nearby.
         private List<PlannedPrey> PlanCount(List<PreySpawnPoint> points, int week, int count)
         {
             points.Sort((a, b) =>
@@ -181,8 +176,7 @@ namespace StayClose.Game.Animals
             return planned;
         }
 
-        // At 0:00 every kind except chickens comes back to half of its weekly count. Living animals stay,
-        // only the missing ones appear, and never close to the fox.
+        // At midnight, top up non-chicken prey to half the weekly count, away from the fox.
         private void RespawnAtMidnight()
         {
             RememberCapturedPrey();

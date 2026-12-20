@@ -1,4 +1,4 @@
-// prijíma udalosti z animácie FoxEnding a posiela ich záverečnej sekvencii
+// Forwards events from the FoxEnding clip to the ending sequence.
 
 using System;
 using UnityEngine;

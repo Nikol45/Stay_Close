@@ -1,5 +1,3 @@
-// spravuje zdravie a potreby mláďaťa
-
 using UnityEngine;
 using System;
 using StayClose.Game.Core;
@@ -12,9 +10,9 @@ namespace StayClose.Game.Cub
     public class CubStats : MonoBehaviour
     {
         [Header("Initial / Current Stats")]
-        [SerializeField, Min(0f)] private float health = 100f;
-        [SerializeField, Min(0f)] private float satiety = 100f;
-        [SerializeField, Min(0f)] private float hydration = 100f;
+        [SerializeField, HideInInspector, Min(0f)] private float health = 100f;
+        [SerializeField, HideInInspector, Min(0f)] private float satiety = 100f;
+        [SerializeField, HideInInspector, Min(0f)] private float hydration = 100f;
 
         [Header("Stat Limits")]
         [SerializeField, Min(1f)] private float maxHealth = 100f;
@@ -22,20 +20,20 @@ namespace StayClose.Game.Cub
         [SerializeField, Min(1f)] private float maxHydration = 100f;
 
         [Header("Drain Rates (points per game hour)")]
-        [SerializeField, Min(0f)] private float healthDamagePerGameHour = 15f;
+        [SerializeField, HideInInspector, Min(0f)] private float healthDamagePerGameHour = 15f;
 
         [Header("Health Recovery")]
-        [SerializeField, Range(0f, 1f)] private float healthRecoveryThreshold = 0.9f;
-        [SerializeField, Min(0f)] private float healthRecoveryPerGameHour = 2f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float healthRecoveryThreshold = 0.9f;
+        [SerializeField, HideInInspector, Min(0f)] private float healthRecoveryPerGameHour = 2f;
 
         [Header("Sleep")]
-        [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
+        [SerializeField, HideInInspector, Min(0f)] private float sleepHealthRestore = 30f;
 
         [Header("Low Needs")]
         [Tooltip("Below this share of satiety or hydration the older cub is weak: it moves slower and cannot distract the hunter.")]
-        [SerializeField, Range(0f, 1f)] private float lowNeedsThreshold = 0.3f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float lowNeedsThreshold = 0.3f;
         // the cub starts whining when its lower need drops under this fraction
-        [SerializeField, Range(0f, 1f)] private float whineThreshold = 0.4f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float whineThreshold = 0.4f;
 
         [Header("Audio")]
         [SerializeField] private AudioVariants hurtCalls = new AudioVariants();

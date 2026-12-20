@@ -1,5 +1,3 @@
-// spravuje zdravie a potreby hráča
-
 using System;
 using UnityEngine;
 using System.Collections;
@@ -19,12 +17,12 @@ namespace StayClose.Game.Player
     public class PlayerStats : MonoBehaviour
     {
         [Header("Current Stats")]
-        [SerializeField] private float health = 100f;
-        [SerializeField] private float satiety = 100f;
-        [SerializeField] private float hydration = 100f;
-        [SerializeField] private float stamina = 100f;
-        // nazov pola zostava kvoli existujucim prefabom a ulozeniam
-        [SerializeField, InspectorName("Rest")] private float dailyEnergy = 100f;
+        [SerializeField, HideInInspector] private float health = 100f;
+        [SerializeField, HideInInspector] private float satiety = 100f;
+        [SerializeField, HideInInspector] private float hydration = 100f;
+        [SerializeField, HideInInspector] private float stamina = 100f;
+        // Keep this field name so existing prefabs and saves still load it.
+        [SerializeField, HideInInspector, InspectorName("Rest")] private float dailyEnergy = 100f;
 
         [Header("Stat Limits")]
         [SerializeField] private float maxHealth = 100f;
@@ -35,26 +33,26 @@ namespace StayClose.Game.Player
 
         [Header("Drain Rates & Thresholds")]
         [SerializeField, Min(0f)] private float staminaRecoveryRate = 27f;
-        [SerializeField] private float sprintRecoveryThreshold = 30f;
-        [SerializeField, Min(0.1f)] private float staminaLimitFallPerSecond = 30f;
+        [SerializeField, HideInInspector] private float sprintRecoveryThreshold = 30f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float staminaLimitFallPerSecond = 30f;
         [Header("Exhaustion and Rest")]
-        [SerializeField, Range(0f, 1f)] private float tiredThreshold = 0.4f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float tiredThreshold = 0.4f;
         [Tooltip("Dolna hranica plynuleho poklesu maxima staminy, pod nou sa postih uz nezvacsuje.")]
-        [SerializeField, Range(0f, 1f)] private float fullStaminaPenaltyThreshold = 0.26f;
-        [SerializeField, Range(0f, 1f)] private float exhaustedThreshold = 0.25f;
-        [SerializeField, Range(0f, 1f)] private float tiredMaximumStaminaMultiplier = 0.8f;
-        [SerializeField, Min(0f)] private float tiredStaminaRecoveryRate = 9f;
-        [SerializeField, Min(0f)] private float exhaustedStaminaRecoveryRate = 4.5f;
-        [SerializeField, Range(0.01f, 1f)] private float minimumMaximumStaminaMultiplier = 0.2f;
-        [SerializeField, Min(0f)] private float restCostPerStaminaPoint = 0.02f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float fullStaminaPenaltyThreshold = 0.26f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float exhaustedThreshold = 0.25f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float tiredMaximumStaminaMultiplier = 0.8f;
+        [SerializeField, HideInInspector, Min(0f)] private float tiredStaminaRecoveryRate = 9f;
+        [SerializeField, HideInInspector, Min(0f)] private float exhaustedStaminaRecoveryRate = 4.5f;
+        [SerializeField, HideInInspector, Range(0.01f, 1f)] private float minimumMaximumStaminaMultiplier = 0.2f;
+        [SerializeField, HideInInspector, Min(0f)] private float restCostPerStaminaPoint = 0.02f;
         [Tooltip("Zaklad pre matku aj mlada, v bodoch za hernu hodinu.")]
         [SerializeField, Min(0f)] private float satietyDrainPerGameHour = 2f;
         [SerializeField, Min(0f)] private float hydrationDrainPerGameHour = 5.625f;
-        [SerializeField, Min(0f)] private float healthDamagePerGameHour = 50f;
+        [SerializeField, HideInInspector, Min(0f)] private float healthDamagePerGameHour = 50f;
 
         [Header("Health Recovery")]
-        [SerializeField, Range(0f, 1f)] private float healthRecoveryThreshold = 0.8f;
-        [SerializeField, Min(0f)] private float healthRecoveryPerSecond = 0.2f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float healthRecoveryThreshold = 0.8f;
+        [SerializeField, HideInInspector, Min(0f)] private float healthRecoveryPerSecond = 0.2f;
 
         [Header("Sleep")]
         [SerializeField, Min(0f)] private float sleepHealthRestore = 30f;
@@ -63,9 +61,9 @@ namespace StayClose.Game.Player
 
         [Header("Death")]
         [Tooltip("Pod touto vyskou matka vypadla zo sveta a zomrie.")]
-        [SerializeField] private float fallOutHeight = -30f;
+        [SerializeField, HideInInspector] private float fallOutHeight = -30f;
         [Tooltip("Sekundy animacie smrti, kym obrazovka zacne tmavnut.")]
-        [SerializeField, Min(0f)] private float deathAnimationDelay = 1.2f;
+        [SerializeField, HideInInspector, Min(0f)] private float deathAnimationDelay = 1.2f;
 
         private GameClock clock;
         private WeekProgression weekProgression;
@@ -197,7 +195,7 @@ namespace StayClose.Game.Player
             RecoverWithFullNeeds(Time.deltaTime);
         }
 
-        // potreby pouzivaju herne sekundy. Stamina a bezna regeneracia HP sekundy hrania
+        // Needs use the game clock, while stamina and normal healing use the time spent playing.
         public void Tick(float elapsedGameSeconds)
         {
             if (DebugNeedsFrozen) { CheckDeath(); return; }
@@ -241,7 +239,7 @@ namespace StayClose.Game.Player
         public float GetStaminaRecoveryRate()
         {
             float lowestNeed = GetLowestNeedPercentage();
-            // od 25 % po nulu postupne klesa obnova z 9 na 4,5 bodu/s
+            // Recovery drops from 9 to 4.5 points per second between 25 percent and zero.
             if (lowestNeed <= exhaustedThreshold)
                 return Mathf.Lerp(exhaustedStaminaRecoveryRate, tiredStaminaRecoveryRate,
                     Mathf.InverseLerp(0f, exhaustedThreshold, lowestNeed));
@@ -290,7 +288,6 @@ namespace StayClose.Game.Player
             if (actor != null && actor.PlayDeath())
                 yield return new WaitForSeconds(deathAnimationDelay);
 
-            // fade to black over 2 seconds
             GameHUD hud = FindFirstObjectByType<GameHUD>(FindObjectsInactive.Include);
             if (hud != null) yield return StartCoroutine(hud.FadeOut(2f));
             else yield return new WaitForSeconds(2f);

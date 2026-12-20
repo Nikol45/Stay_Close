@@ -1,5 +1,3 @@
-// Defines the properties and behavior of prey
-
 using UnityEngine;
 
 namespace StayClose.Game.Data

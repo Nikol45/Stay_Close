@@ -25,6 +25,7 @@ namespace StayClose.Game.Core
         private static readonly Dictionary<string, GameObject[]> frameLookups = new();
         private static int lookupFrame = -1;
 
+        // Share one tag lookup per frame when several animals ask for the same objects.
         internal static GameObject[] FindTaggedThisFrame(string tag)
         {
             if (lookupFrame != Time.frameCount)

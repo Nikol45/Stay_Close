@@ -1,4 +1,4 @@
-// Spoločná obrazovka po smrti matky alebo mláďaťa. Je poskladaná v prefabe GameplayUI.
+// Uses the same GameplayUI screen after the mother or cub dies.
 using System.Collections;
 using StayClose.Game.Core;
 using StayClose.Game.Player;
@@ -12,11 +12,11 @@ namespace StayClose.Game.UI
     public class DeathScreen : MonoBehaviour
     {
         [SerializeField] private GameController gameController;
-        [SerializeField] private Text title;
-        [SerializeField] private Text checkpoint;
-        [SerializeField] private Text message;
-        [SerializeField] private Button restartButton;
-        [SerializeField] private Button menuButton;
+        [SerializeField, HideInInspector] private Text title;
+        [SerializeField, HideInInspector] private Text checkpoint;
+        [SerializeField, HideInInspector] private Text message;
+        [SerializeField, HideInInspector] private Button restartButton;
+        [SerializeField, HideInInspector] private Button menuButton;
 
         private PlayerStats deadPlayer;
 
@@ -32,7 +32,7 @@ namespace StayClose.Game.UI
         public IEnumerator ShowCubFailureMenu(SaveEntry entry, string error)
         {
             Show("Mláďa neprežilo", entry, error, false);
-            // drzany vstup ani uvolnenie tlacidla z predchadzajucej interakcie nesmu potvrdit zlyhanie
+            // Wait for the previous input to be released so it cannot confirm this screen.
             float readyAt = Time.unscaledTime + 0.2f;
             do
             {

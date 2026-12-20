@@ -1,4 +1,4 @@
-// Kratka pomoc sleduje skutocne ovladanie, herne akcie nevykonava.
+// Shows hints based on play and leaves input handling to the gameplay scripts.
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
 using StayClose.Game.Player;
@@ -15,10 +15,10 @@ namespace StayClose.Game.UI
         private const int DropHintIndex = BaseHintCount + 1;
 
         [SerializeField, Min(1f)] private float itemHintDuration = 4f;
-        [SerializeField, Min(0.01f)] private float fadeDuration = 0.2f;
-        [SerializeField] private Vector2 cornerOffset = new Vector2(28, 28);
+        [SerializeField, HideInInspector, Min(0.01f)] private float fadeDuration = 0.2f;
+        [SerializeField, HideInInspector] private Vector2 cornerOffset = new Vector2(20, 28);
         [Tooltip("Vodorovný rozostup stĺpcov. Menšia hodnota ich priblíži.")]
-        [SerializeField, Min(0f)] private float columnSpacing = 240f;
+        [SerializeField, HideInInspector, Min(0f)] private float columnSpacing = 220f;
 
         private PlayerStats stats;
         private PlayerHunt hunt;

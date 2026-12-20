@@ -1,5 +1,3 @@
-// spravuje body a vylepšenia hráča
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -62,7 +60,7 @@ namespace StayClose.Game.Player
                 weekProgression.WeekStarted -= GrantPointsForWeek;
         }
 
-        // prideli body za vsetky tyzdne, ktore uz nastali a este neboli odmenene
+        // Award points for each reached week that has not already paid out.
         private void GrantPointsForWeek(int week)
         {
             foreach (int pointWeek in pointWeeks)

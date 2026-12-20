@@ -1,4 +1,4 @@
-// predstavuje konkretny kus predmetu s vlastnou cerstvostou
+// Keeps a separate ID and freshness for each piece in a stack.
 
 using System;
 using StayClose.Game.Data;

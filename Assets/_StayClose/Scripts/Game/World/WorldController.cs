@@ -1,4 +1,3 @@
-// Spravuje existujuci loot, bezpecne polozenie a obnovu sveta.
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Data;

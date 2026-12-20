@@ -14,21 +14,20 @@ namespace StayClose.Game.UI
 {
     public sealed class DenMenu : MonoBehaviour
     {
-        // The den menu is only the storage now, sleeping is a held E at the den entrance.
-        // The same window shows the older cub's inventory instead of the storage.
+        // The same storage window can display the older cub's inventory.
         [SerializeField] private GameObject root;
         [SerializeField] private GameObject supplies;
 
         [Header("Zásoby")]
-        [SerializeField] private GameObject[] mouthSlotObjects;
-        [SerializeField] private GameObject[] storageSlotObjects;
-        [SerializeField] private Text mouthWeight;
-        [SerializeField] private Text storageWeight;
-        [SerializeField] private Text suppliesMessage;
-        [SerializeField] private Image dragPreview;
-        [SerializeField] private RectTransform trash;
-        [SerializeField] private Text dragCount;
-        [SerializeField] private GameObject moveHint;
+        [SerializeField, HideInInspector] private GameObject[] mouthSlotObjects;
+        [SerializeField, HideInInspector] private GameObject[] storageSlotObjects;
+        [SerializeField, HideInInspector] private Text mouthWeight;
+        [SerializeField, HideInInspector] private Text storageWeight;
+        [SerializeField, HideInInspector] private Text suppliesMessage;
+        [SerializeField, HideInInspector] private Image dragPreview;
+        [SerializeField, HideInInspector] private RectTransform trash;
+        [SerializeField, HideInInspector] private Text dragCount;
+        [SerializeField, HideInInspector] private GameObject moveHint;
 
         [Serializable]
         private struct UpgradeRow
@@ -44,9 +43,9 @@ namespace StayClose.Game.UI
             public Text[] materialChecks;
         }
 
-        [SerializeField] private UpgradeRow[] upgradeRows;
-        [SerializeField] private Text upgradeHint;
-        [SerializeField] private Texture2D upgradeCursor;
+        [SerializeField, HideInInspector] private UpgradeRow[] upgradeRows;
+        [SerializeField, HideInInspector] private Text upgradeHint;
+        [SerializeField, HideInInspector] private Texture2D upgradeCursor;
 
         private DenController den;
         private PlayerInventory inventory;

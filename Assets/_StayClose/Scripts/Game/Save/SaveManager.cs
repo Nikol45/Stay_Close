@@ -1,5 +1,3 @@
-// spravuje ukladanie a načítanie hry
-
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -111,8 +109,7 @@ namespace StayClose.Game.Save
 
         private const string CompletedCheckpointKey = "StayClose.CompletedCheckpoint";
 
-        // After the ending the last checkpoint can still be loaded from the list, but Continue no longer offers it.
-        // A new checkpoint has a different time, so Continue returns with the next game.
+        // The ending hides Continue for that checkpoint, while the load list still offers it.
         internal static void MarkCheckpointCompleted()
         {
             if (!TryReadCheckpoint(out SaveData data)) return;
@@ -211,8 +208,7 @@ namespace StayClose.Game.Save
             }
 
             MoveFamilyToStartPoints();
-            // A new game is not saved to disk. Retry after death uses this start state in memory
-            // until the first real checkpoint (sleep, hunter cabin, loot, ravine) replaces it.
+            // Retry uses the starting state in memory until the first checkpoint is saved.
             latestCheckpoint = CreateSaveData();
             den?.WakeAtStart();
             startingScene = false;
@@ -246,8 +242,7 @@ namespace StayClose.Game.Save
 
         public bool TryCreateCheckpoint() => TryCreateCheckpoint(RavineCheckpoint.None, null);
 
-        // The checkpoint is always saved. Loading it never starts in the hunter's chase:
-        // during the theft he sleeps, otherwise he only forgets the chase.
+        // A checkpoint outside the den clears the chase and makes the hunter sleep during the theft.
         internal void CreateCheckpointOutsideDen(bool hunterAsleep = false)
         {
             if (TryCreateCheckpoint(RavineCheckpoint.None, null, outsideDen: true, hunterAsleep: hunterAsleep))
@@ -338,8 +333,7 @@ namespace StayClose.Game.Save
             return true;
         }
 
-        // The theft checkpoints in week 4 quietly give the family a little food and water back.
-        // Only the saved copy changes, so nothing jumps on the HUD now; a needed load starts a bit safer.
+        // Give the family some food and water in the saved copy so their live needs do not jump.
         private void LiftLowNeeds(SaveData data)
         {
             if (data.playerStats != null)
@@ -637,7 +631,7 @@ namespace StayClose.Game.Save
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(tempPath, JsonUtility.ToJson(data, true));
 
-                // stary checkpoint nahradime az po overeni noveho suboru
+                // Keep the old checkpoint until the new file passes validation.
                 if (!TryReadSave(tempPath, out SaveData verified) || !ValidateState(verified))
                     return false;
 

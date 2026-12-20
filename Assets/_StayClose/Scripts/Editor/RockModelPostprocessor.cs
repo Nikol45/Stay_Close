@@ -31,8 +31,7 @@ namespace StayClose.Editor
                 float size = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
                 if (size <= 0f) continue;
 
-                // some FBXs contain million-unit vertices and tiny compensating transforms
-                // keep the collider vertices near the origin; its child transform restores the exact shape
+                // Keep large FBX vertices near the origin and use the child transform to preserve the collider shape.
                 Vector3[] vertices = source.vertices;
                 for (int v = 0; v < vertices.Length; v++)
                     vertices[v] = (vertices[v] - bounds.center) / size;

@@ -1,4 +1,4 @@
-// diera v rozbitom plote dvora: matka cez ňu pošle mláďa ukradnúť sliepku
+// Lets the mother send the cub through the gap in the chicken fence.
 
 using UnityEngine;
 using StayClose.Game.Animals;
@@ -23,7 +23,7 @@ namespace StayClose.Game.Hunter
         [Tooltip("How far from the hole the following cub can be sent.")]
         [SerializeField, Min(1f)] private float sendRange = 8f;
         [Tooltip("Invisible wall in the hole that stops the mother. Width along the fence and height in metres.")]
-        [SerializeField] private Vector2 motherWallSize = new(1.6f, 0.8f);
+        [SerializeField, HideInInspector] private Vector2 motherWallSize = new(1.6f, 0.8f);
 
         private CubController cub;
         private CubCare cubCare;
@@ -121,7 +121,12 @@ namespace StayClose.Game.Hunter
             }
             string refusal = GetRefusal();
             ready = refusal == null;
-            return ready ? "Nech mláďa podlezie\na ukradne sliepku" : refusal;
+            if (!ready) return refusal;
+
+            const string caption = "Nech mláďa podlezie\na ukradne sliepku";
+            return (story?.CurrentWeek is 2 or 3) && !IsNetCovered
+                ? caption + "\n(alebo nájdi iný spôsob)"
+                : caption;
         }
 
         private bool CanEscape(PlayerInteraction player) => player != null && escapingMother == null

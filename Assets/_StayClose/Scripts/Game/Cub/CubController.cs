@@ -1,5 +1,3 @@
-// riadi rast, pohyb a správanie mláďaťa
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -31,49 +29,48 @@ namespace StayClose.Game.Cub
         [SerializeField, Min(0f)] private float denCallRange = 8f;
         [FormerlySerializedAs("hiddenCallRange")]
         [SerializeField, Min(0f)] private float outsideCallRange = 30f;
-        [SerializeField, Min(0.5f)] private float followStartDistance = 1.8f;
-        [SerializeField, Min(0.5f)] private float followStopDistance = 1.2f;
-        [SerializeField, Min(0f)] private float followRunDistance = 5f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float followStartDistance = 1.8f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float followStopDistance = 1.2f;
+        [SerializeField, HideInInspector, Min(0f)] private float followRunDistance = 5f;
         [SerializeField, Min(0.1f)] private float followRunSpeed = 3.2f;
         [SerializeField, Min(0.1f)] private float sneakSpeed = 0.6f;
-        [SerializeField, Range(0.1f, 1f)] private float weakSpeedMultiplier = 0.6f;
+        [SerializeField, HideInInspector, Range(0.1f, 1f)] private float weakSpeedMultiplier = 0.6f;
 
         [Header("Stuck Recovery")]
-        [SerializeField, Min(0.5f)] private float safePointSpacing = 2f;
-        [SerializeField, Min(1)] private int safePointCount = 10;
-        [SerializeField, Min(0.1f)] private float stuckRecoveryTime = 2f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float safePointSpacing = 2f;
+        [SerializeField, HideInInspector, Min(1)] private int safePointCount = 10;
+        [SerializeField, HideInInspector, Min(0.1f)] private float stuckRecoveryTime = 2f;
 
         [Header("Drinking")]
-        [SerializeField, Min(0f)] private float drinkDuration = 2f;
-        [SerializeField, Min(1f)] private float waterSearchRadius = 15f;
+        [SerializeField, HideInInspector, Min(0f)] private float drinkDuration = 2f;
+        [SerializeField, HideInInspector, Min(1f)] private float waterSearchRadius = 15f;
 
         [Header("Obstacles")]
-        [SerializeField, Range(0.2f, 1.5f)] private float maxJumpHeight = 0.9f;
-        [SerializeField, Min(0.8f)] private float maxJumpDistance = 2f;
+        [SerializeField, HideInInspector, Range(0.2f, 1.5f)] private float maxJumpHeight = 0.9f;
+        [SerializeField, HideInInspector, Min(0.8f)] private float maxJumpDistance = 2f;
 
         [Header("Chicken Theft")]
         [Tooltip("Pounce length and height at a chicken in the open yard.")]
-        [SerializeField, Min(0.5f)] private float pounceDistance = 1.6f;
-        [SerializeField, Min(0.05f)] private float pounceHeight = 0.45f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float pounceDistance = 1.6f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float pounceHeight = 0.45f;
         [Tooltip("Under the net over the yard the pounce stays short and low.")]
-        [SerializeField, Min(0.5f)] private float netPounceDistance = 1f;
-        [SerializeField, Min(0.05f)] private float netPounceHeight = 0.18f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float netPounceDistance = 1f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float netPounceHeight = 0.18f;
         [SerializeField, Range(0f, 1f)] private float pounceSuccessChance = 0.5f;
 
-        // Cub height in percent of the mother's height for weeks 1 to 4. Kept in code, not in the Inspector,
-        // so an older value saved in the open scene cannot keep the cub too big.
+        // Keep growth ratios here so an older scene override cannot change the cub's size.
         private static readonly float[] WeekHeightPercent = { 45f, 60f, 70f, 80f };
 
         [Header("Swimming")]
         [Tooltip("How deep the cub's paws sink below the water surface while swimming.")]
-        [SerializeField, Min(0f)] private float swimDepth = 0.2f;
+        [SerializeField, HideInInspector, Min(0f)] private float swimDepth = 0.2f;
 
         [Header("Head Tilt")]
         [SerializeField] private Transform gazeHead;
-        [SerializeField, Min(0f)] private float headTiltRange = 2f;
-        [SerializeField, Range(0f, 180f)] private float headTiltFieldOfView = 90f;
-        [SerializeField, Min(0f)] private float headTiltLookTime = 2f;
-        [SerializeField, Min(0f)] private float headTiltCooldown = 60f;
+        [SerializeField, HideInInspector, Min(0f)] private float headTiltRange = 2f;
+        [SerializeField, HideInInspector, Range(0f, 180f)] private float headTiltFieldOfView = 90f;
+        [SerializeField, HideInInspector, Min(0f)] private float headTiltLookTime = 2f;
+        [SerializeField, HideInInspector, Min(0f)] private float headTiltCooldown = 60f;
 
         private CubStats stats;
         private WeekProgression weekProgression;
@@ -228,12 +225,12 @@ namespace StayClose.Game.Cub
         }
 
         [Header("Stage needs and nursing (game hours, costs per restored point)")]
-        [SerializeField] private CareSettings newborn = new CareSettings { satietyDrainMultiplier = 3.3f };
-        [SerializeField] private CareSettings weaning = new CareSettings {
+        [SerializeField, HideInInspector] private CareSettings newborn = new CareSettings { satietyDrainMultiplier = 3.3f };
+        [SerializeField, HideInInspector] private CareSettings weaning = new CareSettings {
             satietyDrainMultiplier = 2f, motherSatietyPerPoint = 0.1f, motherEnergyPerPoint = 0.05f,
             motherSatietyForFullMeal = 0.3f
         };
-        [SerializeField] private CareSettings older = new CareSettings();
+        [SerializeField, HideInInspector] private CareSettings older = new CareSettings { motherSatietyPerPoint = 0.1f, motherEnergyPerPoint = 0.05f };
 
         public CareSettings CurrentCare => GetStage() switch { CubStage.Newborn => newborn, CubStage.Weaning => weaning, _ => older };
         public bool CanNurse => GetStage() is CubStage.Newborn or CubStage.Weaning;
@@ -500,8 +497,7 @@ namespace StayClose.Game.Cub
         private bool sneakToPoint;
         private bool turnRightAtPoint;
 
-        // At bedtime the cub runs from where it stands straight to its bed.
-        // The NavMesh route is used only when something blocks the straight way.
+        // Run straight to bed when possible and use the NavMesh when the way is blocked.
         internal bool TryRunToBed(Action<bool> arrived)
         {
             if (!TryMoveToPoint(homePosition, true, MotherBody, arrived)) return false;
@@ -1887,7 +1883,7 @@ namespace StayClose.Game.Cub
             StopErrands();
         }
 
-        // stadium mladata vyplyva z hratelneho dna
+        // Debug commands can preview a stage without advancing the week.
         internal CubStage? DebugStage { get; set; }
 
         public CubStage GetStage()

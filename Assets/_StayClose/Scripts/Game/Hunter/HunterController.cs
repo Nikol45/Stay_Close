@@ -32,7 +32,8 @@ namespace StayClose.Game.Hunter
             GorgeSearch,
             ReturningFromGorge,
             SearchTerritoryEdge,
-            InvestigateCall
+            InvestigateCall,
+            WakingFromLootFall
         }
 
         [Header("Objects Inside This Prefab")]
@@ -62,7 +63,7 @@ namespace StayClose.Game.Hunter
         [SerializeField] private AudioVariants leftSteps = new AudioVariants();
         [SerializeField] private AudioVariants rightSteps = new AudioVariants();
         [Tooltip("Pitch of the hunter's step recording, 1 keeps it as recorded.")]
-        [SerializeField, Range(0.5f, 1.5f)] private float stepPitch = 1f;
+        [SerializeField, HideInInspector, Range(0.5f, 1.5f)] private float stepPitch = 1f;
         [SerializeField] private AudioClip gunshot;
         [Tooltip("Gunshot heard from far away.")]
         [SerializeField] private AudioClip gunshotEcho;
@@ -89,8 +90,8 @@ namespace StayClose.Game.Hunter
 
         [Header("Kreslo")]
         [Tooltip("How far the chair rocks forward and back in degrees.")]
-        [SerializeField, Range(0f, 10f)] private float rockAngle = 3f;
-        [SerializeField, Min(0.5f)] private float rockPeriod = 2.8f;
+        [SerializeField, HideInInspector, Range(0f, 10f)] private float rockAngle = 3f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float rockPeriod = 2.8f;
         private Quaternion seatRestRotation;
         private float rockTime;
         private float rockWeight;
@@ -101,20 +102,20 @@ namespace StayClose.Game.Hunter
         private bool eyesClosed;
 
         [Header("Movement")]
-        [SerializeField, Min(0.1f)] private float wanderingSpeed = 1f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float wanderingSpeed = 1f;
         [SerializeField, Min(0.1f)] private float walkSpeed = 1.4f;
         [SerializeField, Min(0.1f)] private float chaseSpeed = 3f;
-        [SerializeField, Min(0.1f)] private float alarmSpeed = 2f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float alarmSpeed = 2f;
         [Tooltip("Lowest speed while the orange detection mark is above him, he walks in the fast pose.")]
-        [SerializeField, Min(0.1f)] private float suspiciousSpeed = 2f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float suspiciousSpeed = 2f;
         [SerializeField, InspectorName("Territory Radius (m)"), Min(5f)] private float territoryRadius = 35f;
         [Header("Sight")]
         [SerializeField, InspectorName("Outer Range (m)"), Min(0.1f)] private float sightRange = 14f;
         [Tooltip("Base range for hearing walking and immediately detecting running. Running is audible halfway to the outer range.")]
-        [SerializeField, InspectorName("Close Range (m)"), Min(0f)] private float closeSightRange = 3.5f;
+        [SerializeField, HideInInspector, InspectorName("Close Range (m)"), Min(0f)] private float closeSightRange = 3.5f;
         [SerializeField, InspectorName("Outer Detection Time (s)"), Min(0f)] private float sightConfirmationTime = 1.5f;
         [SerializeField, Range(1f, 360f)] private float sightFieldOfView = 120f;
-        [SerializeField, Min(1f)] private float sneakDetectionTimeMultiplier = 2f;
+        [SerializeField, HideInInspector, Min(1f)] private float sneakDetectionTimeMultiplier = 2f;
 
         [Header("Hearing")]
         [SerializeField, InspectorName("Walk Hearing Range in Weeks 1 to 3 (m)"), Min(0f)] private float earlyWalkHearingRange = 4f;
@@ -122,44 +123,44 @@ namespace StayClose.Game.Hunter
 
         [Header("Traps")]
         [SerializeField, InspectorName("Trap Hearing Range (m)"), Min(0f)] private float trapHearingRange = 60f;
-        [SerializeField, Min(0f)] private float trapCheckTimeout = 20f;
+        [SerializeField, HideInInspector, Min(0f)] private float trapCheckTimeout = 20f;
 
         [Header("Cub Call")]
         [SerializeField, InspectorName("Cub Call Hearing Range (m)"), Min(0f)] private float callHearingRange = 25f;
-        [SerializeField, Min(1f)] private float callCheckDuration = 15f;
-        [SerializeField, Min(1f)] private float callSearchRadius = 4f;
+        [SerializeField, HideInInspector, Min(1f)] private float callCheckDuration = 15f;
+        [SerializeField, HideInInspector, Min(1f)] private float callSearchRadius = 4f;
         [Tooltip("From this week a distraction makes the hunter search the area and then guard his loot awake.")]
         [SerializeField, Min(1)] private int alertFromWeek = 4;
-        [SerializeField, Min(0f)] private float alertGuardDuration = 60f;
+        [SerializeField, HideInInspector, Min(0f)] private float alertGuardDuration = 60f;
 
         [Header("Loot Guard")]
-        [SerializeField] private Vector2 guardSleepLength = new Vector2(5f, 7f);
-        [SerializeField] private Vector2 guardAwakeLength = new Vector2(2.5f, 4f);
-        [SerializeField] private Vector2 restlessSleepLength = new Vector2(3f, 5.5f);
-        [SerializeField] private Vector2 restlessAwakeLength = new Vector2(2.5f, 4.5f);
-        [SerializeField, Min(0f)] private float wakeWarning = 0.4f;
-        [SerializeField, Min(0f)] private float restlessWakeWarning = 0.3f;
+        [SerializeField, HideInInspector] private Vector2 guardSleepLength = new Vector2(5f, 7f);
+        [SerializeField, HideInInspector] private Vector2 guardAwakeLength = new Vector2(2.5f, 4f);
+        [SerializeField, HideInInspector] private Vector2 restlessSleepLength = new Vector2(3f, 5.5f);
+        [SerializeField, HideInInspector] private Vector2 restlessAwakeLength = new Vector2(2.5f, 4.5f);
+        [SerializeField, HideInInspector, Min(0f)] private float wakeWarning = 0.4f;
+        [SerializeField, HideInInspector, Min(0f)] private float restlessWakeWarning = 0.3f;
 
         [Header("Loot Theft")]
-        [SerializeField, Min(0.1f)] private float lootCheckSpeed = 1.3f;
-        [SerializeField, Min(0f)] private float lootInspectionTime = 4f;
-        [SerializeField, Min(1f)] private float gorgeSearchDuration = 40f;
-        [SerializeField, Min(1f)] private float gorgeTravelTimeout = 300f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float lootCheckSpeed = 1.3f;
+        [SerializeField, HideInInspector, Min(0f)] private float lootInspectionTime = 4f;
+        [SerializeField, HideInInspector, Min(1f)] private float gorgeSearchDuration = 40f;
+        [SerializeField, HideInInspector, Min(1f)] private float gorgeTravelTimeout = 300f;
 
         [Header("Forest Walk")]
         [Tooltip("Before this week the hunter walks in the forest near the den and the coop is empty.")]
         [SerializeField, Min(1)] private int settledFromWeek = 2;
         [SerializeField] private Transform[] forestPoints;
-        [SerializeField, InspectorName("Forest Radius (m)"), Min(5f)] private float forestRadius = 13f;
+        [SerializeField, HideInInspector, InspectorName("Forest Radius (m)"), Min(5f)] private float forestRadius = 13f;
 
         [Header("Combat")]
-        [SerializeField, InspectorName("Shot Range (m)"), Min(0f)] private float shotRange = 12f;
-        [SerializeField, Min(0f)] private float shotDamage = 20f;
+        [SerializeField, InspectorName("Shot Range (m)"), Min(0f)] private float shotRange = 24f;
+        [SerializeField, Min(0f)] private float shotDamage = 25f;
         [Tooltip("The hunter aims where the mother was this many seconds ago.")]
-        [SerializeField, Range(0f, 0.5f)] private float aimDelay = 0.015f;
-        [SerializeField, InspectorName("Bullet Speed (m/s)"), Min(1f)] private float bulletSpeed = 60f;
+        [SerializeField, HideInInspector, Range(0f, 0.5f)] private float aimDelay = 0.015f;
+        [SerializeField, HideInInspector, InspectorName("Bullet Speed (m/s)"), Min(1f)] private float bulletSpeed = 60f;
         [Tooltip("The bullet disappears after this many seconds of flight.")]
-        [SerializeField, Min(0.1f)] private float bulletLifetime = 1f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float bulletLifetime = 1f;
 
         private const float CloseDetectionTime = 0.2f;
         private const float SuspicionDecayTime = 2f;
@@ -183,6 +184,7 @@ namespace StayClose.Game.Hunter
         private const float ChaseStepShare = 1.127f;
         // after stopping in a chase he first raises the gun, then shoots
         private const float GunRaiseTime = 0.55f;
+        private const float LootFallDetectionTime = 1f;
         private static readonly int BaseMapProperty = Shader.PropertyToID("_BaseMap");
         private State state;
         private float suspicion;
@@ -261,7 +263,7 @@ namespace StayClose.Game.Hunter
 
         internal bool IsAgitated => state is State.InvestigateCall or State.Search or State.ChaseShoot
             or State.InvestigateFootsteps or State.InvestigateTrap or State.SearchTerritoryEdge
-            or State.StrongAlarm or State.PostTheftSearch or State.CheckingLoot;
+            or State.StrongAlarm or State.PostTheftSearch or State.CheckingLoot or State.WakingFromLootFall;
 
         internal bool IsChasing => state == State.ChaseShoot;
 
@@ -451,12 +453,11 @@ namespace StayClose.Game.Hunter
             return data;
         }
 
-        // A checkpoint by the hunter never starts in his chase. During the theft he sleeps freshly
-        // in front of his chair, otherwise he forgets the chase and returns to his routine.
+        // Restoring a hunter checkpoint ends the chase and puts him to sleep during the theft.
         internal HunterSaveData CaptureCheckpointState(bool asleep)
         {
             HunterSaveData data = CaptureState();
-            if (sequenceState != null || (!asleep && state != State.ChaseShoot))
+            if (sequenceState != null || (!asleep && state is not (State.ChaseShoot or State.WakingFromLootFall)))
                 return data;
 
             State safe = asleep ? State.Sleeping : IsAlert ? State.ReturningHome : State.Patrol;
@@ -482,16 +483,30 @@ namespace StayClose.Game.Hunter
             return data;
         }
 
-        // the loud fall of the loot wakes him even from snoring and he goes straight for the fox
+        // The loud fall wakes him and commits him to tracking the mother.
         internal void WakeToChase()
         {
-            if (!AgentReady || player == null || state == State.ChaseShoot)
+            if (!AgentReady || player == null || state is State.ChaseShoot or State.WakingFromLootFall)
                 return;
 
+            suspicion = 0f;
+            ChangeState(State.WakingFromLootFall);
+        }
+
+        private void UpdateLootFallAlert(float delta)
+        {
+            // Raise the gun while the warning fills, even if the mother breaks line of sight.
             lastKnownPosition = player.transform.position;
-            suspicion = 1f;
-            ChangeState(State.ChaseShoot);
-            PlayVoice(strongAlert, 1f, true);
+            suspicion = Mathf.Clamp01(age / LootFallDetectionTime);
+            wantsToAim = true;
+            FacePoint(lastKnownPosition, delta);
+            if (suspicion >= 1f)
+            {
+                ChangeState(State.ChaseShoot);
+                shotTimer = 0f;
+                PlayVoice(strongAlert, 1f, true);
+            }
+            UpdateDetectionIndicator();
         }
 
         public void RestoreState(HunterSaveData data)
@@ -735,6 +750,12 @@ namespace StayClose.Game.Hunter
             moveTimer -= delta;
             shotTimer -= delta;
             RememberAimTarget();
+
+            if (state == State.WakingFromLootFall)
+            {
+                UpdateLootFallAlert(delta);
+                return;
+            }
 
             UpdateSteps();
             UpdateVoice();
@@ -1168,7 +1189,7 @@ namespace StayClose.Game.Hunter
             lootStolen = stolen;
             lootCheckPending = true;
 
-            if (AgentReady && state != State.ChaseShoot)
+            if (AgentReady && state is not (State.ChaseShoot or State.WakingFromLootFall))
                 StartLootCheck();
         }
 
@@ -1180,8 +1201,7 @@ namespace StayClose.Game.Hunter
             PlayVoice(lootStolen ? angry : weakAlert, 0.75f, true);
         }
 
-        // Steps sound on their own timer with the pace of the walk clip: one clip cycle (1 s at
-        // WalkSpeed 1) has two steps, so the slow walk and the fast pose each get one sound per step.
+        // Time footsteps to the clip's two steps per cycle at the current playback speed.
         private void UpdateSteps()
         {
             if (animator == null || actor.isStopped || actor.velocity.sqrMagnitude < 0.01f
@@ -1212,16 +1232,14 @@ namespace StayClose.Game.Hunter
         private bool GunPoseReady => animator == null || !animator.isActiveAndEnabled
             || (!animator.IsInTransition(0) && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == AimingParameter);
 
-        // Move blends standing (0), walking (1) and the fast walk with the chest leaning forward (2).
-        // The clip speed follows the real speed, so the feet do not slide.
+        // Blend standing and walking poses, then match the clip speed to movement to avoid sliding feet.
         private void UpdateWalk(bool seated, bool aiming)
         {
             Vector3 velocity = actor != null ? actor.velocity : Vector3.zero;
             velocity.y = 0f;
             float speed = seated || aiming ? 0f : velocity.magnitude;
             float move = speed <= walkSpeed ? speed / walkSpeed : 1f + Mathf.InverseLerp(walkSpeed, chaseSpeed, speed);
-            // the orange mark always means the fast pose, without a mark he always walks slowly,
-            // the chase under the red mark keeps the pose of its speed
+            // Suspicion forces a fast walk, while a chase uses the pose that matches the actual speed.
             if (speed > 0.05f && !HasSpotted)
                 move = IsSuspicious ? 2f : Mathf.Min(move, 1f);
             animator.SetFloat(MoveParameter, move, 0.15f, Time.deltaTime);
@@ -1363,7 +1381,7 @@ namespace StayClose.Game.Hunter
 
         public void InvestigateCall(Vector3 callPosition)
         {
-            if (!AgentReady)
+            if (!AgentReady || state == State.WakingFromLootFall)
                 return;
 
             var filter = new NavMeshQueryFilter { agentTypeID = actor.agentTypeID, areaMask = actor.areaMask };
@@ -1395,7 +1413,7 @@ namespace StayClose.Game.Hunter
 
         public void HearTrap(Vector3 trapPosition)
         {
-            if (!AgentReady || state is State.ChaseShoot or State.SearchTerritoryEdge ||
+            if (!AgentReady || state is State.ChaseShoot or State.SearchTerritoryEdge or State.WakingFromLootFall ||
                 !IsInTerritory(trapPosition, TerritoryRadius) ||
                 Vector3.Distance(actor.transform.position, trapPosition) > trapHearingRange)
                 return;
@@ -1411,7 +1429,7 @@ namespace StayClose.Game.Hunter
         {
             bool searchesCoop = state is State.Search or State.PostTheftSearch
                 && (lastKnownPosition - coopPoint.position).sqrMagnitude < 1f;
-            if (!AgentReady || searchesCoop || state is State.ChaseShoot or State.StrongAlarm
+            if (!AgentReady || searchesCoop || state is State.ChaseShoot or State.StrongAlarm or State.WakingFromLootFall
                 or State.CheckingLoot or State.GorgeSearch or State.ReturningFromGorge)
                 return;
 

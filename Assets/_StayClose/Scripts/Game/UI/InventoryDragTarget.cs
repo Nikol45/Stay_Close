@@ -8,7 +8,7 @@ namespace StayClose.Game.UI
     public class InventoryDragTarget : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler,
         IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        [SerializeField] private InventoryWindow window;
+        [SerializeField, HideInInspector] private InventoryWindow window;
         [SerializeField] private int index;
         private bool dragged;
         private int dragEndFrame = -1;

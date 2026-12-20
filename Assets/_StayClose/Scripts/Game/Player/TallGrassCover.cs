@@ -1,4 +1,4 @@
-// zistí, či hráč stojí vo vysokej tráve namaľovanej na teréne, a predĺži čas detekcie
+// Finds tall grass painted on the terrain, which slows enemy detection.
 
 using UnityEngine;
 
@@ -9,7 +9,7 @@ namespace StayClose.Game.Player
         [SerializeField, Tooltip("Prefaby z Paint Details, ktoré líšku skrývajú.")]
         private GameObject[] grassPrefabs;
         [SerializeField, Min(1f)] private float detectionTimeMultiplier = 2f;
-        [SerializeField, Min(1), Tooltip("Súčet hustoty trávy v 3 x 3 bunkách okolo líšky (asi 1 x 1 m, bunka má 0 až 255).")]
+        [SerializeField, HideInInspector, Min(1), Tooltip("Súčet hustoty trávy v 3 x 3 bunkách okolo líšky (asi 1 x 1 m, bunka má 0 až 255).")]
         private int minimumGrassAmount = 250;
 
         private Terrain cachedTerrain;

@@ -1,5 +1,3 @@
-// predstavuje interaktívny predmet na zemi
-
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Interaction;
@@ -22,7 +20,7 @@ namespace StayClose.Game.Inventory
         private ScentTarget highlight;
         private BoxCollider shape;
         private bool collected;
-        [SerializeField, Min(0f)] private float dropHeight = 0.25f;
+        [SerializeField, HideInInspector, Min(0f)] private float dropHeight = 0.25f;
         private Vector3? landingPosition;
         private Quaternion? landingRotation;
         private bool falling;
@@ -35,14 +33,14 @@ namespace StayClose.Game.Inventory
             StartCoroutine(AnimateDrop(transform.position + Vector3.up * dropHeight, transform.rotation));
 
         // the item already stands where it lands and falls there from the given pose
-        internal void PlayFallFrom(Vector3 start, Quaternion startRotation)
+        internal void PlayFallFrom(Vector3 start, Quaternion startRotation, Action<Vector3> onLanding = null)
         {
             landingPosition = transform.position;
             landingRotation = transform.rotation;
-            StartCoroutine(AnimateDrop(start, startRotation));
+            StartCoroutine(AnimateDrop(start, startRotation, onLanding));
         }
 
-        private System.Collections.IEnumerator AnimateDrop(Vector3 start, Quaternion startRotation)
+        private System.Collections.IEnumerator AnimateDrop(Vector3 start, Quaternion startRotation, Action<Vector3> onLanding = null)
         {
             falling = true;
             Vector3 end = landingPosition ?? start + Vector3.down * WorldController.DropFallDepth;
@@ -69,6 +67,7 @@ namespace StayClose.Game.Inventory
             }
             transform.SetPositionAndRotation(end, endRotation);
             falling = false;
+            onLanding?.Invoke(end);
         }
 
         private WorldController world;

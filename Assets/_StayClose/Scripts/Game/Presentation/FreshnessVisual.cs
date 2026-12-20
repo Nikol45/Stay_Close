@@ -1,4 +1,4 @@
-// prepne model jedla na pokazeny vzhlad, ked cerstvost klesne pod hranicu
+// Swaps the food's appearance when its freshness falls below the set limit.
 using UnityEngine;
 using StayClose.Game.Inventory;
 

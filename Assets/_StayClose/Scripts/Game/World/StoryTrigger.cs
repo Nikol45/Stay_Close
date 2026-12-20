@@ -1,5 +1,3 @@
-// spúšťa príbehovú udalosť pri vstupe hráča
-
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Player;

@@ -1,5 +1,3 @@
-// Processes the player's input.
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -71,8 +69,7 @@ namespace StayClose.Game.Core
         public static bool WasPerformanceOverlayPressed() => Pressed(Key.F3);
         internal static bool WasEscapePressed() => Pressed(Key.Escape);
         internal static bool IsEscapeHeld() => Held(Key.Escape);
-        // The debug console opens when "help" is typed. Nothing is tracked until "h";
-        // a wrong letter or a long pause starts over.
+        // Start tracking at H and reset after a wrong letter or a long pause.
         private const string DebugConsoleWord = "help";
         private const float DebugConsoleLetterTimeout = 1f;
         private static int debugWordLength;

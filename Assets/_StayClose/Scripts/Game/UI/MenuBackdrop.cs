@@ -53,7 +53,7 @@ namespace StayClose.Game.UI
         private IEnumerator LoadAndReveal(string sceneName)
         {
             yield return SceneManager.LoadSceneAsync(sceneName);
-            // fotka zakrýva scénu, kým skripty nenastavia úvodný stav (inak na snímok preblikne pôvodná póza matky)
+            // Cover the scene until its scripts place the fox so the starting pose cannot flash on screen.
             yield return null;
             yield return null;
             if (screenshot != null) screenshot.enabled = false;

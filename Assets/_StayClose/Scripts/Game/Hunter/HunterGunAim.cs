@@ -1,5 +1,4 @@
-// natáča hornú časť tela poľovníka s rukami a puškou na cieľ, hlava sa pozerá na cieľ
-// a pozná koniec hlavne, odkiaľ vyletí guľka
+// Turns the hunter's upper body toward the target and finds the muzzle.
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -50,8 +49,7 @@ namespace StayClose.Game.Hunter
 
         internal Vector3 Muzzle => gun.TransformPoint(muzzleLocal);
 
-        // Runs after the animator. The aiming animation stays, only the back bends so the barrel
-        // points at the target, the arms keep holding the gun and the head looks along it.
+        // Aim after the Animator runs so the hands keep their grip on the gun.
         internal void Aim(Vector3 target, bool aiming, float delta)
         {
             weight = Mathf.MoveTowards(weight, aiming ? 1f : 0f, delta / BlendTime);
@@ -83,8 +81,7 @@ namespace StayClose.Game.Hunter
             aimedLastFrame = true;
         }
 
-        // A bone the animation does not move keeps last frame's aim, so the turn would add up.
-        // Such a bone gets back its pose from before the aim.
+        // Reset bones the Animator left untouched so aim does not build up across frames.
         private void RestoreBonesNotAnimated()
         {
             for (int i = 0; i < aimBones.Length; i++)
@@ -111,8 +108,7 @@ namespace StayClose.Game.Hunter
             return angle > maxAngle ? Quaternion.Slerp(Quaternion.identity, turn, maxAngle / angle) : turn;
         }
 
-        // The gun is its own material in the hunter mesh. Its longest side is the barrel
-        // and the thinner end of that side is the muzzle, the wider end is the stock.
+        // Find the muzzle at the thinner end of the gun mesh's longest axis.
         private bool FindMuzzle(SkinnedMeshRenderer skin)
         {
             int submesh = -1;

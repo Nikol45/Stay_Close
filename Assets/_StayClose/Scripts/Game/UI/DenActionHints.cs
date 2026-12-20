@@ -1,4 +1,4 @@
-// Klávesy pri vchode do brlohu a pri diere v plote dvora: nad písmenom je ikona akcie, E sa pri brlohu drží na spánok.
+// Shows the available shortcuts at the den entrance and the gap in the fence.
 using StayClose.Game.Hunter;
 using StayClose.Game.Interaction;
 using UnityEngine;
@@ -45,10 +45,11 @@ namespace StayClose.Game.UI
             hints.storage = hints.CreateHint("R", "DenStorage", font);
             hints.cub = hints.CreateHint("F", "DenCub", font);
             hints.steal = hints.CreateHint("E", "CoopHole", font);
-            // the theft caption is longer and has room for a second line with the timer
+            // Leave room under the coop shortcut for the extra hint line.
             RectTransform stealCaption = hints.steal.caption.rectTransform;
-            stealCaption.sizeDelta = new Vector2(320f, 44f);
-            stealCaption.anchoredPosition += new Vector2(0f, -11f);
+            stealCaption.sizeDelta = new Vector2(320f, 66f);
+            stealCaption.anchoredPosition += new Vector2(0f, -22f);
+            hints.steal.caption.alignment = TextAnchor.UpperCenter;
             hints.storage.caption.text = "Sklad";
             hints.cub.caption.text = "Mláďa";
             rect.gameObject.SetActive(false);

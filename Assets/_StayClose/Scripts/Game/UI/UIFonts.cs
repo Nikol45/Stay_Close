@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace StayClose.Game.UI
 {
-    // Itim: nadpisy, tlačidlá a menu. Mali: bežný text v rôznych hrúbkach.
+    // Use Itim for headings and controls, and Mali for the rest of the text.
     internal static class UIFonts
     {
         private static Font heading;

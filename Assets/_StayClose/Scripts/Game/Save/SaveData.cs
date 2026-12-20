@@ -1,5 +1,3 @@
-// definuje serializovateľné údaje uloženého priebehu hry
-
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,7 +8,7 @@ namespace StayClose.Game.Save
     [Serializable]
     public class SaveData
     {
-        // 3 pridala mlada, 4 vylepsenia matky
+        // Version 3 added cub data, and version 4 added the mother's upgrades.
         public const int CurrentVersion = 5;
 
         public int version = CurrentVersion;

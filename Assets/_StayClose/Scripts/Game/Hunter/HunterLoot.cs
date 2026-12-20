@@ -1,4 +1,3 @@
-// riadi krádež poľovníkovej visiacej koristi
 using System.Collections.Generic;
 using UnityEngine;
 using StayClose.Game.Core;
@@ -51,14 +50,14 @@ namespace StayClose.Game.Hunter
         [Tooltip("Lower piece hanging on the upper one. It falls as the first portion.")]
         [SerializeField] private Transform bottomPortion;
         [Tooltip("Sideways distance between the two fallen portions on the ground.")]
-        [SerializeField, Min(0f)] private float landingSpread = 0.35f;
+        [SerializeField, HideInInspector, Min(0f)] private float landingSpread = 0.35f;
         [SerializeField] private CapsuleCollider carcassCollider;
         [SerializeField, Min(0.1f)] private float pullDuration = 12f;
         [Tooltip("Seconds of pulling lost per second while the fox is not pulling.")]
-        [SerializeField, Min(0f)] private float progressLoss = 0.175f;
-        [SerializeField, Min(0f)] private float secondPortionProgressLoss = 0.245f;
+        [SerializeField, HideInInspector, Min(0f)] private float progressLoss = 0.175f;
+        [SerializeField, HideInInspector, Min(0f)] private float secondPortionProgressLoss = 0.245f;
         [Tooltip("Time to let go of the loot after the hunter wakes up.")]
-        [SerializeField, Min(0f)] private float releaseTolerance = 0.25f;
+        [SerializeField, HideInInspector, Min(0f)] private float releaseTolerance = 0.25f;
 
         private StoryController story;
         private WorldController world;
@@ -69,8 +68,7 @@ namespace StayClose.Game.Hunter
         private float watchedPullTime;
         private bool alertedDuringPull;
         private bool waitForRelease;
-        // The hunter chased the fox during the first portion. Then the loot breaks quietly, otherwise
-        // the loud fall wakes him. A death returns the value of the checkpoint.
+        // An earlier chase makes the first portion fall quietly, and a checkpoint restores that flag.
         private bool huntedDuringTheft;
         private bool nearEndSaved;
         private const float FirstPortionCheckpointShare = 0.99f;
@@ -97,8 +95,10 @@ namespace StayClose.Game.Hunter
         private bool StealsFirstPortion => IsHanging && CurrentPortion == 1;
         internal float PullShare => Mathf.Clamp01(pullProgress / pullDuration);
         internal bool ShowsProgress => IsHanging && (puller != null || pullProgress > 0f);
-        internal string HunterStatus => !IsHunterSleeping ? "Poľovník nechrape a počuje ťa"
-            : IsHunterAboutToWake ? "Poľovník prestáva chrápať" : "Poľovník chrape a nepočuje ťa";
+        internal bool CanShowPullMeter => IsHanging && isActiveAndEnabled;
+        internal string HunterStatus => !IsHunterSleeping ? "Poľovník nechrápe a počuje ťa"
+            : IsHunterAboutToWake
+            ? "Poľovník prestáva chrápať" : "Poľovník chrápe a nepočuje ťa";
 
         private int CurrentPortion => portions - RemainingPortions + 1;
 
@@ -261,6 +261,18 @@ namespace StayClose.Game.Hunter
             RestorePullProgress(progress);
         }
 
+        // A debug restart clears the earlier attempt, so the first portion falls loudly again.
+        internal void DebugResetTheft()
+        {
+            foreach (WorldItem piece in fallenPortions)
+            {
+                if (piece != null)
+                    Destroy(piece.gameObject);
+            }
+            fallenPortions.Clear();
+            RestoreTheftState(0f, false);
+        }
+
         // Each portion breaks off and falls to the ground as a pickup.
         private void TakePortion()
         {
@@ -271,23 +283,17 @@ namespace StayClose.Game.Hunter
             if (!world.TrySpawnLoot(item, transform, out WorldItem fallen))
                 return;
             fallenPortions.Add(fallen);
-            DropFromRope(fallen, RemainingPortions > 1 ? bottomPortion : topPortion);
+            bool firstPortion = RemainingPortions > 1;
+            bool loud = firstPortion && !huntedDuringTheft;
+            DropFromRope(fallen, firstPortion ? bottomPortion : topPortion, loud ? OnLoudPortionLanded : null);
 
             pullProgress = 0f;
             nearEndSaved = false;
-            if (RemainingPortions > 1)
+            if (firstPortion)
             {
-                // without an earlier chase the falling half wakes the hunter
-                bool loud = !huntedDuringTheft;
                 story.TryCompleteEvent(FirstPortionEventId, loud
                     ? "Korisť sa zlomila a polovica s buchotom spadla na zem. Poľovník sa zobudil, uteč!"
                     : "Korisť sa zlomila a polovica potichu spadla na zem. Zober ju.");
-                if (loud)
-                {
-                    AudioController.Instance?.PlayLootFall(transform.position);
-                    if (hunter != null)
-                        hunter.WakeToChase();
-                }
                 return;
             }
 
@@ -297,13 +303,23 @@ namespace StayClose.Game.Hunter
             SaveProgress();
         }
 
+        private void OnLoudPortionLanded(Vector3 position)
+        {
+            AudioController.Instance?.PlayLootFall(position);
+            if (hunter != null)
+                hunter.WakeToChase();
+        }
+
         // The pickup starts where the hanging piece was and falls to its place on the ground.
-        private void DropFromRope(WorldItem fallen, Transform piece)
+        private void DropFromRope(WorldItem fallen, Transform piece, System.Action<Vector3> onLanding)
         {
             MeshFilter hanging = piece != null ? piece.GetComponentInChildren<MeshFilter>() : null;
             MeshFilter model = FindSameMesh(fallen, hanging);
             if (model == null)
+            {
+                onLanding?.Invoke(fallen.transform.position);
                 return;
+            }
 
             // the bottom piece lands to one side, the top piece to the other
             Transform loot = fallen.transform;
@@ -314,7 +330,7 @@ namespace StayClose.Game.Hunter
             Quaternion modelRotation = Quaternion.Inverse(loot.rotation) * model.transform.rotation;
             Vector3 modelOffset = Quaternion.Inverse(loot.rotation) * (model.transform.position - loot.position);
             Quaternion startRotation = hanging.transform.rotation * Quaternion.Inverse(modelRotation);
-            fallen.PlayFallFrom(hanging.transform.position - startRotation * modelOffset, startRotation);
+            fallen.PlayFallFrom(hanging.transform.position - startRotation * modelOffset, startRotation, onLanding);
         }
 
         private static MeshFilter FindSameMesh(WorldItem item, MeshFilter hanging)

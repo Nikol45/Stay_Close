@@ -1,4 +1,4 @@
-// v editore vždy spúšťa hru z hlavného menu a kontroluje scény zostavenia
+// Lets the editor start at the menu and checks the build scene order.
 
 using UnityEditor;
 using UnityEditor.Build;

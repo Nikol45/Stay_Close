@@ -14,8 +14,8 @@ namespace StayClose.Game.World
         private const float DuskEnd = 20f;
         private static readonly Quaternion MoonRotation = Quaternion.Euler(35f, -132f, 0f);
 
-        [SerializeField, Min(0.1f)] private float fadeToNightDuration = 2.5f;
-        [SerializeField, Min(0.1f)] private float fadeToDayDuration = 1.5f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float fadeToNightDuration = 2.5f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float fadeToDayDuration = 1.5f;
         [SerializeField, Range(0f, 1f)] private float nightBrightness = 0.08f;
         [Tooltip("Brightness while sleeping when it is already full night outside.")]
         [SerializeField, Range(0f, 1f)] private float sleepNightBrightness = 0.6f;

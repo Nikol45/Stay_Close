@@ -1,5 +1,3 @@
-// spravuje nastavenia hlasitosti, myši, titulkov, pomoci a obrazovky
-
 using UnityEngine;
 
 namespace StayClose.Game.Core

@@ -1,4 +1,3 @@
-// Zoznam uložení v hlavnom menu. Výber uloženia spustí hru z neho.
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Save;
@@ -11,8 +10,8 @@ namespace StayClose.Game.UI
     {
         [SerializeField] private GameController gameController;
         [SerializeField] private Button[] rows;
-        [SerializeField] private Text message;
-        [SerializeField] private Button closeButton;
+        [SerializeField, HideInInspector] private Text message;
+        [SerializeField, HideInInspector] private Button closeButton;
 
         private List<SaveEntry> entries = new();
 

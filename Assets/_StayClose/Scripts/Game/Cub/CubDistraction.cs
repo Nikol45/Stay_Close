@@ -1,4 +1,4 @@
-// riadi odlákanie poľovníka mláďaťom: podržané Q mieri úkryt za stromom, pustené Q tam mláďa pošle
+// Hold Q to pick a hiding spot and release it to send the cub.
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -19,15 +19,15 @@ namespace StayClose.Game.Cub
 
         [SerializeField, Min(0f)] private float cooldown = 40f;
         [Tooltip("The nearest tree the cub can hide behind, measured from the mother.")]
-        [SerializeField, Min(1f)] private float minHideDistance = 15f;
+        [SerializeField, Min(1f)] private float minHideDistance = 10f;
         [Tooltip("The farthest tree the cub can hide behind, measured from the mother.")]
-        [SerializeField, Min(1f)] private float maxHideDistance = 22f;
+        [SerializeField, Min(1f)] private float maxHideDistance = 20f;
         [Tooltip("Degrees of aim one metre of extra distance is worth, so a farther tree wins unless a nearer one is aimed at.")]
-        [SerializeField, Min(0f)] private float farTreePreference = 1.5f;
+        [SerializeField, HideInInspector, Min(0f)] private float farTreePreference = 1.5f;
         [Tooltip("Half angle of the cone around the camera view where trees are searched.")]
-        [SerializeField, Range(5f, 90f)] private float aimAngle = 30f;
+        [SerializeField, HideInInspector, Range(5f, 90f)] private float aimAngle = 20f;
         [Tooltip("Longest way the cub runs to the tree, so it does not take a big detour.")]
-        [SerializeField, Min(1f)] private float maxRouteLength = 30f;
+        [SerializeField, HideInInspector, Min(1f)] private float maxRouteLength = 30f;
 
         private CubController cub;
         private CubStats stats;
@@ -91,7 +91,7 @@ namespace StayClose.Game.Cub
             var found = new List<(Vector3, float)>();
             foreach (TreeInstance tree in data.treeInstances)
             {
-                // Hríby a iné rastliny bez kmeňa nie sú úkryt.
+                // Plants without a trunk provide no hiding spot.
                 float radius = trunkRadii[tree.prototypeIndex] * tree.widthScale;
                 if (radius > 0f)
                     found.Add((terrain.transform.position + Vector3.Scale(tree.position, data.size), radius));
@@ -232,8 +232,7 @@ namespace StayClose.Game.Cub
             shownProblem = problem;
         }
 
-        // The tree closest to the view direction wins, a farther one is preferred a little.
-        // A tree the hunter would not hear is still shown, but in red.
+        // Favor trees near the aim direction, with a slight preference for distance, and show inaudible spots in red.
         private bool TryFindTarget(out Vector3 spot, out Quaternion facing, out string problem)
         {
             spot = transform.position;

@@ -6,7 +6,7 @@ namespace StayClose.Game.Animals
     [RequireComponent(typeof(BoxCollider))]
     public class FrogWaterArea : MonoBehaviour
     {
-        [SerializeField, Min(0.01f)] private float entryInset = 0.35f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float entryInset = 0.35f;
         [SerializeField] private float surfaceHeightOffset;
         private BoxCollider volume;
 

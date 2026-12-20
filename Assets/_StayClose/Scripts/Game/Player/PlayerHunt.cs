@@ -16,20 +16,20 @@ namespace StayClose.Game.Player
         [Header("Hunt Settings")]
         [SerializeField, Min(0.1f)] private float defaultPounceRange = 6f;
         [SerializeField, Min(0.01f)] private float maxChargeTime = 1.5f;
-        [SerializeField, Range(0.01f, 1f)] private float minPounceStrength = 0.2f;
+        [SerializeField, HideInInspector, Range(0.01f, 1f)] private float minPounceStrength = 0.2f;
         [SerializeField] private LayerMask preyLayer = ~0;
 
         [Header("Landing Distance")]
-        [SerializeField, Min(0.1f)] private float minimumAimDistance = 0.75f;
-        [SerializeField, Min(0.1f)] private float aimScrollSpeed = 5f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float minimumAimDistance = 0.75f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float aimScrollSpeed = 5f;
 
         [Header("Landing Assistance")]
         [SerializeField, Min(0.01f)] private float assistRadius = 0.3f;
         [SerializeField, Min(0.01f)] private float maxAssistRadius = 0.55f;
         [Tooltip("Hidden catch circle on landing, its radius is this many times larger than the visible circle.")]
-        [SerializeField, Min(1f)] private float hiddenCatchScale = 1.5f;
-        [SerializeField, Min(1f)] private float previewRefreshRate = 15f;
-        [SerializeField, Min(0f)] private float targetSwitchBias = 0.1f;
+        [SerializeField, HideInInspector, Min(1f)] private float hiddenCatchScale = 1.5f;
+        [SerializeField, HideInInspector, Min(1f)] private float previewRefreshRate = 15f;
+        [SerializeField, HideInInspector, Min(0f)] private float targetSwitchBias = 0.1f;
 
         private float lookupTimer;
         private ScentTarget currentScentTarget;

@@ -1,4 +1,4 @@
-// Popis ulozenia je rovnaky v zozname nacitania aj na obrazovke smrti.
+// Shares save labels between the load list and death screen.
 using System;
 using StayClose.Game.Save;
 using StayClose.Game.World;

@@ -1,4 +1,3 @@
-// stavia vylepšenia brloha z materiálov v sklade a oboch papuliach a uplatňuje ich účinky
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using StayClose.Game.Data;

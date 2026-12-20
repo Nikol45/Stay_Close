@@ -10,7 +10,7 @@ namespace StayClose.Game.World
         public const int WeekCount = 4;
 
         [Tooltip("Tyzden hry od 1 po 4. Spanok posunie hru na nasledujuci tyzden.")]
-        [SerializeField, Range(1, WeekCount)] private int currentWeek = 1;
+        [SerializeField, HideInInspector, Range(1, WeekCount)] private int currentWeek = 1;
 
         // raise this event after sleeping into a new week, never when restoring a save
         public event Action<int> WeekStarted;

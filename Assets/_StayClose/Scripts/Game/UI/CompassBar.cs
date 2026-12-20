@@ -44,7 +44,10 @@ namespace StayClose.Game.UI
         private RectTransform areaMarker;
         private readonly Dictionary<string, Vector3> materialAreas = new Dictionary<string, Vector3>();
         private readonly List<(Vector3 Position, string Name)> openAreas = new List<(Vector3, string)>();
+        private readonly List<Vector3> meadowSpawns = new();
+        private const float MeadowArrivalRadius = 6f;
         private GameHUD hud;
+        private StoryController story;
         private Transform mother;
         private Transform coop;
         private DenController den;
@@ -55,13 +58,14 @@ namespace StayClose.Game.UI
         private string lastTaskId;
         private float pulseTime;
 
-        internal static void Create(Transform parent, Font font, GameHUD hud, PlayerStats mother)
+        internal static void Create(Transform parent, Font font, GameHUD hud, PlayerStats mother, StoryController story)
         {
             if (diamondSprite == null) diamondSprite = CreateDiamondSprite();
             RectTransform bar = UIFactory.Box("Compass", parent, new Vector2(0f, -40f), new Vector2(Width, 26f), new Color(0f, 0f, 0f, 0.4f), false);
             bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f);
             var compass = bar.gameObject.AddComponent<CompassBar>();
             compass.hud = hud;
+            compass.story = story;
             compass.mother = mother.transform;
             compass.directionLabels = System.Array.ConvertAll(Directions,
                 direction => UIFactory.Label(bar, font, direction.Name, Vector2.zero, new Vector2(24f, 24f), 15));
@@ -130,6 +134,10 @@ namespace StayClose.Game.UI
             }
 
             WeekTask task = hud.VisibleObjective;
+            if (task?.Id == StoryController.CollectMaterialsTask && story.ShowsMaterialCompass
+                && !story.MaterialCompassHintDone && IsInMeadow())
+                story.ReportMaterialMeadowReached();
+
             (Vector3? goal, string goalName) = FindGoal(task);
             Vector3? secondArea = null;
             if (task != null && task.Goal == TaskGoal.CollectDenMaterials && FindOpenAreas(task))
@@ -196,11 +204,24 @@ namespace StayClose.Game.UI
             foreach (ResourceSpawnPoint point in FindObjectsByType<ResourceSpawnPoint>(FindObjectsSortMode.None))
             {
                 if (point.Item == null) continue;
+                if (point.Item.Id == "DryGrass") meadowSpawns.Add(point.transform.position);
                 sums.TryGetValue(point.Item.Id, out var sum);
                 sums[point.Item.Id] = (sum.Sum + point.transform.position, sum.Count + 1);
             }
             foreach (var sum in sums)
                 materialAreas[sum.Key] = sum.Value.Sum / sum.Value.Count;
+        }
+
+        private bool IsInMeadow()
+        {
+            // Count arrival near any grass spawn, even if the grass at that spot is already gone.
+            foreach (Vector3 spot in meadowSpawns)
+            {
+                Vector3 offset = mother.position - spot;
+                if (offset.x * offset.x + offset.z * offset.z <= MeadowArrivalRadius * MeadowArrivalRadius)
+                    return true;
+            }
+            return false;
         }
 
         // the areas of the materials that are still missing, empty when everything is collected

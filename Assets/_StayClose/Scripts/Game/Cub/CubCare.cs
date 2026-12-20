@@ -20,13 +20,13 @@ namespace StayClose.Game.Cub
         internal const int InventoryCapacity = 4;
 
         [SerializeField, Min(0.1f)] private float careDistance = 2f;
-        [SerializeField, Range(0f, 1f)] private float storageFeedingThreshold = 0.5f;
-        [SerializeField, Range(0f, 1f)] private float independentDrinkingThreshold = 0.5f;
-        [SerializeField, Range(0f, 1f)] private float waterSearchThreshold = 0.15f;
-        [SerializeField, Min(1f)] private float waterSearchRetryDelay = 10f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float storageFeedingThreshold = 0.5f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float independentDrinkingThreshold = 0.5f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float waterSearchThreshold = 0.15f;
+        [SerializeField, HideInInspector, Min(1f)] private float waterSearchRetryDelay = 10f;
         [Tooltip("Below this share of satiety the older cub goes back to the den on its own when there is food in the storage.")]
-        [SerializeField, Range(0f, 1f)] private float foodSearchThreshold = 0.15f;
-        [SerializeField, Min(1f)] private float independentDrinkingRange = 30f;
+        [SerializeField, HideInInspector, Range(0f, 1f)] private float foodSearchThreshold = 0.15f;
+        [SerializeField, HideInInspector, Min(1f)] private float independentDrinkingRange = 30f;
         private CubController cub;
         private CubStats stats;
         private PlayerStats mother;
@@ -294,8 +294,7 @@ namespace StayClose.Game.Cub
             float hours = clock.GetDeltaTime() / 3600f;
             float food = Mathf.Min(stats.GetMaximumSatiety() - stats.GetSatiety(), Mathf.Max(0f, settings.satietyPerGameHour) * hours);
             float water = Mathf.Min(stats.GetMaximumHydration() - stats.GetHydration(), Mathf.Max(0f, settings.hydrationPerGameHour) * hours);
-            // charge only for restored needs, so each contributes half the cost at equal rates
-            // when one need is full, the mother pays only for the other
+            // Charge the mother only for the needs she actually restores.
             float points = food + water;
             float foodCost = points * Mathf.Max(0f, settings.motherSatietyPerPoint);
             float energyCost = points * Mathf.Max(0f, settings.motherEnergyPerPoint);
@@ -493,8 +492,7 @@ namespace StayClose.Game.Cub
         // what the HUD says after the cub ate, empty when the mother has just given the food
         internal string LastMealNote { get; private set; } = string.Empty;
 
-        // Food the mother has just put down counts as fed by her. Only food that already lay
-        // in the cub's inventory or the den storage for a while is reported as eaten alone.
+        // Food the mother just moved counts as fed by her, while older food counts as eaten independently.
         private const float OwnMealDelay = 10f;
         private Dictionary<ItemInstance, float> inventoryArrivals = new Dictionary<ItemInstance, float>();
         private Dictionary<ItemInstance, float> storageArrivals = new Dictionary<ItemInstance, float>();
@@ -542,8 +540,7 @@ namespace StayClose.Game.Cub
             servedFoodAt = Time.time + ServedFoodDelay;
         }
 
-        // Food the mother puts straight into the cub's mouth is eaten right away,
-        // unless the cub is already full. Then it keeps carrying it.
+        // The cub eats food placed in its mouth immediately unless it is already full.
         internal void ReceiveItemFromPlayer(ItemInstance item)
         {
             if (item == null || !Inventory.Contains(item)) return;

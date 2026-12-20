@@ -1,5 +1,3 @@
-// zobrazuje male sloty inventara a odovzdava akcie hernej logike
-
 using StayClose.Game.Core;
 using StayClose.Game.Inventory;
 using System.Collections.Generic;
@@ -12,29 +10,29 @@ namespace StayClose.Game.UI
     {
         [Header("Prepojenia")]
         [SerializeField] private RectTransform inventoryRoot;
-        [SerializeField] private CanvasGroup canvasGroup;
-        [SerializeField] private Text totalWeightText;
+        [SerializeField, HideInInspector] private CanvasGroup canvasGroup;
+        [SerializeField, HideInInspector] private Text totalWeightText;
         [SerializeField] private InventorySlot[] slots;
         [Header("Rozmery a odsadenia")]
-        [SerializeField] private Vector2 slotSize = new Vector2(80f, 80f);
+        [SerializeField] private Vector2 slotSize = new Vector2(140f, 100f);
         [SerializeField, Min(0f)] private float slotSpacing = 6f;
         [SerializeField] private Vector2 positionOffset = new Vector2(0f, 24f);
-        [SerializeField, Min(0.5f)] private float frameWidth = 1f;
-        [SerializeField, Min(0f)] private float textInset = 7f;
-        [SerializeField, Min(1f)] private float topTextHeight = 18f;
-        [SerializeField, Min(1)] private int slotFontSize = 14;
-        [SerializeField, Min(1)] private int weightFontSize = 16;
-        [SerializeField, Min(0f)] private float weightGap = 6f;
-        [SerializeField] private Vector2 freshnessSize = new Vector2(6f, 46f);
-        [SerializeField, Min(0f)] private float freshnessGap = 2f;
+        [SerializeField, HideInInspector, Min(0.5f)] private float frameWidth = 1f;
+        [SerializeField, HideInInspector, Min(0f)] private float textInset = 7f;
+        [SerializeField, HideInInspector, Min(1f)] private float topTextHeight = 18f;
+        [SerializeField, HideInInspector, Min(1)] private int slotFontSize = 14;
+        [SerializeField, HideInInspector, Min(1)] private int weightFontSize = 16;
+        [SerializeField, HideInInspector, Min(0f)] private float weightGap = 6f;
+        [SerializeField, HideInInspector] private Vector2 freshnessSize = new Vector2(6f, 46f);
+        [SerializeField, HideInInspector, Min(0f)] private float freshnessGap = 2f;
 
         [Header("Farby")]
         [SerializeField] private Color backgroundColor = new Color(0.08f, 0.07f, 0.06f, 0.75f);
         [SerializeField] private Color frameColor = new Color(0.75f, 0.7f, 0.6f, 0.55f);
-        [SerializeField] private Color hoverFrameColor = new Color(0.95f, 0.88f, 0.72f, 0.85f);
+        [SerializeField, HideInInspector] private Color hoverFrameColor = new Color(0.95f, 0.88f, 0.72f, 0.85f);
         [SerializeField] private Color textColor = new Color(0.92f, 0.88f, 0.78f, 1f);
-        [SerializeField] private Color freshnessBackgroundColor = new Color(1f, 1f, 1f, 0.08f);
-        [SerializeField] private Color freshnessColor = new Color(0.38f, 0.65f, 0.35f, 1f);
+        [SerializeField, HideInInspector] private Color freshnessBackgroundColor = new Color(1f, 1f, 1f, 0.08f);
+        [SerializeField, HideInInspector] private Color freshnessColor = new Color(0.38f, 0.65f, 0.35f, 1f);
 
 
         private PlayerInventory inventory;

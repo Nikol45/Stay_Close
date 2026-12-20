@@ -1,5 +1,4 @@
-// Rozsirene zobrazenie existujuceho inventara. Obsah meni iba cez InventoryPanel.
-// Okno je poskladane v prefabe GameplayUI.
+// Displays the inventory and sends item changes through InventoryPanel.
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Inventory;
@@ -25,17 +24,17 @@ namespace StayClose.Game.UI
         }
 
         [SerializeField] private InventoryPanel panel;
-        [SerializeField] private CanvasGroup overlay;
+        [SerializeField, HideInInspector] private CanvasGroup overlay;
         [SerializeField] private RectTransform window;
-        [SerializeField] private Text mouthHeading;
-        [SerializeField] private Text message;
-        [SerializeField] private SlotView[] slots = new SlotView[0];
-        [SerializeField] private GameObject transferHint;
-        [SerializeField] private GameObject dragHint;
-        [SerializeField] private RectTransform trash;
-        [SerializeField] private RectTransform dragPreview;
-        [SerializeField] private Image dragIcon;
-        [SerializeField] private Text dragCount;
+        [SerializeField, HideInInspector] private Text mouthHeading;
+        [SerializeField, HideInInspector] private Text message;
+        [SerializeField, HideInInspector] private SlotView[] slots = new SlotView[0];
+        [SerializeField, HideInInspector] private GameObject transferHint;
+        [SerializeField, HideInInspector] private GameObject dragHint;
+        [SerializeField, HideInInspector] private RectTransform trash;
+        [SerializeField, HideInInspector] private RectTransform dragPreview;
+        [SerializeField, HideInInspector] private Image dragIcon;
+        [SerializeField, HideInInspector] private Text dragCount;
 
         private int shownDragCount;
         private InventoryDragTarget hovered, dragSource;

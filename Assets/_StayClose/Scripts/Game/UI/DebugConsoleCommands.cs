@@ -7,8 +7,7 @@ using StayClose.Game.Data;
 
 namespace StayClose.Game.UI
 {
-    // Commands are listed in the order the console suggests them, the most used first.
-    // A name with a space ("item take") belongs to a group shown under its first word.
+    // List common commands first and group multiword names under their first word.
     internal static class DebugConsoleCommands
     {
         private sealed class Command
@@ -199,7 +198,7 @@ namespace StayClose.Game.UI
             };
         }
 
-        // help = short list, help all = every command with all its values, help <príkaz> = one command with values
+        // Use help for the short list, help all for details, or help followed by a command name.
         public static string Help(string query, GameConfig config)
         {
             query = Plain(query.Trim());
@@ -252,7 +251,7 @@ namespace StayClose.Game.UI
             return joined.Length > 0 ? "{" + joined + "}" : "{nie je načítané}";
         }
 
-        // "stat <fox | cub> <potreba> <hodnota>" -> "<fox | cub>", "<potreba>", "<hodnota>"
+        // Keep choices in angle brackets together when splitting command arguments.
         private static string[] UsageParts(Command command)
         {
             string rest = command.Usage.Substring(command.Name.Length).Trim();

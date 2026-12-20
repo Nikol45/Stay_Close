@@ -1,5 +1,4 @@
-// Záverečná obrazovka: zatváranie očí, rozlúčka a titulky. Je poskladaná v prefabe GameplayUI,
-// priebeh riadi EndingSequence.
+// Shows the farewell and credits while EndingSequence controls their timing.
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,15 +6,15 @@ namespace StayClose.Game.UI
 {
     public class EndingScreen : MonoBehaviour
     {
-        [SerializeField] private Image eyelids;
-        [SerializeField] private GameObject farewell;
-        [SerializeField] private RectTransform viewport;
-        [SerializeField] private RectTransform credits;
-        [SerializeField] private RectTransform endTitle;
-        [SerializeField] private CanvasGroup endTitleFade;
-        [SerializeField] private GameObject skip;
-        [SerializeField] private Image skipTrack;
-        [SerializeField] private Image skipFill;
+        [SerializeField, HideInInspector] private Image eyelids;
+        [SerializeField, HideInInspector] private GameObject farewell;
+        [SerializeField, HideInInspector] private RectTransform viewport;
+        [SerializeField, HideInInspector] private RectTransform credits;
+        [SerializeField, HideInInspector] private RectTransform endTitle;
+        [SerializeField, HideInInspector] private CanvasGroup endTitleFade;
+        [SerializeField, HideInInspector] private GameObject skip;
+        [SerializeField, HideInInspector] private Image skipTrack;
+        [SerializeField, HideInInspector] private Image skipFill;
 
         private float travel;
         private Sprite ring;
@@ -30,8 +29,7 @@ namespace StayClose.Game.UI
 
         public void ShowFarewell(bool visible) => farewell.SetActive(visible);
 
-        // the list starts below the screen and scrolls until its last line leaves the top,
-        // then the title rises from below and stops in the middle
+        // Once the last credit leaves the top, bring the title up to the center.
         public void StartCredits()
         {
             float scale = Mathf.Min(1f, ((RectTransform)transform).rect.width / 1020f);

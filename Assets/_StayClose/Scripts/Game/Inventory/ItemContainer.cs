@@ -1,5 +1,3 @@
-// spravuje sloty a stohy predmetov bez zavislosti od rozhrania
-
 using System;
 using System.Collections.Generic;
 using StayClose.Game.Data;
@@ -294,7 +292,7 @@ namespace StayClose.Game.Inventory
             }
             else
             {
-                // kompatibilita s verziou 1, ktora neukladala indexy slotov
+                // Version 1 saves stored items without slot numbers.
                 if (data.items == null) return false;
                 foreach (var saved in data.items)
                 {

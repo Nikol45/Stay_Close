@@ -5,6 +5,7 @@ namespace StayClose.Game.Hunter
     [DisallowMultipleComponent]
     public class HunterRoute : MonoBehaviour
     {
+        // The patrol follows the order of the waypoints in the hierarchy.
         public int Count => transform.childCount;
 
         public Vector3 End => GetPoint(Count - 1);

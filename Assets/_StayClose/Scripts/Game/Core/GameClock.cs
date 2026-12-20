@@ -16,8 +16,8 @@ namespace StayClose.Game.Core
         private float morningHour = 6f;
 
         [Header("Current state")]
-        [SerializeField] private float timeOfDay;
-        [SerializeField] private float elapsedTime;
+        [SerializeField, HideInInspector] private float timeOfDay;
+        [SerializeField, HideInInspector] private float elapsedTime;
 
         private bool isRunning = true;
         private float deltaTime;
@@ -80,7 +80,7 @@ namespace StayClose.Game.Core
         internal void SetTimeOfDay(float hour) => timeOfDay = Mathf.Repeat(hour, 24f);
         internal void DebugAdvance(float seconds) => AdvanceTime(seconds);
 
-        // total elapsed game time since the start of the game, in seconds. Returns the last known elapsed time if the clock is paused
+        // Elapsed game seconds since the start, held at the last value while paused.
         public float GetElapsedTime()
         {
             return elapsedTime;

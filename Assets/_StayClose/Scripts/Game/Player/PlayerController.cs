@@ -1,5 +1,3 @@
-// ovláda pohyb hráča
-
 using UnityEngine;
 using StayClose.Game.Core;
 using StayClose.Game.Animals;
@@ -33,29 +31,29 @@ namespace StayClose.Game.Player
         private float sprintSpeed = 2.7f;
         [SerializeField]
         private float jumpForce = 3.535534f;
-        [SerializeField, Min(0f)]
+        [SerializeField, HideInInspector, Min(0f)]
         private float turnSpeed = 300f;
-        [SerializeField, Min(1f)] private float sprintTurnSpeed = 160f;
+        [SerializeField, HideInInspector, Min(1f)] private float sprintTurnSpeed = 160f;
         [Tooltip("Shift with S turns the whole body around this fast and the fox runs back like forward.")]
-        [SerializeField, Min(1f)] private float turnAroundSpeed = 720f;
-        [SerializeField, Min(0f)]
+        [SerializeField, HideInInspector, Min(1f)] private float turnAroundSpeed = 720f;
+        [SerializeField, HideInInspector, Min(0f)]
         private float carefulTurnSpeed = 180f;
-        [SerializeField, Range(0f, 1f)]
+        [SerializeField, HideInInspector, Range(0f, 1f)]
         private float pounceMoveMultiplier = 0.5f;
 
         [Header("Movement response")]
-        [SerializeField, Min(0.1f)] private float acceleration = 18f;
-        [SerializeField, Min(0.1f)] private float braking = 28f;
-        [SerializeField, Min(0.1f)] private float airAcceleration = 4f;
-        [SerializeField, Range(0.1f, 1f)] private float sidewaysMultiplier = 0.6f;
-        [SerializeField, Range(0.1f, 1f)] private float backwardsMultiplier = 0.55f;
-        [SerializeField, Range(0f, 0.3f)] private float jumpBuffer = 0.12f;
-        [SerializeField, Range(0f, 0.2f)] private float coyoteTime = 0.08f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float acceleration = 18f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float braking = 28f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float airAcceleration = 4f;
+        [SerializeField, HideInInspector, Range(0.1f, 1f)] private float sidewaysMultiplier = 0.6f;
+        [SerializeField, HideInInspector, Range(0.1f, 1f)] private float backwardsMultiplier = 0.55f;
+        [SerializeField, HideInInspector, Range(0f, 0.3f)] private float jumpBuffer = 0.12f;
+        [SerializeField, HideInInspector, Range(0f, 0.2f)] private float coyoteTime = 0.08f;
 
         [Header("Ground contact")]
-        [SerializeField, Min(0.01f)] private float groundProbeDistance = 0.12f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float groundProbeDistance = 0.12f;
         [SerializeField, Range(0f, 75f)] private float maximumSlope = 50f;
-        [SerializeField, Min(0f)] private float groundStickSpeed = 0.4f;
+        [SerializeField, HideInInspector, Min(0f)] private float groundStickSpeed = 0.4f;
         private Vector3 groundNormal = Vector3.up;
         private Vector3? terrainTiltNormal;
         private TerrainCollider groundTerrain;
@@ -73,28 +71,28 @@ namespace StayClose.Game.Player
         private float takeoffSpeed;
 
         [Header("Pounce")]
-        [SerializeField, Min(0.01f)] private float pounceDuration = 0.8f;
+        [SerializeField, HideInInspector, Min(0.01f)] private float pounceDuration = 0.8f;
         [SerializeField, Min(0f)] private float pounceHeight = 1.27421f;
-        [SerializeField, Min(0.1f)] private float pounceGroundSearch = 3f;
-        [SerializeField, Min(0.001f)] private float pounceSkin = 0.02f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float pounceGroundSearch = 3f;
+        [SerializeField, HideInInspector, Min(0.001f)] private float pounceSkin = 0.02f;
 
         [Header("Ground Check")]
-        [SerializeField]
+        [SerializeField, HideInInspector]
         private float groundRayDistance = 1.1f;
         [SerializeField]
         private LayerMask groundMask = ~0;
 
         [Header("Stamina")]
-        [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 6.8f;
+        [SerializeField, HideInInspector, Min(0f)] private float sprintStaminaPerSecond = 6.8f;
 
         [Header("Swimming")]
         [SerializeField, Min(0.1f)] private float swimSpeed = 0.8f;
         [Tooltip("Water depth over the paws when the fox stops wading and starts to swim.")]
-        [SerializeField, Min(0.05f)] private float swimStartDepth = 0.32f;
+        [SerializeField, HideInInspector, Min(0.05f)] private float swimStartDepth = 0.32f;
         [Tooltip("How deep the fox floats below the surface, measured to its paws.")]
-        [SerializeField, Min(0f)] private float swimFloatDepth = 0.3f;
-        [SerializeField, Range(0.1f, 1f)] private float wadeSpeedMultiplier = 0.6f;
-        [SerializeField, Min(0.1f)] private float swimBuoyancy = 4f;
+        [SerializeField, HideInInspector, Min(0f)] private float swimFloatDepth = 0.3f;
+        [SerializeField, HideInInspector, Range(0.1f, 1f)] private float wadeSpeedMultiplier = 0.6f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float swimBuoyancy = 4f;
         private const float SwimExitMargin = 0.08f;
         private const float MaximumSwimVerticalSpeed = 1.5f;
         private const float CrouchBlockingDepth = 0.1f;
@@ -112,8 +110,8 @@ namespace StayClose.Game.Player
 
         [Header("Temporary Creative Mode")]
         [SerializeField] private bool creativeMode;
-        [SerializeField, Min(0.1f)] private float flightSpeed = 12f;
-        [SerializeField, Min(1f)] private float flightBoostMultiplier = 4f;
+        [SerializeField, HideInInspector, Min(0.1f)] private float flightSpeed = 12f;
+        [SerializeField, HideInInspector, Min(1f)] private float flightBoostMultiplier = 4f;
         private const float FlightDoubleTapTime = 0.3f;
         private float lastJumpPressedAt = float.NegativeInfinity;
         private float flightVerticalInput;
@@ -209,9 +207,6 @@ namespace StayClose.Game.Player
         private void Awake() {
             rb = GetComponent<Rigidbody>();
             bodyCollider = GetComponent<BoxCollider>();
-            // only movement input turns the fox through MoveRotation
-            rb.constraints = RigidbodyConstraints.FreezeRotation;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
             playerHunt = GetComponent<PlayerHunt>();
             playerStats = GetComponent<PlayerStats>();
             gameInput = FindFirstObjectByType<GameInput>();
@@ -219,7 +214,7 @@ namespace StayClose.Game.Player
         }
 
         private void OnEnable() {
-            // referencie obnovime aj po prekompilovani pocas hrania
+            // Restore lost references after recompiling scripts in Play Mode.
             if (rb == null)
                 rb = GetComponent<Rigidbody>();
             if (bodyCollider == null)
@@ -289,7 +284,7 @@ namespace StayClose.Game.Player
                     AudioController.Instance.PlayLanding(Mathf.InverseLerp(0.5f, safeFallDistance, fallDistance));
             }
             else if (!isGrounded && (wasGrounded || transform.position.y > fallStartY)) {
-                // pad meriame od najvyssieho bodu vo vzduchu
+                // Measure fall distance from the highest point reached in the air.
                 fallStartY = transform.position.y;
             }
 
@@ -562,7 +557,7 @@ namespace StayClose.Game.Player
             return new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude;
         }
 
-        // spiaca matka sa nehýbe, inak by ju fyzika po štarte dosadila o pár milimetrov
+        // Freeze the sleeping fox so physics cannot move her out of the authored pose.
         internal void SetRestFrozen(bool frozen) {
             if (restFrozen == frozen || (frozen && guidedMovement)) return;
             restFrozen = frozen;
@@ -762,8 +757,7 @@ namespace StayClose.Game.Player
                 rb.AddForce(-Vector3.ProjectOnPlane(Physics.gravity, groundNormal), ForceMode.Acceleration);
             }
 
-            // playerStats handles sprint costs, which are skipped while pushing against a wall;
-            // a jump with Shift held keeps costing like the run itself
+            // A sprint jump still costs stamina, while pushing against a wall does not.
             bool payingSprint = sprinting || (IsJumping && WantsSprint());
             if (payingSprint && current.magnitude > walkSpeed * 1.1f && playerStats != null)
                 playerStats.TrySpendStamina(GetSprintStaminaCost());
@@ -881,13 +875,13 @@ namespace StayClose.Game.Player
             return !movementLocked && !IsInWater && GameInput.IsCrouchHeld();
         }
 
-        // vysoká tráva predĺži čas, kým AI líšku odhalí
+        // Tall grass gives the fox more time before she is spotted.
         internal float GetCoverDetectionMultiplier() {
             if (grassCover == null) TryGetComponent(out grassCover);
             return grassCover != null && isGrounded ? grassCover.DetectionTimeMultiplier : 1f;
         }
 
-        // skrčená líška vo vysokej tráve, ktorú AI ešte nezačala podozrievať, je neviditeľná
+        // Tall grass hides a crouching fox before the AI starts to suspect her.
         internal bool IsHiddenInGrass() {
             if (grassCover == null) TryGetComponent(out grassCover);
             return grassCover != null && isGrounded && IsCrouching() && grassCover.IsInGrass;
@@ -993,7 +987,7 @@ namespace StayClose.Game.Player
             float clearance = Vector3.Dot(center - ground.point, ground.normal)
                 - BoxRadius(halfExtents, plan.Rotation, ground.normal);
             plan.Landing.y += (pounceSkin - clearance) / ground.normal.y;
-            // vyssi ciel nesmie automaticky zvysit vysku nad povolene nabitie
+            // A higher target cannot raise the jump above the height allowed by its charge.
             plan.IsClear = plan.Landing.y - plan.Start.y <= plan.Height;
             return plan.IsClear;
         }
@@ -1024,7 +1018,7 @@ namespace StayClose.Game.Player
         }
 
         private bool FindPounceGround(Vector3 point, float probeHeight, float drop, out RaycastHit ground) {
-            // tela zvierat nesmu byt povazovane za podlahu pod kruhom
+            // Ignore animal bodies when looking for ground under the landing marker.
             ground = default;
             Vector3 origin = point + Vector3.up * probeHeight;
             int count = Physics.RaycastNonAlloc(origin, Vector3.down, pounceHits,
@@ -1102,7 +1096,7 @@ namespace StayClose.Game.Player
             float distance = step.magnitude;
             float clearDistance = FindPounceClearDistance(rb.position, activePounce.Rotation, step, distance);
 
-            // rychlost riesi fyzika. Nikdy nepresuvame Rigidbody cez prekazku
+            // Use velocity so physics can stop the body at obstacles along the pounce.
             rb.linearVelocity = distance > 0.0001f
                 ? step / distance * clearDistance / deltaTime : Vector3.zero;
             rb.MoveRotation(activePounce.Rotation);
@@ -1198,7 +1192,7 @@ namespace StayClose.Game.Player
             jumpRequestedAt = lastGroundedTime = float.NegativeInfinity;
             ignoreGroundUntil = 0f;
             takeoffSpeed = 0f;
-            // presun nesmie byt vyhodnoteny ako pad
+            // Reset the fall measurement so a teleport cannot cause fall damage.
             fallStartY = position.y;
             wasGrounded = true;
         }

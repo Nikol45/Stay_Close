@@ -1,5 +1,3 @@
-// aktualizuje čerstvosť a kazenie potravy
-
 using System.Collections.Generic;
 using StayClose.Game.Core;
 using UnityEngine;
